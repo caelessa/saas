@@ -1,0 +1,158 @@
+# Frota Fácil — Manual técnico e de continuidade
+
+**Edição 1.0 | 08/12/2026 | Uso interno e confidencial**
+
+Base auditada: `saas-main (13).zip`, commit `83dc439a8721e8c6612bf20451023c60c0bf4507`. Complemento: `FROTA_FACIL_RC_PWA.zip`. Este manual descreve o código disponível, não certifica a configuração em produção. Nenhuma alteração foi feita no repositório ou banco.
+
+## 1. Resumo de emergência
+
+1. Anote horário, tela, operação, locadora afetada e último deploy. Não repita pagamentos ou operações destrutivas sem conferir o estado persistido.
+2. No Render, consulte Events e Logs. Abra `/health`: HTTP 200 indica que o teste SQL respondeu; 503 indica falha no banco. Isso não testa R2 ou WhatsApp.
+3. Confira Neon e R2 nos respectivos painéis. Preserve logs e o commit afetado.
+4. Se necessário, ative o modo de manutenção pelo administrador Frota Fácil. Ele preserva acesso administrativo, health, webhook WhatsApp e estáticos; não é garantia de interrupção de todos os processos externos.
+5. Faça backup antes de alterações. Reproduza com dados fictícios em ambiente isolado. Corrija a menor unidade possível, valide e só então publique.
+6. Se houver vazamento, revogue acessos comprometidos, preserve evidências e avalie obrigações LGPD com apoio especializado.
+
+## 2. Arquitetura e inventário
+
+Aplicação monolítica Flask com templates Jinja, SQLAlchemy e Flask-Login. Navegador ou PWA → HTTPS Render → Gunicorn/Flask → PostgreSQL Neon (dados relacionais) e Cloudflare R2 (documentos e fotos). Integrações externas: Meta WhatsApp, Clicksign e OpenAI em funções específicas. O código permite fallback SQLite e armazenamento local para desenvolvimento; não usar como substituto silencioso da produção.
+
+| Componente | Referência |
+|---|---|
+| Aplicação principal | `app.py` (modelos, rotas, regras, migração, seed) |
+| Interface | `templates/`, `static/` |
+| OCR | `services/document_reader.py`, `odometer_ocr_service.py`, `crlv_batch.py` |
+| Arquivos | `services/storage_service.py` |
+| Contratos | `contract_service.py`, `contract_state_service.py`, `signature_service.py`, `signature_provider_service.py`, `pdf_service.py` |
+| Comunicação | `communication_service.py`, `maintenance_notification_service.py` |
+| Alertas e estados | `alert_service.py`, `vehicle_state_service.py` |
+| Jobs | `process_scheduled_messages.py`, rotas em `app.py` |
+| Deploy | `Dockerfile`, `render.yaml`, `requirements.txt`, `runtime.txt` |
+| Documentação anterior | `README*`, `CHANGELOG*`, `CHECKLIST*`, `Base_Conhecimento_IA_Frota_Facil.txt` |
+
+Arquivos HTML e variantes de app na raiz podem ser históricos; o entrypoint do Docker é `app:app` e o Flask usa `templates/` por padrão. Não substituir `app.py` por variantes sem comparar.
+
+Docker: Python 3.11 slim, Tesseract com português, Ghostscript, libglib e libgl. Gunicorn 1 worker, 2 threads, timeout 90 s, porta `${PORT:-10000}`. Dependências exatas em `requirements.txt`, incluindo Flask 3.0.3, SQLAlchemy via Flask-SQLAlchemy 3.1.1, pypdf 4.2.0, PyMuPDF, Pillow, boto3 e psycopg. O plano efetivo do Render e limites de Neon/R2 devem ser conferidos nos painéis.
+
+## 3. Configuração e segredos
+
+Registrar em cofre de senhas, fora do GitHub: acessos administrativos, MFA e códigos de recuperação, responsáveis, conta/projeto/bucket, método de recuperação e cobrança dos serviços. Não registrar valores de tokens neste manual.
+
+| Variáveis | Finalidade |
+|---|---|
+| `DATABASE_URL`, `SECRET_KEY` | Banco e assinatura de sessão/tokens |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT_URL` (opcional) | Armazenamento S3 compatível |
+| `META_APP_ID`, `META_APP_SECRET`, `META_WHATSAPP_CONFIG_ID`, `META_GRAPH_VERSION` | Embedded Signup e Meta |
+| `AUTOMATION_JOB_TOKEN` | Autorização do job HTTP |
+| `FROTA_FACIL_ADMIN_EMAIL`, `FROTA_FACIL_ADMIN_PASSWORD`, `FROTA_FACIL_ADMIN_NAME` | Criação inicial do administrador global |
+| `OPENAI_API_KEY`, `FROTA_FACIL_HELP_MODEL`, `FROTA_FACIL_VISION_MODEL` | Assistente e análise de imagens |
+| `FROTA_FACIL_VERSION`, `RENDER_GIT_COMMIT` | Identificação da versão |
+
+A ausência de DATABASE_URL ativa SQLite; a ausência de configuração completa de R2 ativa disco local temporário. SECRET_KEY tem fallback de desenvolvimento inseguro: exigir valor forte em produção. A inicialização de banco vazio cria locadora e usuário de demonstração com credenciais previsíveis: remover ou proteger antes de expor ambiente. Variáveis de administrador não são mecanismo automático de troca de senha de conta existente.
+
+## 4. Banco, autenticação e isolamento
+
+A inicialização `seed()` executa `db.create_all()`, `migrate_schema()` e ajustes de dados/modelos. Importar `app.py` pode modificar o banco configurado. Nunca importar apontando para produção durante teste local. Migrações devem ser avaliadas antes de deploy; rollback do código não desfaz mudanças de esquema/dados.
+
+`tid()` usa `current_user.tenant_id`. Toda consulta de locadora, inclusive documentos, deve validar tenant e entidade. Portais usam sessões e acessos próprios (`InvestorAccess`, `DriverAccess`); proprietário só pode ver veículos autorizados. Administração global (`FrotaAdmin`) é separada. Testar acesso cruzado com duas locadoras e dois proprietários. Verificar CSRF, autorização de POST, expiração/revogação de tokens, limites de upload e proteção de logs; este manual não certifica esses controles.
+
+### Mapa de entidades
+
+| Modelos | Relação funcional |
+|---|---|
+| Tenant, User | Locadora e usuários administrativos |
+| Driver, DriverAccess | Motorista e acesso ao portal |
+| Investor, InvestorAccess, InvestorVehicleRule | Proprietário, acesso e percentuais por veículo/vigência |
+| Vehicle, VehicleInvestment, VehicleInvestmentHistory | Veículo, capital investido e histórico |
+| Odometer, MileageRequest | Leituras e solicitações de KM |
+| ContractTemplate, Contract, Signature, ContractEvent, VehicleEvent | Contratos, assinatura e eventos |
+| BillingAudit | Cobrança, competência, valor, baixa e comprovante |
+| Document, Maintenance | Documentos e manutenção |
+| Inspection, InspectionAttempt | Vistorias e tentativas |
+| Integration, MessageQueue, MessageEvent | Integrações, fila e eventos |
+| Alert, SystemSetting, FrotaAdmin, SupportTicket | Alertas, configuração global, administração e suporte |
+
+O apêndice `Inventario_Codigo_Frota_Facil.md` contém colunas e rotas extraídas estaticamente do snapshot. Não é uma inspeção do esquema efetivo do Neon.
+
+## 5. Regras de negócio e pontos de entrada
+
+- Motoristas `/motoristas`, veículos `/veiculos`, investidores `/investidores`. Importação e edição devem preservar isolamento e validação de identificadores. Portal motorista: `/portal-motorista`; administração de acessos `/motoristas/portal-acessos`.
+- Contratos `/contratos`: modelos, geração de PDF, assinatura, mudanças de estado e eventos. Não alterar estado diretamente por SQL sem compreender efeitos em veículo, cobrança e automações.
+- KM: `/veiculos/<id>/km`, `/veiculos/<id>/solicitar-km`, `/km/<token>`. Cobrança semanal usa `calcular_cobranca_semanal` e leituras vinculadas ao veículo/contrato. Testar limite, excedente, ausência de leitura e troca de contrato.
+- Cobranças `/cobrancas`: `BillingAudit` guarda `billing_date`, `base_amount`, `excess_amount`, `total_amount`, `payment_status`, `paid_at`, `paid_by_id`, método e comprovante. `marcar_cobranca_paga` exige contrato vigente, registra baixa e cancela lembretes da competência. `reabrir_cobranca` exige cuidado com efeitos financeiros. Não confundir status de envio WhatsApp com status de pagamento.
+- Vistorias `/vistorias` e `/vistoria/<token>`: upload, tentativas, painel, fotos, aprovação/rejeição. Testar câmera e permissões em aparelhos reais; arquivos ficam no storage configurado.
+- Manutenções `/manutencoes`, conclusão, comprovantes e histórico; preservar custo e vínculo documental.
+- Proprietário `/portal-proprietario`: `resumo_portal_proprietario` calcula previsão por contrato e participação vigente, realizado com auditorias PAGO e custos de manutenção. Filtra estruturalmente `BillingAudit → Contract → Vehicle`; deduplica por contrato/data priorizando PAGO e registro mais recente. O realizado atual é filtrado por `billing_date`, não `paid_at`. A participação padrão no portal sem regra é 100%; outras funções financeiras usam defaults diferentes: não generalizar. ROI e histórico de investimento devem ser conferidos com exemplos reais.
+
+### Repasses semanais — planejado, não implementado nesta base
+
+Bruno repassa somente valores recebidos. A futura RC deverá selecionar `paid_at` (horário local São Paulo), registrar apuração separada da transferência ao proprietário, detalhar por veículo e congelar valores confirmados. A baixa atual não tem campo de valor parcial recebido; não presumir que total da cobrança equivale a recebimento parcial. Caução não será automatizada até definir regra operacional. Definir tratamento de manutenção, mudança de proprietário, estorno, duplicidade semanal e regra ausente antes de liberar. Pagamento parcial ao proprietário é diferente de recebimento parcial do motorista.
+
+### CRLV em lote
+
+`/veiculos/crlv-lote` e `/veiculos/crlv-lote/confirmar`; `services/crlv_batch.py`. Prévia de até 10 PDFs de 5 MB cada, extração de placa/RENAVAM/exercício, correspondência única no tenant, rejeição de documento igual/anterior ou hash duplicado, confirmação e substituição com histórico. Não ignorar bloqueios de identificação. Testar documento anterior, veículo vendido/inativo, arquivo inválido, duplicidade, confirmação repetida e acesso no portal motorista. Calendário de licenciamento e alertas de 30/7 dias são planejados, não presumir implementados.
+
+## 6. PWA — diagnóstico e instalação
+
+Portais têm links para manifestos, ícones e JS em `static/pwa/`; `templates/pwa_install.html` é incluído diretamente. `pwa_portal_headers` aplica `private, no-store` aos portais e permite escopo raiz para `sw.js`.
+
+**Achado crítico do snapshot:** `static/pwa/` contém somente `.gitkeep`. A RC PWA anterior contém `install.js`, `sw.js`, `motorista.webmanifest`, `proprietario.webmanifest` e quatro PNGs (192/512 para cada portal). Conferir presença no GitHub e resposta HTTP 200 dos oito arquivos antes de instalar. Se faltarem, restaurar os arquivos da RC PWA em `static/pwa/`, não em `templates/pwa/`. O template correto já existe em `templates/pwa_install.html` neste snapshot. Não foi verificado o deploy ao vivo.
+
+No iPhone: Safari → Compartilhar → Adicionar à Tela de Início → abrir pelo ícone. Android: Chrome → Instalar aplicativo, quando disponível. Validar ícone, manifesto, escopo, sessão, logout, navegação e isolamento. Instalação iPhone proprietário foi relatada como funcional; não equivale a validação completa do PWA. Android e motorista pendentes de confirmação. Notificações push e operação offline não foram entregues nesta RC.
+
+## 7. Automações e integrações
+
+`/automacoes/processar-mensagens` é POST autenticado por locadora; `/jobs/processar-mensagens` usa token e processa KM, cobranças, vistorias, alertas e mensagens para todos os tenants. Preferir header `X-Automation-Token` a query string para evitar exposição em URLs/logs. `process_scheduled_messages.py` chama somente processamento de mensagens agendadas; não é equivalente ao job HTTP completo. Cron foi relatado desativado; verificar painel Render antes de reativar. Testar janela, frequência, idempotência, lembretes e interrupção após pagamento. Não disparar mensagens reais em staging.
+
+WhatsApp: `/integracoes`, `/webhooks/whatsapp`, `MessageQueue`, `MessageEvent`. Diferenciar modo Web de Business; conferir templates aprovados, credenciais e status de entrega. Clicksign: rotas de envio/status em contratos; verificar ambiente e credenciais antes de testes. OpenAI: assistente e análise de avarias são funções opcionais; revisar privacidade, custos e disponibilidade do modelo configurado.
+
+## 8. Desenvolvimento, deploy e rollback
+
+1. Guardar ZIP/commit estável e criar branch de trabalho. Nunca enviar `.env`, dumps, documentos reais ou tokens ao GitHub.
+2. Usar ambiente isolado. Docker: `docker build -t frota-facil-teste .` e `docker run --rm -p 127.0.0.1:10000:10000 -e SECRET_KEY=<segredo-de-teste> frota-facil-teste` (substituir placeholder por valor real de teste). Sem variáveis de produção, usa SQLite e disco local descartáveis. Para testes de migração, usar PostgreSQL de staging com dados anonimizados. Não publicar a porta externamente.
+3. Rodar `python -m compileall app.py services` para sintaxe, validar templates e JS, testar fluxos. Compilação não prova funcionamento.
+4. Revisar diff, migração, segurança e backups; commit único com todos os arquivos relacionados. Evitar vários deploys parciais. Conferir branch configurada no Render e iniciar deploy.
+5. Conferir logs, commit implantado, `/health`, login e fluxo alterado. Se falhar, interromper novas operações e voltar ao commit estável pelo Render/GitHub conforme configuração. Não restaurar banco automaticamente: avaliar compatibilidade e perda de transações posteriores.
+
+## 9. Backup e recuperação de desastre
+
+Recomendação inicial (não política já configurada): backup diário de banco e objetos, antes de cada RC com migração, retenção diária de 30 dias e mensal de 12 meses conforme LGPD e custo; testar restauração trimestralmente. Meta inicial sugerida RPO 24h e RTO 4h, ainda não medidos.
+
+- Código: GitHub + cópia ZIP independente, identificar SHA e dependências.
+- Neon: confirmar retenção e recuperação disponíveis no plano. Exportar dump completo com `pg_dump --format=custom --no-owner --no-acl --file=frota.dump` usando conexão direta e credenciais por mecanismo seguro (`PGHOST`, `PGDATABASE`, `PGUSER`, `PGSSLMODE=require`, cofre/arquivo de senha protegido). Verificar `pg_restore --list frota.dump`. Restaurar primeiro em banco vazio de teste com `pg_restore --no-owner --no-acl --exit-on-error --dbname=<banco_de_teste> frota.dump`; nunca executar contra produção sem plano aprovado.
+- R2: copiar todos os objetos e suas chaves para destino independente e protegido, usando cliente S3 autorizado; validar contagem, tamanho e hashes quando disponíveis. Não usar sincronização com exclusão automática. Guardar manifesto de objetos e horário de corte. Coordenar com snapshot do banco para evitar referências órfãs.
+- Backup interno: `/administracao/backup/criar` e `/administracao/backup/baixar` geram JSON por tenant (`tenant_backup_payload`). Inclui usuários e integrações; tratar como altamente sensível. Não inclui todos os modelos (por exemplo DriverAccess, Signature, VehicleEvent, InspectionAttempt, configurações globais) nem conteúdo binário dos objetos. Não há restauração integral demonstrada por esse recurso. Não substituir dump completo por JSON.
+- Recuperação: isolar ambiente, suspender automações, restaurar banco e objetos compatíveis, configurar segredos, validar integridade e fluxos, comparar contagens e registros financeiros, só então redirecionar tráfego. Documentar perdas e reprocessamentos necessários. Criptografar backups e limitar acessos.
+
+## 10. Incidentes conhecidos
+
+| Sintoma | Diagnóstico / ação |
+|---|---|
+| `SSL connection has been closed unexpectedly` | Conexão PostgreSQL interrompida. Já existe `pool_pre_ping=True`, `pool_recycle=240`, `pool_timeout=20`. Conferir Neon, logs e health; não duplicar configuração. Retry somente após verificar estado/rollback, especialmente em operações financeiras. |
+| CRLV: falha na leitura genérica | Buscar `Falha na prévia CRLV lote` nos logs; pode ser DB/storage, não OCR. |
+| CRLV: exercício igual/anterior | Bloqueio esperado se documento vigente igual/mais novo. Não contornar. |
+| `TemplateNotFound: pwa_install.html` | Arquivo deve estar diretamente em `templates/`; verificar commit e deploy. |
+| PWA sem ícone/instalação | Verificar oito estáticos, manifesto, MIME, escopo, HTTPS e cache; Safari direto não é modo standalone. |
+| Arquivo não encontrado | Verificar chave no banco, bucket e credenciais; não apagar registro para esconder erro. |
+| Repasse incorreto por placa | Conferir relação estrutural contrato/veículo, duplicidades e competência; não usar placa histórica como chave de vínculo. |
+
+## 11. Checklist de regressão antes de publicar
+
+- [ ] Health, login, logout, recuperação de acesso e modo manutenção.
+- [ ] Dois tenants: tentar acesso cruzado por URL, ID e download; deve ser negado.
+- [ ] Motorista, veículo, contrato, assinatura, encerramento/cancelamento.
+- [ ] KM e cobrança semanal, excedente, baixa, reabertura, lembretes e duplicidade.
+- [ ] CRLV em lote, histórico, acesso autorizado e falha de storage/DB.
+- [ ] Vistoria e manutenção com fotos e comprovantes.
+- [ ] Portal proprietário: filtros, valores, ROI, histórico e isolamento.
+- [ ] PWA iOS/Android, sessão, ícones e navegação; câmera em aparelho real.
+- [ ] Automações sem envio indevido; backup e restauração em staging.
+- [ ] Conferência de valores financeiros com casos de referência e aprovação humana.
+
+## 12. Handoff para outra IA ou desenvolvedor
+
+Entregar este manual, inventário, ZIP do commit afetado, diff recente e logs anonimizados. Não compartilhar senhas, tokens, CNH, CPF, contratos reais ou dump de produção com IA sem autorização e controles adequados.
+
+Prompt sugerido: “Você está mantendo o Frota Fácil. Use o ZIP e o manual como referência. Identifique a causa do erro com evidência de código e logs. Preserve tenant_id, regras financeiras, histórico e compatibilidade. Não altere produção. Proponha patch mínimo, testes, impacto de migração e rollback. Diferencie fatos, hipóteses e pendências. Não invente resultados de testes.”
+
+Atualizar este manual a cada RC: data, SHA, arquivos alterados, migração, regras, testes realmente executados, limitações, rollback e responsável. Histórico anterior está nos CHANGELOG/README/CHECKLIST do repositório; não assumir que todo item histórico está ativo em produção. Prioridades abertas: conferir estáticos PWA, validar Android/motorista, repasses semanais, licenciamento e ensaio de recuperação.

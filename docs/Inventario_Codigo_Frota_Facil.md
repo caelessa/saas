@@ -1,0 +1,674 @@
+# Frota Fácil — Inventário estático do código
+Base: commit 83dc439a8721e8c6612bf20451023c60c0bf4507. Linhas de app.py neste snapshot. Não representa o banco efetivo.
+
+## Modelos e colunas declaradas
+
+### Tenant (linha 151)
+- `id`: `db.Integer`
+- `nome`: `db.String(120)`
+- `cnpj`: `db.String(18)`
+- `ativo`: `db.Boolean`
+- `conferir_km_motorista`: `db.Boolean`
+- `cobrar_km_excedente`: `db.Boolean`
+- `razao_social`: `db.String(180)`
+- `nome_fantasia`: `db.String(150)`
+- `inscricao_estadual`: `db.String(30)`
+- `inscricao_municipal`: `db.String(30)`
+- `telefone`: `db.String(30)`
+- `email`: `db.String(150)`
+- `responsavel_legal`: `db.String(150)`
+- `logradouro`: `db.String(180)`
+- `numero_endereco`: `db.String(30)`
+- `complemento`: `db.String(100)`
+- `bairro`: `db.String(100)`
+- `cidade`: `db.String(100)`
+- `uf`: `db.String(2)`
+- `cep`: `db.String(10)`
+- `logo_key`: `db.String(255)`
+- `favicon_key`: `db.String(255)`
+- `cor_primaria`: `db.String(7)`
+- `cor_secundaria`: `db.String(7)`
+- `timezone_name`: `db.String(80)`
+
+### User (linha 154)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`, `db.ForeignKey('tenant.id')`
+- `nome`: `db.String(100)`
+- `email`: `db.String(120)`
+- `senha`: `db.String(255)`
+- `perfil`: `db.String(30)`
+
+### Driver (linha 156)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `nome`: `db.String(150)`
+- `cpf`: `db.String(14)`
+- `rg`: `db.String(30)`
+- `numero_cnh`: `db.String(20)`
+- `categoria`: `db.String(5)`
+- `data_nascimento`: `db.String(10)`
+- `validade_cnh`: `db.String(10)`
+- `telefone`: `db.String(30)`
+- `telefone2`: `db.String(30)`
+- `contato2_nome`: `db.String(150)`
+- `contato2_parentesco`: `db.String(40)`
+- `telefone3`: `db.String(30)`
+- `contato3_nome`: `db.String(150)`
+- `contato3_parentesco`: `db.String(40)`
+- `email`: `db.String(120)`
+- `endereco`: `db.String(250)`
+- `logradouro`: `db.String(160)`
+- `numero_endereco`: `db.String(20)`
+- `complemento`: `db.String(100)`
+- `bairro`: `db.String(100)`
+- `cidade`: `db.String(100)`
+- `uf`: `db.String(2)`
+- `cep`: `db.String(10)`
+- `status`: `db.String(30)`
+- `criado_em`: `db.DateTime`
+
+### Investor (linha 158)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `nome`: `db.String(150)`
+- `cpf_cnpj`: `db.String(20)`
+- `telefone`: `db.String(30)`
+- `telefone2`: `db.String(30)`
+- `contato2_nome`: `db.String(150)`
+- `contato2_parentesco`: `db.String(40)`
+- `telefone3`: `db.String(30)`
+- `contato3_nome`: `db.String(150)`
+- `contato3_parentesco`: `db.String(40)`
+- `email`: `db.String(120)`
+- `regra_repasse`: `db.String(30)`
+- `observacoes`: `db.Text`
+
+### InvestorAccess (linha 160)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `investor_id`: `db.Integer`, `db.ForeignKey('investor.id')`
+- `email`: `db.String(150)`
+- `senha`: `db.String(255)`
+- `ativo`: `db.Boolean`
+- `ultimo_acesso_em`: `db.DateTime`
+- `criado_em`: `db.DateTime`
+
+### DriverAccess (linha 172)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `driver_id`: `db.Integer`, `db.ForeignKey('driver.id')`
+- `email`: `db.String(150)`
+- `senha`: `db.String(255)`
+- `ativo`: `db.Boolean`
+- `ultimo_acesso_em`: `db.DateTime`
+- `criado_em`: `db.DateTime`
+
+### InvestorVehicleRule (linha 184)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `investor_id`: `db.Integer`, `db.ForeignKey('investor.id')`
+- `vehicle_id`: `db.Integer`, `db.ForeignKey('vehicle.id')`
+- `percentual_proprietario`: `db.Numeric(6, 2)`
+- `percentual_locadora`: `db.Numeric(6, 2)`
+- `vigencia_inicio`: `db.Date`
+- `vigencia_fim`: `db.Date`
+- `observacoes`: `db.Text`
+- `criado_em`: `db.DateTime`
+
+### VehicleInvestment (linha 199)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `investor_id`: `db.Integer`, `db.ForeignKey('investor.id')`
+- `vehicle_id`: `db.Integer`, `db.ForeignKey('vehicle.id')`
+- `data_aquisicao`: `db.Date`
+- `valor_aquisicao`: `db.Numeric(14, 2)`
+- `capital_proprio`: `db.Numeric(14, 2)`
+- `valor_financiado`: `db.Numeric(14, 2)`
+- `saldo_devedor`: `db.Numeric(14, 2)`
+- `valor_mercado`: `db.Numeric(14, 2)`
+- `criado_em`: `db.DateTime`
+- `atualizado_em`: `db.DateTime`
+
+### VehicleInvestmentHistory (linha 216)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `investor_id`: `db.Integer`, `db.ForeignKey('investor.id')`
+- `vehicle_id`: `db.Integer`, `db.ForeignKey('vehicle.id')`
+- `data_aquisicao`: `db.Date`
+- `valor_aquisicao`: `db.Numeric(14, 2)`
+- `capital_proprio`: `db.Numeric(14, 2)`
+- `valor_financiado`: `db.Numeric(14, 2)`
+- `saldo_devedor`: `db.Numeric(14, 2)`
+- `valor_mercado`: `db.Numeric(14, 2)`
+- `registrado_em`: `db.DateTime`
+
+### Vehicle (linha 232)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `placa`: `db.String(10)`
+- `renavam`: `db.String(20)`
+- `chassi`: `db.String(30)`
+- `marca_modelo`: `db.String(150)`
+- `ano_fabricacao`: `db.String(4)`
+- `ano_modelo`: `db.String(4)`
+- `cor`: `db.String(30)`
+- `combustivel`: `db.String(100)`
+- `motorizacao`: `db.String(20)`
+- `km_atual`: `db.Integer`
+- `status`: `db.String(30)`
+- `proprietario_legal`: `db.String(150)`
+- `cpf_cnpj_proprietario`: `db.String(20)`
+- `investor_id`: `db.Integer`, `db.ForeignKey('investor.id')`
+- `valor_repasse`: `db.Numeric(12, 2)`
+- `limite_km`: `db.Integer`
+- `valor_km_excedente`: `db.Numeric(10, 2)`
+- `rastreador_id`: `db.String(80)`
+- `controlar_oleo`: `db.Boolean`
+- `ultima_troca_oleo_km`: `db.Integer`
+- `intervalo_oleo_km`: `db.Integer`
+- `alerta_oleo_km`: `db.Integer`
+- `current_driver_id`: `db.Integer`, `db.ForeignKey('driver.id')`
+- `current_contract_id`: `db.Integer`, `db.ForeignKey('contract.id')`
+- `status_changed_at`: `db.DateTime`
+- `status_reason`: `db.String(255)`
+
+### Odometer (linha 234)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `vehicle_id`: `db.Integer`, `db.ForeignKey('vehicle.id')`
+- `contract_id`: `db.Integer`, `db.ForeignKey('contract.id')`
+- `inspection_id`: `db.Integer`
+- `km`: `db.Integer`
+- `origem`: `db.String(40)`
+- `data`: `db.DateTime`
+
+### MileageRequest (linha 236)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `vehicle_id`: `db.Integer`, `db.ForeignKey('vehicle.id')`
+- `driver_id`: `db.Integer`, `db.ForeignKey('driver.id')`
+- `contract_id`: `db.Integer`, `db.ForeignKey('contract.id')`
+- `fulfilled_by_inspection_id`: `db.Integer`
+- `token`: `db.String(64)`
+- `status`: `db.String(30)`
+- `expires_at`: `db.DateTime`
+- `sent_at`: `db.DateTime`
+- `submitted_at`: `db.DateTime`
+- `km`: `db.Integer`
+- `previous_km`: `db.Integer`
+- `photo`: `db.String(255)`
+- `notes`: `db.Text`
+
+### ContractTemplate (linha 238)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `nome`: `db.String(120)`
+- `descricao`: `db.String(255)`
+- `versao`: `db.Integer`
+- `padrao`: `db.Boolean`
+- `tipo_veiculo`: `db.String(30)`
+- `possui_limite_km`: `db.Boolean`
+- `conteudo`: `db.Text`
+- `nome_original`: `db.String(255)`
+- `arquivo_original`: `db.String(255)`
+- `hash_original`: `db.String(64)`
+- `preparado_em`: `db.DateTime`
+- `gestora_nome`: `db.String(180)`
+- `gestora_fantasia`: `db.String(120)`
+- `gestora_cnpj`: `db.String(30)`
+- `gestora_endereco`: `db.String(255)`
+- `parceira_nome`: `db.String(180)`
+- `parceira_cnpj`: `db.String(30)`
+- `parceira_endereco`: `db.String(255)`
+- `ativo`: `db.Boolean`
+
+### Contract (linha 240)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `numero_contrato`: `db.String(30)`
+- `driver_id`: `db.Integer`, `db.ForeignKey('driver.id')`
+- `vehicle_id`: `db.Integer`, `db.ForeignKey('vehicle.id')`
+- `template_id`: `db.Integer`, `db.ForeignKey('contract_template.id')`
+- `template_nome`: `db.String(120)`
+- `template_versao`: `db.Integer`
+- `versao`: `db.Integer`
+- `data_inicio`: `db.String(10)`
+- `hora_inicio`: `db.String(5)`
+- `data_fim`: `db.String(10)`
+- `periodicidade`: `db.String(30)`
+- `dia_vencimento`: `db.String(30)`
+- `valor_locacao`: `db.Numeric(12, 2)`
+- `caucao`: `db.Numeric(12, 2)`
+- `franquia`: `db.Numeric(12, 2)`
+- `limite_km`: `db.Integer`
+- `valor_km_excedente`: `db.Numeric(10, 2)`
+- `km_inicial`: `db.Integer`
+- `multa_atraso_percentual`: `db.Numeric(6, 2)`
+- `juros_mes_percentual`: `db.Numeric(6, 2)`
+- `indice_correcao`: `db.String(30)`
+- `prazo_bloqueio_horas`: `db.Integer`
+- `multa_diaria`: `db.Numeric(12, 2)`
+- `taxa_adm_multas_percentual`: `db.Numeric(6, 2)`
+- `nacionalidade`: `db.String(60)`
+- `estado_civil`: `db.String(60)`
+- `profissao`: `db.String(100)`
+- `cidade_assinatura`: `db.String(100)`
+- `status`: `db.String(30)`
+- `texto_final`: `db.Text`
+- `criado_por_id`: `db.Integer`, `db.ForeignKey('user.id')`
+- `criado_em`: `db.DateTime`
+- `atualizado_em`: `db.DateTime`
+- `assinado_em`: `db.DateTime`
+- `assinatura_id`: `db.String(120)`
+- `documento_id`: `db.Integer`, `db.ForeignKey('document.id')`
+- `arquivo_pdf`: `db.String(255)`
+- `hash_documento`: `db.String(64)`
+- `arquivo_pdf_assinado`: `db.String(255)`
+- `hash_documento_assinado`: `db.String(64)`
+- `documento_assinado_id`: `db.Integer`
+- `codigo_publico`: `db.String(24)`
+- `enviado_whatsapp_em`: `db.DateTime`
+- `visualizado_em`: `db.DateTime`
+- `gerado_em`: `db.DateTime`
+- `clicksign_envelope_id`: `db.String(80)`
+- `clicksign_document_id`: `db.String(80)`
+- `clicksign_signer_id`: `db.String(80)`
+- `clicksign_status`: `db.String(30)`
+- `clicksign_sent_at`: `db.DateTime`
+
+### Signature (linha 298)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `contract_id`: `db.Integer`, `db.ForeignKey('contract.id')`
+- `driver_id`: `db.Integer`, `db.ForeignKey('driver.id')`
+- `status`: `db.String(30)`
+- `signatario_nome`: `db.String(150)`
+- `cpf_confirmado`: `db.String(14)`
+- `arquivo_assinatura`: `db.String(255)`
+- `hash_assinatura`: `db.String(64)`
+- `hash_documento`: `db.String(64)`
+- `ip`: `db.String(64)`
+- `user_agent`: `db.Text`
+- `aceite_texto`: `db.Text`
+- `assinado_em`: `db.DateTime`
+
+### ContractEvent (linha 316)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `contract_id`: `db.Integer`, `db.ForeignKey('contract.id')`
+- `user_id`: `db.Integer`, `db.ForeignKey('user.id')`
+- `evento`: `db.String(60)`
+- `descricao`: `db.Text`
+- `status_anterior`: `db.String(30)`
+- `status_novo`: `db.String(30)`
+- `criado_em`: `db.DateTime`
+
+### VehicleEvent (linha 329)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `vehicle_id`: `db.Integer`, `db.ForeignKey('vehicle.id')`
+- `contract_id`: `db.Integer`, `db.ForeignKey('contract.id')`
+- `driver_id`: `db.Integer`, `db.ForeignKey('driver.id')`
+- `user_id`: `db.Integer`, `db.ForeignKey('user.id')`
+- `evento`: `db.String(60)`
+- `descricao`: `db.Text`
+- `status_anterior`: `db.String(30)`
+- `status_novo`: `db.String(30)`
+- `criado_em`: `db.DateTime`
+
+### Document (linha 346)
+- `exercicio_crlv`: `db.Integer`
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `tipo`: `db.String(40)`
+- `entidade`: `db.String(30)`
+- `entidade_id`: `db.Integer`
+- `identificador`: `db.String(180)`
+- `numero_documento`: `db.String(60)`
+- `nome_original`: `db.String(255)`
+- `arquivo`: `db.String(255)`
+- `hash_sha256`: `db.String(64)`
+- `status`: `db.String(20)`
+- `versao`: `db.Integer`
+- `criado_em`: `db.DateTime`
+
+### Maintenance (linha 349)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `vehicle_id`: `db.Integer`, `db.ForeignKey('vehicle.id')`
+- `tipo`: `db.String(100)`
+- `data`: `db.String(10)`
+- `km`: `db.Integer`
+- `custo`: `db.Numeric(12, 2)`
+- `proxima_km`: `db.Integer`
+- `proxima_data`: `db.String(10)`
+- `proxima_hora`: `db.String(5)`
+- `alerta_km_antes`: `db.Integer`
+- `alerta_dias_antes`: `db.Integer`
+- `observacoes`: `db.Text`
+- `status`: `db.String(20)`
+- `oficina`: `db.String(160)`
+- `notificar_motorista`: `db.Boolean`
+- `lembrete_um_dia`: `db.Boolean`
+- `notificacao_agendamento_id`: `db.Integer`
+- `notificacao_lembrete_id`: `db.Integer`
+- `concluida_em`: `db.DateTime`
+- `concluida_por_id`: `db.Integer`, `db.ForeignKey('user.id')`
+
+### Inspection (linha 351)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `vehicle_id`: `db.Integer`, `db.ForeignKey('vehicle.id')`
+- `driver_id`: `db.Integer`, `db.ForeignKey('driver.id')`
+- `contract_id`: `db.Integer`, `db.ForeignKey('contract.id')`
+- `token`: `db.String(64)`
+- `status`: `db.String(30)`
+- `tipo_vistoria`: `db.String(20)`
+- `requested_at`: `db.DateTime`
+- `expires_at`: `db.DateTime`
+- `started_at`: `db.DateTime`
+- `submitted_at`: `db.DateTime`
+- `video_key`: `db.String(255)`
+- `video_mime`: `db.String(80)`
+- `duration_seconds`: `db.Integer`
+- `painel_photo_key`: `db.String(255)`
+- `painel_photo_mime`: `db.String(80)`
+- `front_photo_key`: `db.String(255)`
+- `front_photo_mime`: `db.String(80)`
+- `right_photo_key`: `db.String(255)`
+- `right_photo_mime`: `db.String(80)`
+- `rear_photo_key`: `db.String(255)`
+- `rear_photo_mime`: `db.String(80)`
+- `left_photo_key`: `db.String(255)`
+- `left_photo_mime`: `db.String(80)`
+- `km_informada`: `db.Integer`
+- `brightness_avg`: `db.Numeric(8, 2)`
+- `brightness_status`: `db.String(30)`
+- `damage_analysis_status`: `db.String(30)`
+- `damage_analysis_level`: `db.String(30)`
+- `damage_analysis_summary`: `db.Text`
+- `damage_analysis_at`: `db.DateTime`
+- `notes`: `db.Text`
+
+### InspectionAttempt (linha 389)
+- `id`: `db.Integer`
+- `inspection_id`: `db.Integer`, `db.ForeignKey('inspection.id')`
+- `tenant_id`: `db.Integer`
+- `video_key`: `db.String(255)`
+- `video_mime`: `db.String(80)`
+- `duration_seconds`: `db.Integer`
+- `painel_photo_key`: `db.String(255)`
+- `painel_photo_mime`: `db.String(80)`
+- `km_informada`: `db.Integer`
+- `brightness_avg`: `db.Numeric(8, 2)`
+- `brightness_min`: `db.Numeric(8, 2)`
+- `dark_ratio`: `db.Numeric(8, 4)`
+- `submitted_at`: `db.DateTime`
+- `decision`: `db.String(30)`
+- `decision_notes`: `db.Text`
+- `decided_at`: `db.DateTime`
+
+### Alert (linha 440)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `titulo`: `db.String(150)`
+- `mensagem`: `db.Text`
+- `nivel`: `db.String(20)`
+- `lido`: `db.Boolean`
+- `criado_em`: `db.DateTime`
+- `source_key`: `db.String(120)`
+- `entidade`: `db.String(40)`
+- `entidade_id`: `db.Integer`
+- `action_url`: `db.String(255)`
+- `atualizado_em`: `db.DateTime`
+- `resolvido_em`: `db.DateTime`
+
+### Integration (linha 442)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `tipo`: `db.String(40)`
+- `ativo`: `db.Boolean`
+- `configuracao`: `db.Text`
+
+### MessageQueue (linha 445)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `channel`: `db.String(30)`
+- `provider`: `db.String(40)`
+- `recipient`: `db.String(40)`
+- `recipient_name`: `db.String(150)`
+- `message_type`: `db.String(50)`
+- `body`: `db.Text`
+- `template_name`: `db.String(120)`
+- `template_parameters`: `db.Text`
+- `related_entity`: `db.String(40)`
+- `related_entity_id`: `db.Integer`
+- `status`: `db.String(30)`
+- `external_id`: `db.String(180)`
+- `attempts`: `db.Integer`
+- `error_message`: `db.Text`
+- `scheduled_at`: `db.DateTime`
+- `sent_at`: `db.DateTime`
+- `created_at`: `db.DateTime`
+- `updated_at`: `db.DateTime`
+
+### MessageEvent (linha 467)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `message_id`: `db.Integer`, `db.ForeignKey('message_queue.id')`
+- `event`: `db.String(40)`
+- `description`: `db.Text`
+- `created_at`: `db.DateTime`
+
+### BillingAudit (linha 476)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `contract_id`: `db.Integer`
+- `message_id`: `db.Integer`, `db.ForeignKey('message_queue.id')`
+- `driver_name`: `db.String(150)`
+- `vehicle_label`: `db.String(180)`
+- `plate`: `db.String(20)`
+- `billing_date`: `db.Date`
+- `base_amount`: `db.Numeric(12, 2)`
+- `km_period`: `db.Integer`
+- `km_limit`: `db.Integer`
+- `km_excess`: `db.Integer`
+- `excess_rate`: `db.Numeric(12, 2)`
+- `excess_amount`: `db.Numeric(12, 2)`
+- `total_amount`: `db.Numeric(12, 2)`
+- `body`: `db.Text`
+- `template_name`: `db.String(120)`
+- `provider`: `db.String(40)`
+- `status`: `db.String(30)`
+- `external_id`: `db.String(180)`
+- `error_message`: `db.Text`
+- `payment_status`: `db.String(20)`
+- `paid_at`: `db.DateTime`
+- `paid_by_id`: `db.Integer`, `db.ForeignKey('user.id')`
+- `payment_method`: `db.String(50)`
+- `payment_notes`: `db.Text`
+- `reminder_count`: `db.Integer`
+- `last_reminder_at`: `db.DateTime`
+- `closed_at`: `db.DateTime`
+- `receipt_token`: `db.String(64)`
+- `receipt_key`: `db.String(255)`
+- `receipt_name`: `db.String(255)`
+- `receipt_mime`: `db.String(100)`
+- `receipt_uploaded_at`: `db.DateTime`
+- `created_at`: `db.DateTime`
+
+### FrotaAdmin (linha 515)
+- `id`: `db.Integer`
+- `nome`: `db.String(120)`
+- `email`: `db.String(150)`
+- `senha`: `db.String(255)`
+- `ativo`: `db.Boolean`
+- `perfil`: `db.String(30)`
+- `ultimo_acesso_em`: `db.DateTime`
+- `criado_em`: `db.DateTime`
+
+### SystemSetting (linha 526)
+- `key`: `db.String(80)`
+- `value`: `db.Text`
+- `updated_at`: `db.DateTime`
+
+### SupportTicket (linha 532)
+- `id`: `db.Integer`
+- `tenant_id`: `db.Integer`
+- `user_id`: `db.Integer`, `db.ForeignKey('user.id')`
+- `titulo`: `db.String(180)`
+- `categoria`: `db.String(50)`
+- `prioridade`: `db.String(20)`
+- `descricao`: `db.Text`
+- `pagina_origem`: `db.String(255)`
+- `status`: `db.String(30)`
+- `resposta`: `db.Text`
+- `respondido_por_id`: `db.Integer`, `db.ForeignKey('user.id')`
+- `respondido_por_admin_id`: `db.Integer`, `db.ForeignKey('frota_admin.id')`
+- `respondido_por_nome`: `db.String(120)`
+- `criado_em`: `db.DateTime`
+- `atualizado_em`: `db.DateTime`
+- `resolvido_em`: `db.DateTime`
+
+## Rotas HTTP
+| Linha | Rota | Função | Métodos declarados |
+|---:|---|---|---|
+| 1226 | `/sobre-a-empresa` | `sobre_a_empresa` | GET (padrão) |
+| 1239 | `/criar-conta` | `criar_conta` | ['GET', 'POST'] |
+| 1257 | `/entrar` | `entrar` | ['GET', 'POST'] |
+| 1265 | `/sair` | `sair` | GET (padrão) |
+| 1268 | `/` | `dashboard` | GET (padrão) |
+| 1287 | `/motoristas` | `motoristas` | ['GET', 'POST'] |
+| 1334 | `/motoristas/<int:id>/editar` | `editar_motorista` | ['GET', 'POST'] |
+| 1355 | `/motoristas/importar` | `importar_motorista` | ['POST'] |
+| 1383 | `/motoristas/excluir/<int:id>` | `excluir_motorista` | ['POST'] |
+| 1793 | `/financeiro-locadora` | `financeiro_locadora` | GET (padrão) |
+| 1806 | `/investidores` | `investidores` | ['GET', 'POST'] |
+| 1836 | `/investidores/<int:id>/editar` | `editar_investidor` | ['GET', 'POST'] |
+| 1869 | `/investidores/<int:id>/financeiro` | `proprietario_financeiro` | ['GET', 'POST'] |
+| 2004 | `/motoristas/portal-acessos` | `acessos_portal_motorista` | GET (padrão) |
+| 2011 | `/motoristas/<int:id>/portal/whatsapp` | `enviar_acesso_motorista_whatsapp` | ['POST'] |
+| 2018 | `/motoristas/<int:id>/portal/redefinir` | `redefinir_acesso_motorista` | ['POST'] |
+| 2029 | `/motoristas/<int:id>/portal/bloquear` | `bloquear_acesso_motorista` | ['POST'] |
+| 2035 | `/portal-motorista/ativar/<token>` | `portal_motorista_ativar` | ['GET', 'POST'] |
+| 2066 | `/portal-motorista/entrar` | `portal_motorista_entrar` | ['GET', 'POST'] |
+| 2079 | `/portal-motorista/sair` | `portal_motorista_sair` | GET (padrão) |
+| 2085 | `/portal-motorista` | `portal_motorista` | GET (padrão) |
+| 2208 | `/portal-motorista/documentos/<int:document_id>/crlv` | `portal_motorista_visualizar_crlv` | GET (padrão) |
+| 2222 | `/portal-motorista/documentos/<int:document_id>/crlv/baixar` | `portal_motorista_baixar_crlv` | GET (padrão) |
+| 2344 | `/investidores/<int:id>/acesso/whatsapp` | `enviar_acesso_proprietario_whatsapp` | ['POST'] |
+| 2353 | `/investidores/<int:id>/acesso/redefinir` | `redefinir_acesso_proprietario` | ['POST'] |
+| 2376 | `/investidores/<int:id>/acesso` | `acesso_proprietario` | ['GET', 'POST'] |
+| 2425 | `/portal-proprietario/ativar/<token>` | `portal_proprietario_ativar` | ['GET', 'POST'] |
+| 2484 | `/portal-proprietario/entrar` | `portal_proprietario_entrar` | ['GET', 'POST'] |
+| 2504 | `/portal-proprietario/sair` | `portal_proprietario_sair` | GET (padrão) |
+| 2511 | `/portal-proprietario` | `portal_proprietario` | GET (padrão) |
+| 2573 | `/portal-proprietario/simulador-roi` | `portal_proprietario_simulador_roi` | GET (padrão) |
+| 2596 | `/portal-proprietario/veiculos/<int:vehicle_id>/investimento` | `portal_proprietario_investimento` | ['GET', 'POST'] |
+| 2636 | `/portal-proprietario/veiculos/<int:vehicle_id>/relatorio` | `portal_proprietario_relatorio_veiculo` | GET (padrão) |
+| 2778 | `/portal-proprietario/veiculos/<int:vehicle_id>/historico` | `portal_proprietario_historico_veiculo` | GET (padrão) |
+| 2792 | `/portal-proprietario/manutencoes/<int:maintenance_id>/documentos/<int:document_id>` | `portal_proprietario_documento_manutencao` | GET (padrão) |
+| 2806 | `/portal-proprietario/veiculos/<int:vehicle_id>/historico/imprimir` | `portal_proprietario_imprimir_historico_veiculo` | GET (padrão) |
+| 2821 | `/health` | `health` | GET (padrão) |
+| 2867 | `/veiculos` | `veiculos` | ['GET', 'POST'] |
+| 2930 | `/veiculos/importar` | `importar_veiculo` | ['POST'] |
+| 3001 | `/veiculos/crlv-lote` | `crlv_lote` | ['GET', 'POST'] |
+| 3031 | `/veiculos/crlv-lote/confirmar` | `crlv_lote_confirmar` | ['POST'] |
+| 3069 | `/veiculos/<int:id>/editar` | `editar_veiculo` | ['GET', 'POST'] |
+| 3102 | `/veiculos/<int:id>/excluir` | `excluir_veiculo` | ['POST'] |
+| 3159 | `/veiculos/<int:id>/km` | `atualizar_km` | ['POST'] |
+| 3164 | `/veiculos/<int:id>/oleo` | `configurar_oleo` | ['POST'] |
+| 3174 | `/veiculos/<int:id>/solicitar-km` | `solicitar_km` | ['POST'] |
+| 3221 | `/km/<token>` | `registrar_quilometragem_publica` | ['GET', 'POST'] |
+| 3303 | `/admin-frota/entrar` | `frota_admin_entrar` | ['GET', 'POST'] |
+| 3318 | `/admin-frota/sair` | `frota_admin_sair` | GET (padrão) |
+| 3325 | `/ajuda` | `ajuda` | GET (padrão) |
+| 3385 | `/ajuda/assistente` | `ajuda_assistente` | ['GET', 'POST'] |
+| 3416 | `/ajuda/manual` | `manual_usuario` | GET (padrão) |
+| 3421 | `/ajuda/manual/download/pdf` | `manual_usuario_download_pdf` | GET (padrão) |
+| 3426 | `/ajuda/manual/download/docx` | `manual_usuario_download_docx` | GET (padrão) |
+| 3431 | `/ajuda/suporte` | `suporte` | ['GET', 'POST'] |
+| 3454 | `/ajuda/suporte/<int:ticket_id>` | `suporte_ticket` | GET (padrão) |
+| 3460 | `/ajuda/suporte/<int:ticket_id>/encerrar` | `suporte_ticket_encerrar` | ['POST'] |
+| 3470 | `/ajuda/suporte-central` | `suporte_central_legado` | GET (padrão) |
+| 3574 | `/admin-frota/suporte` | `frota_admin_suporte` | GET (padrão) |
+| 3604 | `/admin-frota/manutencao` | `frota_admin_manutencao` | ['POST'] |
+| 3632 | `/admin-frota/suporte/<int:ticket_id>` | `frota_admin_ticket` | GET (padrão) |
+| 3640 | `/admin-frota/suporte/<int:ticket_id>/responder` | `frota_admin_responder` | ['POST'] |
+| 3663 | `/configuracoes` | `configuracoes` | GET (padrão) |
+| 3668 | `/configuracoes/locadora` | `configuracoes_locadora` | ['GET', 'POST'] |
+| 3721 | `/configuracoes/locadora/arquivo/<tipo>` | `arquivo_identidade_locadora` | GET (padrão) |
+| 3729 | `/identidade/<int:tenant_id>/<tipo>` | `identidade_publica_tenant` | GET (padrão) |
+| 3760 | `/configuracoes/automacoes` | `configuracoes_automacoes` | ['GET', 'POST'] |
+| 3872 | `/configuracoes/quilometragem` | `configuracoes_quilometragem` | ['GET', 'POST'] |
+| 3883 | `/quilometragens/conferencia` | `conferencia_quilometragens` | GET (padrão) |
+| 3889 | `/quilometragens/<int:id>/conferir` | `conferir_quilometragem` | ['POST'] |
+| 3928 | `/ferramentas/ocr-painel` | `ocr_painel_teste` | ['GET', 'POST'] |
+| 3956 | `/quilometragens` | `quilometragens` | GET (padrão) |
+| 3962 | `/quilometragens/<int:id>/foto` | `foto_quilometragem` | GET (padrão) |
+| 4027 | `/veiculos/<int:id>/historico` | `historico_veiculo` | GET (padrão) |
+| 4034 | `/veiculos/<int:id>/historico/imprimir` | `imprimir_historico_veiculo` | GET (padrão) |
+| 4051 | `/pagamento/<token>` | `enviar_comprovante_pagamento` | ['GET', 'POST'] |
+| 4086 | `/cobrancas/auditoria/<int:id>/comprovante` | `visualizar_comprovante_pagamento` | GET (padrão) |
+| 4096 | `/cobrancas` | `cobrancas` | ['GET', 'POST'] |
+| 4276 | `/cobrancas/<int:id>/whatsapp` | `cobranca_whatsapp` | ['POST'] |
+| 4396 | `/contratos` | `contratos` | ['GET', 'POST'] |
+| 4500 | `/contratos/<int:id>` | `contrato_detalhe` | GET (padrão) |
+| 4534 | `/integracoes/clicksign/testar` | `testar_clicksign` | ['POST'] |
+| 4546 | `/contratos/<int:id>/clicksign/enviar` | `contrato_clicksign_enviar` | ['POST'] |
+| 4585 | `/contratos/<int:id>/clicksign/status` | `contrato_clicksign_status` | ['POST'] |
+| 4611 | `/contratos/<int:id>/status` | `contrato_status` | ['POST'] |
+| 4632 | `/contratos/<int:id>/gerar-pdf` | `gerar_pdf_contrato_existente` | ['POST'] |
+| 4659 | `/contratos/<int:id>/pdf` | `contrato_pdf` | GET (padrão) |
+| 4671 | `/contratos/<int:id>/texto` | `contrato_texto` | GET (padrão) |
+| 4677 | `/contratos/<int:id>/whatsapp` | `contrato_whatsapp` | GET (padrão) |
+| 4742 | `/contrato-publico/<codigo>` | `contrato_publico` | GET (padrão) |
+| 4811 | `/contrato-publico/<codigo>/assinar` | `assinar_contrato_publico` | ['POST'] |
+| 4902 | `/contrato-publico/<codigo>/pdf` | `contrato_publico_pdf` | GET (padrão) |
+| 4921 | `/validar/contrato/<codigo>` | `validar_contrato_publico` | GET (padrão) |
+| 4933 | `/contrato/<codigo>` | `contrato_publico_alias` | GET (padrão) |
+| 5135 | `/modelos-contrato` | `modelos_contrato` | GET (padrão) |
+| 5140 | `/modelos-contrato/locadrivers` | `instalar_locadrivers` | ['POST'] |
+| 5148 | `/modelos-contrato/novo` | `novo_modelo_contrato` | ['GET', 'POST'] |
+| 5155 | `/modelos-contrato/<int:id>/editar` | `editar_modelo_contrato` | ['GET', 'POST'] |
+| 5195 | `/modelos-contrato/<int:id>/alternar` | `alternar_modelo_contrato` | ['POST'] |
+| 5202 | `/modelos-contrato/<int:id>/padrao` | `definir_modelo_padrao` | ['POST'] |
+| 5209 | `/documentos` | `documentos` | ['GET', 'POST'] |
+| 5249 | `/documentos/<int:id>/baixar` | `baixar_documento` | GET (padrão) |
+| 5262 | `/documentos/<int:id>/excluir` | `excluir_documento` | ['POST'] |
+| 5286 | `/manutencoes/comprovantes` | `comprovantes_manutencao` | ['GET', 'POST'] |
+| 5338 | `/manutencoes/<int:maintenance_id>/documentos/<int:document_id>` | `visualizar_documento_manutencao` | GET (padrão) |
+| 5349 | `/manutencoes/<int:maintenance_id>/documentos/<int:document_id>/excluir` | `excluir_documento_manutencao` | ['POST'] |
+| 5360 | `/manutencoes` | `manutencoes` | ['GET', 'POST'] |
+| 5436 | `/manutencoes/<int:id>/concluir` | `concluir_manutencao` | ['POST'] |
+| 5548 | `/manutencoes/gerenciar` | `gerenciar_manutencoes` | GET (padrão) |
+| 5558 | `/manutencoes/<int:id>/cancelar` | `cancelar_manutencao` | ['POST'] |
+| 5588 | `/manutencoes/<int:id>/excluir` | `excluir_manutencao` | ['POST'] |
+| 5808 | `/vistorias` | `vistorias` | ['GET', 'POST'] |
+| 5848 | `/vistorias/<int:id>/aprovar` | `aprovar_vistoria` | ['POST'] |
+| 5891 | `/vistorias/<int:id>/rejeitar` | `rejeitar_vistoria` | ['POST'] |
+| 5913 | `/vistorias/<int:id>/video` | `vistoria_video` | GET (padrão) |
+| 5922 | `/vistorias/<int:id>/painel` | `vistoria_painel` | GET (padrão) |
+| 5931 | `/vistorias/<int:id>/foto/<posicao>` | `vistoria_foto` | GET (padrão) |
+| 5948 | `/vistorias/<int:id>/tentativas/<int:attempt_id>/video` | `vistoria_tentativa_video` | GET (padrão) |
+| 5956 | `/vistoria/<token>` | `vistoria_publica` | GET (padrão) |
+| 5969 | `/vistoria/<token>/upload` | `vistoria_upload` | ['POST'] |
+| 6114 | `/alertas` | `alertas` | GET (padrão) |
+| 6125 | `/alertas/<int:id>/abrir` | `alerta_abrir` | GET (padrão) |
+| 6151 | `/alertas/<int:id>/whatsapp-motorista` | `alerta_whatsapp_motorista` | ['POST'] |
+| 6183 | `/alertas/<int:id>/lido` | `alerta_lido` | ['POST'] |
+| 6190 | `/alertas/atualizar` | `atualizar_alertas` | ['POST'] |
+| 6197 | `/administracao/armazenamento` | `administracao_armazenamento` | GET (padrão) |
+| 6770 | `/cobrancas/auditoria/<int:id>/pago` | `marcar_cobranca_paga` | ['POST'] |
+| 6801 | `/cobrancas/<int:id>/baixa-manual-criar` | `criar_baixa_manual_cobranca` | ['POST'] |
+| 6880 | `/cobrancas/auditoria/<int:id>/reabrir` | `reabrir_cobranca` | ['POST'] |
+| 6890 | `/administracao/backup/criar` | `criar_backup_tenant` | ['POST'] |
+| 6904 | `/administracao/backup/baixar` | `baixar_backup_tenant` | GET (padrão) |
+| 6964 | `/webhooks/whatsapp` | `whatsapp_webhook` | ['GET', 'POST'] |
+| 7034 | `/integracoes` | `integracoes` | ['GET', 'POST'] |
+| 7107 | `/integracoes/whatsapp/embedded-signup/concluir` | `concluir_whatsapp_embedded_signup` | ['POST'] |
+| 7181 | `/integracoes/whatsapp/embedded-signup/desconectar` | `desconectar_whatsapp_embedded_signup` | ['POST'] |
+| 7193 | `/integracoes/whatsapp/templates-meta` | `templates_meta_whatsapp` | ['GET'] |
+| 7228 | `/automacoes/processar-mensagens` | `processar_mensagens_manual` | ['POST'] |
+| 7234 | `/jobs/processar-mensagens` | `processar_mensagens_job` | ['GET', 'POST'] |
+| 7248 | `/integracoes/whatsapp/testar` | `testar_whatsapp_business` | ['POST'] |
