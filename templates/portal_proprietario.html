@@ -37,6 +37,7 @@ main{max-width:1280px;margin:auto;padding:24px}.hero{display:flex;justify-conten
 <a class="logout" href="{{ url_for('portal_proprietario_sair') }}">Sair</a>
 </header>
 <main>
+<section class="panel"><h2>Transferências da locadora</h2><a class="history-btn" href="{{url_for('owner_settlements_portal')}}">Meus repasses e comprovantes</a></section>
 <div class="hero">
 <div><h1>Olá, {{ investor.nome }}</h1><p class="muted">Visão teórica dos seus veículos no período, com comparação entre o previsto pelo contrato e o efetivamente pago.</p></div>
 <form method="get" class="filters"><label>Veículo<select name="vehicle_id"><option value="">Todos os veículos</option>{% for v in available_vehicles %}<option value="{{v.id}}" {% if vehicle_id==v.id %}selected{% endif %}>{{v.placa}} — {{v.marca_modelo or 'Veículo'}}</option>{% endfor %}</select></label><label>Pesquisar placa<input type="search" name="placa" value="{{placa or ''}}" placeholder="Ex.: ABC1D23" maxlength="10" autocomplete="off"></label><label>De<input type="date" name="inicio" value="{{inicio}}"></label><label>Até<input type="date" name="fim" value="{{fim}}"></label><button>Aplicar filtros</button>{% if vehicle_id or placa %}<a href="{{url_for('portal_proprietario',inicio=inicio,fim=fim)}}" style="padding:9px 14px;border-radius:8px;background:#e2e8f0;color:#334155;text-decoration:none;font-weight:700">Limpar veículo/placa</a>{% endif %}</form>
@@ -45,15 +46,15 @@ main{max-width:1280px;margin:auto;padding:24px}.hero{display:flex;justify-conten
 <div class="kpis">
 <div class="kpi"><small>Receita teórica</small><strong>R$ {{ totals.receita|brl }}</strong><em>Locações previstas pelos contratos no período</em></div>
 <div class="kpi"><small>Repasse teórico</small><strong>R$ {{ totals.repasse|brl }}</strong><em>Valor previsto pela sua regra de participação</em></div>
-<div class="kpi"><small>Repasse efetivamente pago</small><strong>R$ {{ totals.repasse_pago|brl }}</strong><em>Pagamentos já baixados pela locadora</em></div>
+<div class="kpi"><small>Participação sobre cobranças baixadas</small><strong>R$ {{ totals.repasse_pago|brl }}</strong><em>Pagamentos já baixados pela locadora</em></div>
 <div class="kpi"><small>Custos registrados</small><strong>R$ {{ totals.custos|brl }}</strong><em>Manutenções registradas no período</em></div>
 <div class="kpi"><small>Resultado teórico</small><strong>R$ {{ totals.resultado|brl }}</strong><em>Repasse teórico menos custos registrados</em></div>
 <div class="kpi"><small>Veículos</small><strong>{{ vehicles|length }}</strong><em>Vinculados a você</em></div>
 </div>
 <p class="muted"><strong>Como é calculado:</strong> a previsão usa o valor-base dos contratos e a regra de repasse vigente em cada competência. Excesso de KM não é projetado; ele só entra quando existir cobrança real.</p>
-<section class="panel"><h2>Comparativo de rentabilidade por veículo</h2><p class="muted">A tabela combina os dados operacionais da locadora com o investimento informado por você. O ROI usa o <strong>resultado real do período</strong> (repasse efetivamente pago menos custos) dividido pelo capital próprio informado.</p>
+<section class="panel"><h2>Comparativo de rentabilidade por veículo</h2><p class="muted">A tabela combina os dados operacionais da locadora com o investimento informado por você. O ROI usa o <strong>resultado real do período</strong> (participação sobre cobranças baixadas menos custos) dividido pelo capital próprio informado.</p>
 {% if not ranking %}<div class="note">Para liberar ROI, rentabilidade e payback, informe os dados de investimento de pelo menos um veículo.</div>{% endif %}
-<div class="table-wrap"><table class="summary-table compact"><thead><tr><th>Pos.</th><th>Veículo</th><th>Placa</th><th class="money">Receita teórica</th><th class="money">Repasse pago</th><th class="money">Custos</th><th class="money">Resultado real</th><th class="money">Capital próprio</th><th class="money">ROI período</th><th class="money">Rentab./mês</th><th class="money">Payback</th><th>Situação</th><th></th></tr></thead><tbody>
+<div class="table-wrap"><table class="summary-table compact"><thead><tr><th>Pos.</th><th>Veículo</th><th>Placa</th><th class="money">Receita teórica</th><th class="money">Participação sobre baixas</th><th class="money">Custos</th><th class="money">Resultado real</th><th class="money">Capital próprio</th><th class="money">ROI período</th><th class="money">Rentab./mês</th><th class="money">Payback</th><th>Situação</th><th></th></tr></thead><tbody>
 {% for row in vehicles %}<tr><td class="rank">{% if row.ranking %}#{{row.ranking}}{% else %}—{% endif %}</td><td>{{row.vehicle.marca_modelo or 'Veículo'}}</td><td><strong>{{row.vehicle.placa}}</strong></td><td class="money">R$ {{row.receita|brl}}</td><td class="money">R$ {{row.repasse_pago|brl}}</td><td class="money">R$ {{row.custos|brl}}</td><td class="money"><strong>R$ {{row.resultado_real|brl}}</strong></td><td class="money">{% if row.investment and row.investment.capital_proprio %}R$ {{row.investment.capital_proprio|brl}}{% else %}—{% endif %}</td><td class="money">{% if row.roi_periodo is not none %}{{'%.2f'|format(row.roi_periodo|float)}}%{% else %}—{% endif %}</td><td class="money">{% if row.rentabilidade_mensal is not none %}{{'%.2f'|format(row.rentabilidade_mensal|float)}}%{% else %}—{% endif %}</td><td class="money">{% if row.payback_meses is not none %}{{'%.1f'|format(row.payback_meses|float)}} meses{% else %}—{% endif %}</td><td><span class="status {% if row.desempenho=='Maior rentabilidade' %}status-best{% elif row.desempenho=='Retorno positivo' %}status-good{% elif row.desempenho=='Baixo retorno' %}status-low{% else %}status-pending{% endif %}">{{row.desempenho}}</span></td><td class="nowrap"><a href="{{url_for('portal_proprietario_relatorio_veiculo',vehicle_id=row.vehicle.id,inicio=inicio,fim=fim)}}">Relatório</a></td></tr>
 {% else %}<tr><td colspan="13">Nenhum veículo vinculado no período.</td></tr>{% endfor %}</tbody><tfoot><tr><td colspan="6">Resultado total do período</td><td class="money">R$ {{totals.resultado_real|brl}}</td><td colspan="6"></td></tr></tfoot></table></div></section>
 <div class="charts">
@@ -61,8 +62,8 @@ main{max-width:1280px;margin:auto;padding:24px}.hero{display:flex;justify-conten
 <section class="panel"><h2>Evolução mensal · previsto x pago</h2><div class="chart"><canvas id="lineTeorico"></canvas></div></section>
 </div>
 <div class="charts">
-<section class="panel"><h2>Composição do resultado real</h2><p class="muted">Considera somente os repasses efetivamente pagos e os custos registrados no período.</p><div class="chart"><canvas id="donutReal"></canvas></div></section>
-<section class="panel"><h2>Evolução mensal · realizado</h2><p class="muted">Repasse efetivamente pago, custos e resultado real mês a mês.</p><div class="chart"><canvas id="lineReal"></canvas></div></section>
+<section class="panel"><h2>Composição do resultado real</h2><p class="muted">Considera somente os participações sobre cobranças baixadas e os custos registrados no período.</p><div class="chart"><canvas id="donutReal"></canvas></div></section>
+<section class="panel"><h2>Evolução mensal · realizado</h2><p class="muted">Participação sobre cobranças baixadas, custos e resultado real mês a mês.</p><div class="chart"><canvas id="lineReal"></canvas></div></section>
 </div>
 <section class="panel"><h2>Resultado teórico por veículo</h2><div class="chart"><canvas id="bar"></canvas></div></section>
 {% if ranking %}<section class="panel"><h2>Ranking de ROI no período</h2><p class="muted">Comparação do retorno real sobre o capital próprio informado pelo proprietário.</p><div class="chart"><canvas id="roiBar"></canvas></div></section>{% endif %}
@@ -79,7 +80,7 @@ main{max-width:1280px;margin:auto;padding:24px}.hero{display:flex;justify-conten
 <div><strong>Contrato</strong>{{row.contract.numero_contrato if row.contract else 'Sem contrato ativo'}}</div>
 <div><strong>Alertas</strong>{{row.alerts}}</div>
 <div><strong>Próxima manutenção</strong>{% if row.maintenance %}{{row.maintenance.tipo or 'Manutenção'}}{% if row.maintenance.proxima_km %} · {{row.maintenance.proxima_km}} km{% endif %}{% else %}Sem previsão{% endif %}</div>
-<div><strong>Repasse pago</strong>R$ {{row.repasse_pago|brl}}</div>
+<div><strong>Participação sobre baixas</strong>R$ {{row.repasse_pago|brl}}</div>
 </div>
 <div class="finance">
 <div><small>Receita teórica</small><strong>R$ {{row.receita|brl}}</strong></div>
@@ -104,9 +105,9 @@ const resultadoRealTotal={{ totals.resultado_real|float }};
 const roiPlacas={{ranking|map(attribute='vehicle.placa')|list|tojson}};
 const roiValores=[{% for row in ranking %}{{row.roi_periodo|float}}{% if not loop.last %},{% endif %}{% endfor %}];
 new Chart(document.getElementById('donutTeorico'),{type:'doughnut',data:{labels:['Custos','Resultado teórico'],datasets:[{data:[Math.max({{totals.custos|float}},0),Math.max({{totals.resultado|float}},0)]}]},options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'bottom'}}}});
-new Chart(document.getElementById('lineTeorico'),{type:'line',data:{labels:meses.map(x=>x.label),datasets:[{label:'Repasse teórico',data:meses.map(x=>x.repasse),tension:.25},{label:'Repasse pago',data:meses.map(x=>x.pago),tension:.25},{label:'Custos',data:meses.map(x=>x.custos),tension:.25},{label:'Resultado teórico',data:meses.map(x=>x.resultado),tension:.25}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true}}}});
+new Chart(document.getElementById('lineTeorico'),{type:'line',data:{labels:meses.map(x=>x.label),datasets:[{label:'Repasse teórico',data:meses.map(x=>x.repasse),tension:.25},{label:'Participação sobre baixas',data:meses.map(x=>x.pago),tension:.25},{label:'Custos',data:meses.map(x=>x.custos),tension:.25},{label:'Resultado teórico',data:meses.map(x=>x.resultado),tension:.25}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true}}}});
 new Chart(document.getElementById('donutReal'),{type:'doughnut',data:{labels:['Custos','Resultado real'],datasets:[{data:[Math.max({{totals.custos|float}},0),Math.max(resultadoRealTotal,0)]}]},options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'bottom'}}}});
-new Chart(document.getElementById('lineReal'),{type:'line',data:{labels:meses.map(x=>x.label),datasets:[{label:'Repasse pago',data:meses.map(x=>x.pago),tension:.25},{label:'Custos',data:meses.map(x=>x.custos),tension:.25},{label:'Resultado real',data:meses.map(x=>x.pago-x.custos),tension:.25}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true}}}});
+new Chart(document.getElementById('lineReal'),{type:'line',data:{labels:meses.map(x=>x.label),datasets:[{label:'Participação sobre baixas',data:meses.map(x=>x.pago),tension:.25},{label:'Custos',data:meses.map(x=>x.custos),tension:.25},{label:'Resultado real',data:meses.map(x=>x.pago-x.custos),tension:.25}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true}}}});
 new Chart(document.getElementById('bar'),{type:'bar',data:{labels:placas,datasets:[{label:'Resultado teórico (R$)',data:resultados}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}});
 {% if ranking %}new Chart(document.getElementById('roiBar'),{type:'bar',data:{labels:roiPlacas,datasets:[{label:'ROI real no período (%)',data:roiValores}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:false}}}});{% endif %}
 </script>
