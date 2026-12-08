@@ -344,6 +344,7 @@ class VehicleEvent(db.Model):
  user=db.relationship('User',foreign_keys=[user_id])
 
 class Document(db.Model):
+ exercicio_crlv=db.Column(db.Integer)
  id=db.Column(db.Integer,primary_key=True); tenant_id=db.Column(db.Integer,index=True,nullable=False); tipo=db.Column(db.String(40)); entidade=db.Column(db.String(30)); entidade_id=db.Column(db.Integer); identificador=db.Column(db.String(180),index=True); numero_documento=db.Column(db.String(60),index=True); nome_original=db.Column(db.String(255)); arquivo=db.Column(db.String(255)); hash_sha256=db.Column(db.String(64)); status=db.Column(db.String(20),default='Ativo'); versao=db.Column(db.Integer,default=1); criado_em=db.Column(db.DateTime,default=datetime.utcnow)
 class Maintenance(db.Model):
  id=db.Column(db.Integer,primary_key=True); tenant_id=db.Column(db.Integer,index=True,nullable=False); vehicle_id=db.Column(db.Integer,db.ForeignKey('vehicle.id')); tipo=db.Column(db.String(100)); data=db.Column(db.String(10)); km=db.Column(db.Integer); custo=db.Column(db.Numeric(12,2)); proxima_km=db.Column(db.Integer); proxima_data=db.Column(db.String(10)); proxima_hora=db.Column(db.String(5)); alerta_km_antes=db.Column(db.Integer,default=500); alerta_dias_antes=db.Column(db.Integer,default=7); observacoes=db.Column(db.Text); status=db.Column(db.String(20),default='Ativa',index=True); oficina=db.Column(db.String(160)); notificar_motorista=db.Column(db.Boolean,default=False); lembrete_um_dia=db.Column(db.Boolean,default=True); notificacao_agendamento_id=db.Column(db.Integer); notificacao_lembrete_id=db.Column(db.Integer); concluida_em=db.Column(db.DateTime); concluida_por_id=db.Column(db.Integer,db.ForeignKey('user.id')); vehicle=db.relationship('Vehicle'); concluida_por=db.relationship('User',foreign_keys=[concluida_por_id])
@@ -970,6 +971,7 @@ def recalcular_alertas(tenant_id):
 
 def migrate_schema():
  additions={
+  'document':[('exercicio_crlv','INTEGER')],
   'tenant':[('conferir_km_motorista','BOOLEAN DEFAULT FALSE'),('cobrar_km_excedente','BOOLEAN DEFAULT FALSE'),('razao_social','VARCHAR(180)'),('nome_fantasia','VARCHAR(150)'),('inscricao_estadual','VARCHAR(30)'),('inscricao_municipal','VARCHAR(30)'),('telefone','VARCHAR(30)'),('email','VARCHAR(150)'),('responsavel_legal','VARCHAR(150)'),('logradouro','VARCHAR(180)'),('numero_endereco','VARCHAR(30)'),('complemento','VARCHAR(100)'),('bairro','VARCHAR(100)'),('cidade','VARCHAR(100)'),('uf','VARCHAR(2)'),('cep','VARCHAR(10)'),('logo_key','VARCHAR(255)'),('favicon_key','VARCHAR(255)'),('cor_primaria','VARCHAR(7)'),('cor_secundaria','VARCHAR(7)'),('timezone_name',"VARCHAR(80) DEFAULT 'America/Sao_Paulo'")],
   'vehicle':[
    ('controlar_oleo','BOOLEAN DEFAULT FALSE'),('ultima_troca_oleo_km','INTEGER'),
@@ -2937,6 +2939,120 @@ def importar_veiculo():
   app.logger.exception('Falha ao processar CRLV')
   flash(f'Não foi possível processar o CRLV: {exc}','danger')
   return redirect(url_for('veiculos'))
+
+from services.crlv_batch import exercise as crlv_exercise
+
+
+def _batch_read(data, name):
+ if not data.startswith(b'%PDF-') or len(data)>5*1024*1024:
+  raise ValueError('PDF inválido ou superior a 5 MB.')
+ txt=extract_text(FileStorage(stream=BytesIO(data),filename=name,content_type='application/pdf'),document_type='crlv')
+ fields=corrigir_dados_crlv_ocr(txt,parse_crlv(txt))
+ return normalizar_identificador_veiculo(fields.get('placa')),normalizar_identificador_veiculo(fields.get('renavam')),crlv_exercise(txt)
+
+
+def _batch_current(vehicle):
+ return [d for d in Document.query.filter(Document.tenant_id==tid(),Document.entidade_id==vehicle.id,Document.status=='Ativo',Document.tipo.ilike('%CRLV%')).all() if slug_documento(d.entidade)=='VEICULO']
+
+
+def _batch_validate(data,name,lock=False):
+ plate,renavam,year=_batch_read(data,name)
+ if not plate or not renavam or not year:
+  raise ValueError('Placa, RENAVAM ou exercício não identificado com segurança.')
+ query=Vehicle.query.filter_by(tenant_id=tid())
+ matches=[v for v in query.all() if normalizar_identificador_veiculo(v.placa)==plate and normalizar_identificador_veiculo(v.renavam)==renavam]
+ if len(matches)!=1:
+  raise ValueError('Placa e RENAVAM não correspondem a um único veículo da locadora.')
+ v=matches[0]
+ if lock:
+  v=query.filter_by(id=v.id).with_for_update().populate_existing().one()
+  if normalizar_identificador_veiculo(v.placa)!=plate or normalizar_identificador_veiculo(v.renavam)!=renavam:
+   raise ValueError('Cadastro alterado; envie novamente.')
+ if v.status in ('Inativo','Vendido'):
+  raise ValueError('Veículo inativo ou vendido.')
+ docs=_batch_current(v)
+ digest=hashlib.sha256(data).hexdigest()
+ for d in docs:
+  if d.hash_sha256==digest:
+   raise ValueError('Documento já cadastrado.')
+  old=d.exercicio_crlv
+  if not old:
+   try: old=_batch_read(storage.download(d.arquivo),d.nome_original or 'crlv.pdf')[2]
+   except Exception: old=None
+  if not old:
+   raise ValueError('Exercício do CRLV anterior não identificado; revisão necessária.')
+  if year<=old:
+   raise ValueError('Exercício igual ou anterior ao documento vigente.')
+ return v,year,docs,digest
+
+
+@app.route('/veiculos/crlv-lote',methods=['GET','POST'])
+@login_required
+def crlv_lote():
+ rows=[]
+ if request.method=='POST':
+  files=request.files.getlist('arquivos')
+  if not 1<=len(files)<=10:
+   flash('Selecione de 1 a 10 PDFs por lote.','warning')
+   return redirect(url_for('crlv_lote'))
+  signer=URLSafeTimedSerializer(app.config['SECRET_KEY'],salt='crlv-lote-v1')
+  seen=set()
+  for f in files:
+   name=secure_filename(f.filename or 'crlv.pdf')[:180]
+   row={'nome':name}
+   try:
+    data=f.read(5*1024*1024+1)
+    v,year,docs,digest=_batch_validate(data,name)
+    if v.id in seen: raise ValueError('Outro documento deste veículo já está no lote; envie separadamente.')
+    key=f'{tid()}/temporarios/crlv-lote/{uuid.uuid4().hex}.pdf'
+    storage.upload(BytesIO(data),key,'application/pdf')
+    seen.add(v.id)
+    row.update(placa=v.placa,ano=year,token=signer.dumps([tid(),current_user.id,key,name,digest]),status='Pronto para atualizar')
+   except ValueError as exc: row['status']=str(exc)
+   except Exception:
+    app.logger.exception('Falha na prévia CRLV lote')
+    row['status']='Falha na leitura; revisão necessária.'
+   rows.append(row)
+ return render_template('crlv_lote.html',rows=rows)
+
+
+@app.route('/veiculos/crlv-lote/confirmar',methods=['POST'])
+@login_required
+def crlv_lote_confirmar():
+ signer=URLSafeTimedSerializer(app.config['SECRET_KEY'],salt='crlv-lote-v1')
+ tokens=request.form.getlist('tokens')
+ if len(tokens)>10: abort(400)
+ rows=[]
+ for token in tokens:
+  key=None; final_key=None; committed=False
+  row={'nome':'Documento'}
+  try:
+   tenant,user,key,name,digest=signer.loads(token,max_age=1800)
+   if tenant!=tid() or user!=current_user.id or not key.startswith(f'{tid()}/temporarios/crlv-lote/'):
+    key=None; raise ValueError('Prévia inválida.')
+   row['nome']=name
+   data=storage.download(key)
+   if hashlib.sha256(data).hexdigest()!=digest: raise ValueError('Arquivo alterado.')
+   v,year,docs,digest=_batch_validate(data,name,lock=True)
+   row.update(placa=v.placa,ano=year)
+   ident=identificador_documento('CRLV',v.id,v.placa,year)
+   final_key=f'{tid()}/documentos/crlv/{v.id}/{uuid.uuid4().hex}.pdf'
+   storage.upload(BytesIO(data),final_key,'application/pdf')
+   for d in docs: d.status='Arquivado'
+   db.session.add(Document(tenant_id=tid(),tipo='CRLV',entidade='Veículo',entidade_id=v.id,identificador=ident,numero_documento=v.renavam,nome_original=name,arquivo=final_key,hash_sha256=digest,status='Ativo',versao=max([d.versao or 1 for d in docs]+[0])+1,exercicio_crlv=year))
+   db.session.commit(); committed=True
+   row['status']='Atualizado com sucesso'
+  except (ValueError,BadSignature,SignatureExpired) as exc:
+   db.session.rollback(); row['status']=str(exc) if isinstance(exc,ValueError) else 'Prévia expirada ou inválida.'
+  except Exception:
+   db.session.rollback(); app.logger.exception('Falha na atualização CRLV lote'); row['status']='Não atualizado; tente novamente.'
+  finally:
+   if key and key.startswith(f'{tid()}/temporarios/crlv-lote/'):
+    try: storage.delete(key)
+    except Exception: app.logger.exception('Falha na limpeza temporária CRLV')
+   # Preserve final object on uncertain commit outcome; never delete a possibly referenced file.
+  rows.append(row)
+ return render_template('crlv_lote.html',rows=rows)
 
 @app.route('/veiculos/<int:id>/editar',methods=['GET','POST'])
 @login_required
