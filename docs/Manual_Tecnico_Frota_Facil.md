@@ -156,3 +156,6 @@ Entregar este manual, inventário, ZIP do commit afetado, diff recente e logs an
 Prompt sugerido: “Você está mantendo o Frota Fácil. Use o ZIP e o manual como referência. Identifique a causa do erro com evidência de código e logs. Preserve tenant_id, regras financeiras, histórico e compatibilidade. Não altere produção. Proponha patch mínimo, testes, impacto de migração e rollback. Diferencie fatos, hipóteses e pendências. Não invente resultados de testes.”
 
 Atualizar este manual a cada RC: data, SHA, arquivos alterados, migração, regras, testes realmente executados, limitações, rollback e responsável. Histórico anterior está nos CHANGELOG/README/CHECKLIST do repositório; não assumir que todo item histórico está ativo em produção. Prioridades abertas: conferir estáticos PWA, validar Android/motorista, repasses semanais, licenciamento e ensaio de recuperação.
+
+## RC repasses semanais (experimental)
+Ver [RC_REPASSES_SEMANAIS.md](RC_REPASSES_SEMANAIS.md) para arquitetura, limites e homologação.
