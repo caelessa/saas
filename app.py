@@ -638,7 +638,7 @@ def model_rows(model, tenant_id):
 
 def tenant_backup_payload(tenant_id):
  tenant=Tenant.query.get(tenant_id)
- models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket]
+ models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementPayment]
  return {
   'formato':'frota-facil-tenant-backup-v1',
   'gerado_em_utc':datetime.now(timezone.utc).isoformat(),
@@ -6881,6 +6881,8 @@ def reabrir_cobranca(id):
  if not _billing_processing_enabled(tid()):
   flash('O processamento de cobranças está desabilitado para esta locadora.','warning'); return redirect(url_for('cobrancas'))
  audit=BillingAudit.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ if OwnerSettlementSource.query.filter_by(tenant_id=tid(),contract_id=audit.contract_id,billing_date=audit.billing_date).first():
+  flash('Cobrança vinculada a repasse fechado. Reabertura bloqueada.','warning'); return redirect(url_for('cobrancas'))
  audit.payment_status='COMPROVANTE_RECEBIDO' if audit.receipt_key else 'PENDENTE'; audit.paid_at=None; audit.paid_by_id=None; audit.payment_method=None; audit.payment_notes=None; audit.closed_at=None
  db.session.commit(); flash('Cobrança reaberta. Ela volta a participar dos lembretes automáticos.','warning')
  return redirect(url_for('cobrancas'))
@@ -7265,6 +7267,171 @@ def testar_whatsapp_business():
   db.session.add(MessageEvent(tenant_id=tid(),message_id=fila.id,event='FALHA',description=str(exc),created_at=agora_sao_paulo_naive()))
   db.session.commit(); flash(str(exc),'danger')
  return redirect(url_for('integracoes'))
+
+# RC repasses: snapshots independentes das cobranças originais.
+class OwnerSettlement(db.Model):
+ __tablename__='owner_settlement'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ investor_id=db.Column(db.Integer,nullable=False,index=True)
+ week=db.Column(db.Date,nullable=False)
+ snapshot=db.Column(db.Text,nullable=False)
+ total=db.Column(db.Numeric(14,2),nullable=False)
+ created_at=db.Column(db.DateTime,nullable=False)
+ created_by=db.Column(db.Integer,nullable=False)
+ __table_args__=(db.UniqueConstraint('tenant_id','investor_id','week'),)
+
+class OwnerSettlementSource(db.Model):
+ __tablename__='owner_settlement_source'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ settlement_id=db.Column(db.Integer,db.ForeignKey('owner_settlement.id'),nullable=False)
+ contract_id=db.Column(db.Integer,nullable=False)
+ billing_date=db.Column(db.Date,nullable=False)
+ audit_id=db.Column(db.Integer,nullable=False)
+ __table_args__=(db.UniqueConstraint('tenant_id','contract_id','billing_date'),)
+
+class OwnerSettlementPayment(db.Model):
+ __tablename__='owner_settlement_payment'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ settlement_id=db.Column(db.Integer,db.ForeignKey('owner_settlement.id'),nullable=False,index=True)
+ amount=db.Column(db.Numeric(14,2),nullable=False)
+ paid_at=db.Column(db.DateTime,nullable=False)
+ created_by=db.Column(db.Integer,nullable=False)
+ receipt_key=db.Column(db.String(255))
+ receipt_name=db.Column(db.String(255))
+ nonce=db.Column(db.String(64),nullable=False,unique=True)
+
+def _settlement_money(value):
+ from decimal import ROUND_HALF_UP
+ return Decimal(str(value)).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
+
+def _settlement_preview(t, investor, week):
+ end=week+timedelta(days=7)
+ vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor).order_by(Vehicle.placa).all()
+ rows={v.id:{'plate':v.placa,'received':'0.00','share':'0.00','items':[]} for v in vehicles}
+ contracts=Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id.in_(list(rows) or [-1])).all()
+ cmap={c.id:c.vehicle_id for c in contracts}
+ # Deduplicação global da competência, antes de filtrar data de recebimento.
+ audits=BillingAudit.query.filter(BillingAudit.tenant_id==t,BillingAudit.contract_id.in_(list(cmap) or [-1]),BillingAudit.payment_status=='PAGO').order_by(BillingAudit.id.desc()).all()
+ used={(x.contract_id,x.billing_date) for x in OwnerSettlementSource.query.filter_by(tenant_id=t).all()}
+ seen=set(); sources=[]; issues=[]
+ for a in audits:
+  key=(a.contract_id,a.billing_date)
+  if key in seen or key in used: continue
+  seen.add(key)
+  if not a.paid_at:
+   issues.append(f'Cobrança {a.id} sem data de baixa (não incluída).'); continue
+  if not week<=a.paid_at.date()<end: continue
+  vid=cmap[a.contract_id]
+  rule=regra_proprietario_veiculo_portal(t,investor,vid,a.billing_date)
+  if not rule:
+   issues.append(f'Cobrança {a.id}: sem regra histórica para {rows[vid]["plate"]}.'); continue
+  amount=_settlement_money(a.total_amount or 0)
+  if amount<0:
+   issues.append(f'Cobrança {a.id}: valor negativo.'); continue
+  pct=Decimal(str(rule.percentual_proprietario))
+  if not 0<=pct<=100:
+   issues.append(f'Cobrança {a.id}: percentual inválido.'); continue
+  share=_settlement_money(amount*pct/100)
+  r=rows[vid]; r['received']=str(Decimal(r['received'])+amount); r['share']=str(Decimal(r['share'])+share)
+  r['items'].append({'id':a.id,'billing':a.billing_date.isoformat(),'received_at':a.paid_at.isoformat(),'amount':str(amount),'pct':str(pct),'share':str(share)})
+  sources.append(a)
+ return list(rows.values()),sources,issues,sum((Decimal(r['share']) for r in rows.values()),Decimal('0'))
+
+def _settlement_csrf():
+ if not session.get('settlement_csrf'): session['settlement_csrf']=uuid.uuid4().hex
+ return session['settlement_csrf']
+
+def _settlement_history(t,i):
+ result=[]
+ for x in OwnerSettlement.query.filter_by(tenant_id=t,investor_id=i).order_by(OwnerSettlement.week.desc()).all():
+  payments=OwnerSettlementPayment.query.filter_by(tenant_id=t,settlement_id=x.id).order_by(OwnerSettlementPayment.id).all()
+  paid=sum((p.amount for p in payments),Decimal('0'))
+  result.append(dict(record=x,rows=json.loads(x.snapshot),payments=payments,paid=paid,balance=x.total-paid,nonce=uuid.uuid4().hex))
+ return result
+
+@app.route('/repasses',methods=['GET','POST'])
+@login_required
+def owner_settlements():
+ t=tid(); today=agora_sao_paulo_naive().date(); default=today-timedelta(days=today.weekday()+7)
+ try: week=date.fromisoformat(request.values.get('week') or default.isoformat())
+ except ValueError: abort(400)
+ if week.weekday()!=0 or week>today: abort(400)
+ investors=Investor.query.filter_by(tenant_id=t).order_by(Investor.nome).all()
+ if request.method=='POST':
+  if request.form.get('csrf')!=_settlement_csrf(): abort(403)
+  # Serializa fechamentos e pagamentos da locadora em PostgreSQL.
+  Tenant.query.filter_by(id=t).with_for_update().first_or_404()
+  action=request.form.get('action')
+  if action=='close':
+   i=Investor.query.filter_by(tenant_id=t,id=request.form.get('investor',type=int)).first_or_404()
+   if week+timedelta(days=7)>today or OwnerSettlement.query.filter_by(tenant_id=t,investor_id=i.id,week=week).first(): abort(409)
+   rows,sources,issues,total=_settlement_preview(t,i.id,week)
+   if issues or not sources: abort(409)
+   x=OwnerSettlement(tenant_id=t,investor_id=i.id,week=week,snapshot=json.dumps(rows),total=total,created_at=agora_sao_paulo_naive(),created_by=current_user.id)
+   db.session.add(x); db.session.flush()
+   for a in sources: db.session.add(OwnerSettlementSource(tenant_id=t,settlement_id=x.id,contract_id=a.contract_id,billing_date=a.billing_date,audit_id=a.id))
+  elif action=='pay':
+   x=OwnerSettlement.query.filter_by(tenant_id=t,id=request.form.get('settlement',type=int)).first_or_404()
+   nonce=request.form.get('nonce','')
+   if not re.fullmatch(r'[a-f0-9]{32}',nonce): abort(400)
+   if OwnerSettlementPayment.query.filter_by(nonce=nonce).first(): return redirect(url_for('owner_settlements',week=week.isoformat()))
+   try:
+    amount=_settlement_money(request.form.get('amount','').replace(',','.'))
+    if not amount.is_finite(): raise ValueError()
+   except Exception: abort(400)
+   paid=sum((p.amount for p in OwnerSettlementPayment.query.filter_by(tenant_id=t,settlement_id=x.id).all()),Decimal('0'))
+   if not 0<amount<=x.total-paid: abort(400)
+   f=request.files.get('receipt'); key=None; name=None
+   if f and f.filename:
+    name=secure_filename(f.filename); ext=Path(name).suffix.lower(); data=f.read(10*1024*1024+1)
+    signatures={'.pdf':b'%PDF-','.png':b'\x89PNG\r\n\x1a\n','.jpg':b'\xff\xd8\xff','.jpeg':b'\xff\xd8\xff'}
+    if ext not in signatures or not data.startswith(signatures[ext]) or len(data)>10*1024*1024: abort(400)
+    key=f'tenants/{t}/owner-settlements/{uuid.uuid4().hex}{ext}'
+    storage.upload(BytesIO(data),key,'application/octet-stream')
+   db.session.add(OwnerSettlementPayment(tenant_id=t,settlement_id=x.id,amount=amount,paid_at=agora_sao_paulo_naive(),created_by=current_user.id,receipt_key=key,receipt_name=name,nonce=nonce))
+  else: abort(400)
+  try: db.session.commit()
+  except Exception:
+   db.session.rollback()
+   if action=='pay' and key:
+    try: storage.delete(key)
+    except Exception: pass
+   raise
+  flash('Repasse atualizado.','success'); return redirect(url_for('owner_settlements',week=week.isoformat()))
+ groups=[]
+ for i in investors:
+  rows,sources,issues,total=_settlement_preview(t,i.id,week)
+  history=_settlement_history(t,i.id)
+  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,history=history,can_close=bool(sources) and not issues and week+timedelta(days=7)<=today and not any(h['record'].week==week for h in history)))
+ return render_template('owner_settlements.html',groups=groups,week=week,csrf=_settlement_csrf())
+
+@app.route('/portal-proprietario/repasses')
+@owner_portal_required
+def owner_settlements_portal():
+ return render_template('owner_settlements_portal.html',history=_settlement_history(int(session['owner_tenant_id']),int(session['owner_investor_id'])))
+
+@app.route('/repasses/comprovante/<int:id>')
+@login_required
+def owner_settlement_receipt(id):
+ p=OwnerSettlementPayment.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ return _settlement_receipt_response(p)
+
+@app.route('/portal-proprietario/repasses/comprovante/<int:id>')
+@owner_portal_required
+def owner_settlement_receipt_portal(id):
+ t=int(session['owner_tenant_id']); i=int(session['owner_investor_id'])
+ p=OwnerSettlementPayment.query.filter_by(id=id,tenant_id=t).first_or_404()
+ OwnerSettlement.query.filter_by(id=p.settlement_id,tenant_id=t,investor_id=i).first_or_404()
+ return _settlement_receipt_response(p)
+
+def _settlement_receipt_response(p):
+ if not p.receipt_key: abort(404)
+ try: data=storage.download(p.receipt_key)
+ except StorageNotFoundError: abort(404)
+ return send_file(BytesIO(data),mimetype='application/octet-stream',as_attachment=True,download_name=p.receipt_name or 'comprovante')
 
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)
