@@ -592,6 +592,16 @@ def _save_maintenance_state(state):
  db.session.commit()
  return state
 
+@app.after_request
+def pwa_portal_headers(response):
+ path=request.path
+ if path == '/static/pwa/sw.js':
+  response.headers['Service-Worker-Allowed'] = '/'
+  response.headers['Cache-Control'] = 'no-cache'
+ elif path.startswith(('/portal-motorista','/portal-proprietario')):
+  response.headers['Cache-Control'] = 'private, no-store'
+ return response
+
 @app.before_request
 def bloquear_durante_manutencao():
  # O administrador Frota Fácil precisa continuar acessível para encerrar o modo.
