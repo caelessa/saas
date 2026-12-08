@@ -8,6 +8,12 @@
  {% if tenant and tenant.favicon_key %}<link rel="icon" href="{{ url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='favicon') }}">{% endif %}
  <link rel="stylesheet" href="{{ url_for('static',filename='portal_motorista.css') }}">
  <style>:root{--pm-primary:{{ tenant.cor_primaria if tenant and tenant.cor_primaria else '#ea580c' }};--pm-secondary:{{ tenant.cor_secundaria if tenant and tenant.cor_secundaria else '#0f172a' }};}</style>
+
+<link rel="manifest" href="/static/pwa/motorista.webmanifest">
+<link rel="apple-touch-icon" href="/static/pwa/motorista-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FF Motorista">
+<script defer src="/static/pwa/install.js" data-portal="motorista"></script>
 </head>
 <body>
  <div class="pm-shell">
@@ -62,5 +68,6 @@
   </main>
  </div>
  <nav class="pm-bottom-nav" aria-label="Navegação do portal"><a href="#inicio"><b>⌂</b>Início</a><a href="#pendencias"><b>✓</b>Pendências</a>{% if billing_processing_enabled %}<a href="#financeiro"><b>R$</b>Pagamentos</a>{% endif %}<a href="#documentos"><b>▣</b>Documentos</a></nav>
+{% include "pwa_install.html" %}
 </body>
 </html>

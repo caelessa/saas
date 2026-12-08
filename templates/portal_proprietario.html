@@ -21,6 +21,12 @@ main{max-width:1280px;margin:auto;padding:24px}.hero{display:flex;justify-conten
 .table-wrap{overflow-x:auto}.summary-table{width:100%;border-collapse:collapse}.summary-table th,.summary-table td{padding:11px 10px;border-bottom:1px solid #e5e7eb;text-align:left}.summary-table th{color:#64748b;font-size:.82rem;text-transform:uppercase;letter-spacing:.03em}.summary-table td.money,.summary-table th.money{text-align:right;white-space:nowrap}.summary-table tfoot td{font-weight:800;border-top:2px solid #cbd5e1;border-bottom:0;background:#f8fafc}section{margin-top:18px}h1,h2,h3{margin-top:0}.muted{color:#64748b;font-size:.85rem}
 @media(max-width:850px){.charts{grid-template-columns:1fr}.info{grid-template-columns:1fr}}
 </style>
+
+<link rel="manifest" href="/static/pwa/proprietario.webmanifest">
+<link rel="apple-touch-icon" href="/static/pwa/proprietario-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FF Proprietário">
+<script defer src="/static/pwa/install.js" data-portal="proprietario"></script>
 </head>
 <body>
 <header>
@@ -104,4 +110,5 @@ new Chart(document.getElementById('lineReal'),{type:'line',data:{labels:meses.ma
 new Chart(document.getElementById('bar'),{type:'bar',data:{labels:placas,datasets:[{label:'Resultado teórico (R$)',data:resultados}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}});
 {% if ranking %}new Chart(document.getElementById('roiBar'),{type:'bar',data:{labels:roiPlacas,datasets:[{label:'ROI real no período (%)',data:roiValores}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:false}}}});{% endif %}
 </script>
+{% include "pwa_install.html" %}
 </body></html>

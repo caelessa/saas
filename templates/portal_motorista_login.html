@@ -8,6 +8,12 @@
  {% if tenant_login and tenant_login.favicon_key %}<link rel="icon" href="{{ url_for('identidade_publica_tenant',tenant_id=tenant_login.id,tipo='favicon') }}">{% endif %}
  <link rel="stylesheet" href="{{ url_for('static',filename='portal_motorista.css') }}">
  <style>:root{--pm-primary:{{ tenant_login.cor_primaria if tenant_login and tenant_login.cor_primaria else '#ea580c' }};--pm-secondary:{{ tenant_login.cor_secundaria if tenant_login and tenant_login.cor_secundaria else '#0f172a' }};}</style>
+
+<link rel="manifest" href="/static/pwa/motorista.webmanifest">
+<link rel="apple-touch-icon" href="/static/pwa/motorista-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FF Motorista">
+<script defer src="/static/pwa/install.js" data-portal="motorista"></script>
 </head>
 <body>
  <main class="pm-auth">
@@ -27,5 +33,6 @@
    <p class="pm-security">Use o e-mail e a senha criados pelo link enviado pela sua locadora. Seus dados ficam vinculados apenas à locadora responsável pelo contrato.</p>
   </section>
  </main>
+{% include "pwa_install.html" %}
 </body>
 </html>
