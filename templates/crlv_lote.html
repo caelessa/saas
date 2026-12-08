@@ -1,0 +1,7 @@
+{% extends 'base.html' %}
+{% block heading %}Atualização de CRLVs em lote{% endblock %}
+{% block subheading %}Atualize documentos de veículos existentes sem alterar seus cadastros.{% endblock %}
+{% block content %}
+<section class="card"><a href="{{url_for('veiculos')}}" class="button secondary">Voltar aos veículos</a><h2>Selecionar documentos</h2><p>Até 10 PDFs por lote, 5 MB por arquivo. Confira placa e exercício antes de confirmar.</p><form method="post" enctype="multipart/form-data" action="{{url_for('crlv_lote')}}"><input type="file" name="arquivos" accept=".pdf,application/pdf" multiple required><button>Verificar documentos</button></form></section>
+{% if rows %}<section class="card"><h2>Resultado da análise</h2><form method="post" action="{{url_for('crlv_lote_confirmar')}}"><table><thead><tr><th>Selecionar</th><th>Arquivo</th><th>Placa</th><th>Exercício</th><th>Situação</th></tr></thead><tbody>{% for row in rows %}<tr><td>{% if row.token %}<input type="checkbox" name="tokens" value="{{row.token}}" checked aria-label="Atualizar {{row.placa}}">{% else %}—{% endif %}</td><td>{{row.nome}}</td><td>{{row.placa or '—'}}</td><td>{{row.ano or '—'}}</td><td>{{row.status}}</td></tr>{% endfor %}</tbody></table>{% if rows|selectattr('token','defined')|list %}<p>Os documentos anteriores serão arquivados. A prévia é válida por 30 minutos.</p><button>Confirmar selecionados</button>{% endif %}</form></section>{% endif %}
+{% endblock %}
