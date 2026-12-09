@@ -159,3 +159,6 @@ Atualizar este manual a cada RC: data, SHA, arquivos alterados, migração, regr
 
 ## RC repasses semanais (experimental)
 Ver [RC_REPASSES_SEMANAIS.md](RC_REPASSES_SEMANAIS.md) para arquitetura, limites e homologação.
+
+## RC Repasses Data Viz
+Filtros por proprietário, semana e situação, totais filtrados, tabela ordenável, CSV compatível com Excel e snapshot de semana fechada. Ver docs/RC_REPASSES_DATAVIZ.md.
