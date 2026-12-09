@@ -7401,12 +7401,24 @@ def owner_settlements():
     except Exception: pass
    raise
   flash('Repasse atualizado.','success'); return redirect(url_for('owner_settlements',week=week.isoformat()))
+ selected=request.args.get('owner',type=int)
+ status=request.args.get('status','all')
+ if status not in ('all','pending','partial','paid'): abort(400)
+ if selected is not None and not any(i.id==selected for i in investors): abort(404)
  groups=[]
  for i in investors:
+  if selected is not None and i.id!=selected: continue
   rows,sources,issues,total=_settlement_preview(t,i.id,week)
   history=_settlement_history(t,i.id)
-  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,history=history,can_close=bool(sources) and not issues and week+timedelta(days=7)<=today and not any(h['record'].week==week for h in history)))
- return render_template('owner_settlements.html',groups=groups,week=week,csrf=_settlement_csrf())
+  closed=next((h for h in history if h['record'].week==week),None)
+  paid=closed['paid'] if closed else Decimal('0')
+  if closed: rows,total,issues=closed['rows'],closed['record'].total,[]
+  state='paid' if closed and closed['balance']==0 else 'partial' if paid>0 else 'pending'
+  if status!='all' and status!=state: continue
+  received=sum((Decimal(r['received']) for r in rows),Decimal('0'))
+  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(sources) and not issues and week+timedelta(days=7)<=today and not closed))
+ totals={k:sum((g[k] for g in groups),Decimal('0')) for k in ('received','total','paid','balance')}
+ return render_template('owner_settlements.html',groups=groups,week=week,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals)
 
 @app.route('/portal-proprietario/repasses')
 @owner_portal_required
