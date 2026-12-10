@@ -672,3 +672,7 @@ Base: commit 83dc439a8721e8c6612bf20451023c60c0bf4507. Linhas de app.py neste sn
 | 7228 | `/automacoes/processar-mensagens` | `processar_mensagens_manual` | ['POST'] |
 | 7234 | `/jobs/processar-mensagens` | `processar_mensagens_job` | ['GET', 'POST'] |
 | 7248 | `/integracoes/whatsapp/testar` | `testar_whatsapp_business` | ['POST'] |
+
+
+## Atualização ROI Inteligente
+`templates/portal_proprietario_simulador_roi.html`: funções JS `weekCount`, `roiModel`, `intelligent`; rota `/portal-proprietario/simulador-roi` inalterada. `templates/manual_usuario.html` e bases TXT atualizadas. Sem novas rotas ou modelos.

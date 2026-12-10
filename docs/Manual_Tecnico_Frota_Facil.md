@@ -162,3 +162,22 @@ Ver [RC_REPASSES_SEMANAIS.md](RC_REPASSES_SEMANAIS.md) para arquitetura, limites
 
 ## RC Repasses Data Viz
 Filtros por proprietário, semana e situação, totais filtrados, tabela ordenável, CSV compatível com Excel e snapshot de semana fechada. Ver docs/RC_REPASSES_DATAVIZ.md.
+
+
+## RC ROI Inteligente — 09/12/2026
+
+ROI Inteligente — Portal do Proprietário
+Abra o Portal do Proprietário e o Simulador de rentabilidade. Selecione um veículo ou Toda a frota. Informe o valor de aquisição, valor estimado após 12 meses, repasse semanal, comissão adicional (zero se já descontada), despesas anuais e taxa líquida da aplicação. A receita e os custos históricos são referências do ano corrente, não uma projeção anual validada; o repasse semanal inicial é a receita acumulada dividida por 48, devendo ser ajustado.
+O ponto de equilíbrio mostra o menor número inteiro de semanas (0 a 52) em que o resultado econômico supera estritamente o rendimento da aplicação, comparando valores arredondados a centavos. Resultado econômico = repasse semanal após comissão × semanas − despesas anuais fixas − (aquisição − valor final). A aplicação rende aquisição × taxa líquida anual. Ociosidade máxima = 52 − semanas mínimas. Se não houver solução, aparece Inviável em 52 semanas. Sem aquisição positiva, o indicador não é calculado.
+A barra de 52 semanas representa a ocupação necessária. O controle deslizante altera as semanas da projeção principal. Os três cenários editáveis começam em 26, 39 e 47 semanas. O comparativo mostra a diferença em reais e pontos percentuais de ROI. Na frota, pressupõe ocupação igual para todos os veículos. Não considera reinvestimento, financiamento ou custos não informados. Não salva dados nem garante rentabilidade.
+
+Repasses semanais — Locadora
+Abra Repasses semanais no menu. Selecione a semana (segunda-feira), proprietário e situação e clique Consultar. Os indicadores acompanham os filtros. A tabela mostra placa, recebido, percentual e repasse; expanda Cobranças para conferir competência e baixa. Ordene pelos cabeçalhos disponíveis e use Exportar CSV (Excel) para baixar as linhas filtradas. O cálculo considera cobranças elegíveis recebidas na semana, não cobranças pendentes. Confira antes de Fechar semana; valores fechados são preservados. No Histórico, registre somente transferências efetivamente realizadas, com valor parcial ou integral e comprovante opcional. O registro não executa transferência bancária. O proprietário consulta o histórico no seu portal.
+
+CRLV em lote
+Na área de veículos, utilize a função de CRLV em lote quando disponível. Envie os documentos, confira a identificação e confirme somente os registros corretos. Documentos de exercício igual ou anterior ao vigente não devem substituir o atual. Em caso de erro, confira o arquivo e procure suporte.
+
+PWA e acessos
+No iPhone, abra o portal no Safari e use Compartilhar > Adicionar à Tela de Início. No Android, abra no Chrome e procure Instalar aplicativo ou Adicionar à tela inicial; a instalação depende do reconhecimento do PWA pelo navegador. A validação Android permanece pendente. Notificações push não fazem parte desta RC. A administração de acessos do motorista possui tela própria; se o menu não oferecer o acesso, consulte o suporte.
+
+Implementação exclusivamente no template do simulador; rota e isolamento existentes preservados. Sem migração SQL. Base consultada pela IA: static/Base_Conhecimento_IA_Frota_Facil.txt e static/Manual_Frota_Facil_Usuario.txt. Homologação no Render pendente.
