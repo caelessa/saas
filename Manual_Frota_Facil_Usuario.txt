@@ -6,7 +6,7 @@ Frota Fácil
 
 Operação, automações e respostas rápidas
 
-Versão atualizada - 02/09/2026
+Versão atualizada - 09/12/2026
 
   -----------------------------------------------------------------------
   Objetivo deste manual: Explicar somente as funções disponíveis na
@@ -94,9 +94,8 @@ Entrar e sair
 
 Localizar uma função rapidamente
 
-Quando não souber em qual opção do menu está uma função, use o campo
-Buscar função... no menu lateral. Digite uma palavra relacionada ao que
-deseja fazer e selecione o resultado correspondente.
+Use o campo Buscar função... no menu lateral. Digite uma palavra
+relacionada ao que deseja fazer e selecione o resultado correspondente.
 
 -   Para cadastrar ou consultar uma manutenção, digite manutenção.
 
@@ -276,6 +275,46 @@ O que o proprietário acompanha
                                       cadastrados.
   -----------------------------------------------------------------------
 
+Criar um modelo de contrato
+
+  -----------------------------------------------------------------------
+  Formato recomendado: Prepare um contrato preenchido em DOCX, usando
+  dados reais ou de exemplo. Um documento preenchido ajuda o Frota Fácil
+  a reconhecer nomes, documentos, veículo, valores e datas e
+  substituí-los pelos marcadores automáticos corretos.
+  -----------------------------------------------------------------------
+
+  -----------------------------------------------------------------------
+
+1. No campo Buscar função... do menu lateral, digite modelo de contrato
+e abra Modelos de contrato.
+
+2. Clique em Novo modelo e informe nome, descrição, tipo de veículo e se
+há limite de KM.
+
+3. Preencha os dados da gestora e da empresa parceira quando forem
+aplicáveis.
+
+4. Envie o contrato preenchido em DOCX e clique em Analisar e preparar
+contrato.
+
+5. Revise o texto preparado e os marcadores inseridos, como
+{{motorista_nome}}, {{veiculo_placa}}, {{valor_locacao}} e
+{{data_inicio_formatada}}.
+
+6. Remova ou corrija qualquer dado pessoal que tenha permanecido fixo no
+texto.
+
+7. Salve o modelo, confirme que ele está ativo e defina-o como padrão se
+desejar.
+
+8. Gere um contrato de teste e confira todo o documento antes de enviar
+para assinatura.
+
+Os marcadores precisam permanecer exatamente entre chaves duplas. Ao
+editar um modelo existente, o sistema salva uma nova versão; contratos
+gerados anteriormente não são alterados.
+
 Fluxo recomendado
 
 1. Abra Contratos.
@@ -397,12 +436,13 @@ quilometragem.
   Para que serve                      Registrar o estado do veículo com
                                       imagens consistentes e comparáveis.
   ----------------------------------- -----------------------------------
-  Onde acessar                        Vistorias; o tipo padrão fica em
+  Onde acessar                        Vistorias; dias e horários
+                                      automáticos ficam em
                                       Configurações > Automações.
 
-  Antes de começar                    Configure o tipo de vistoria e
-                                      valide o fluxo com usuário de
-                                      teste.
+  Antes de começar                    O formato é Fotos guiadas - 4
+                                      lados + painel. Valide o fluxo com
+                                      um usuário de teste.
   -----------------------------------------------------------------------
 
 Fotos guiadas - 4 lados + painel
@@ -421,8 +461,12 @@ Fotos guiadas - 4 lados + painel
 
 7. Revise e envie.
 
-As fotos devem ser capturadas na hora. O motorista pode refazer cada
-imagem antes de avançar.
+As fotos devem ser capturadas na hora e podem ser refeitas antes de
+avançar. Nas fotos laterais, vire o celular na horizontal e enquadre o
+carro inteiro, com as duas rodas visíveis. Fotos laterais feitas com o
+celular na vertical são recusadas antes de serem salvas. Após o envio
+completo, a vistoria e os pedidos anteriores ainda
+abertos do mesmo contrato são encerrados automaticamente.
 
 Análise assistida por IA
 
@@ -431,9 +475,9 @@ possíveis avarias. Se houver vistoria anterior do mesmo veículo, pode
 comparar a mesma posição para procurar mudanças visuais.
 
   -----------------------------------------------------------------------
-  Decisão humana: A IA não aprova nem reprova automaticamente. Na
-  primeira vistoria, pode apontar indícios, mas não deve afirmar que uma
-  avaria é nova sem referência anterior.
+  Revisão por exceção: A vistoria não depende de aprovação. A IA apenas
+  sinaliza exceções; não aprova nem reprova. Uma nova solicitação só
+  ocorre por ação da locadora.
   -----------------------------------------------------------------------
 
   -----------------------------------------------------------------------
@@ -559,12 +603,12 @@ Fuso horário
 Cada locadora define seu fuso horário. Históricos e automações
 consideram essa configuração.
 
-Tipo padrão de vistoria
+Formato das vistorias
 
-Em Configurações > Automações, escolha o padrão das vistorias
-automáticas. Fotos guiadas - 4 lados + painel é o fluxo recomendado para
-facilitar a adesão e a comparação. Modos de vídeo permanecem disponíveis
-quando necessários.
+Em Configurações > Automações, defina os dias e horários das vistorias
+automáticas. O Frota Fácil utiliza Fotos guiadas - 4 lados + painel para
+facilitar a adesão, padronizar as evidências e permitir comparação entre
+vistorias.
 
 Identidade visual
 
@@ -676,8 +720,8 @@ ajudarem no diagnóstico.
   A personalização não     Revise Dados da locadora, salve e atualize a
   apareceu.                página.
 
-  A IA pode reprovar       Não. A análise é assistiva e a decisão final é
-  vistoria?                da locadora.
+  Preciso aprovar a        Não. O envio completo conclui a vistoria. A IA
+  vistoria?                apenas sinaliza exceções para revisão.
 
   Onde abrir suporte?      Ajuda e Suporte > Suporte.
   -----------------------------------------------------------------------
@@ -732,9 +776,8 @@ Todo mês
 
   Cadastrar manutenção     Manutenções
 
-  Alterar fuso horário     Configurações > Dados da locadora
-
-  Definir vistoria padrão  Configurações > Automações
+  Configurar vistoria      Configurações > Automações
+  automática               
 
   Abrir chamado            Ajuda e Suporte > Suporte
   -----------------------------------------------------------------------
@@ -746,3 +789,20 @@ Todo mês
   -----------------------------------------------------------------------
 
   -----------------------------------------------------------------------
+
+
+Atualização — ROI Inteligente e repasses
+
+ROI Inteligente — Portal do Proprietário
+Abra o Portal do Proprietário e o Simulador de rentabilidade. Selecione um veículo ou Toda a frota. Informe o valor de aquisição, valor estimado após 12 meses, repasse semanal, comissão adicional (zero se já descontada), despesas anuais e taxa líquida da aplicação. A receita e os custos históricos são referências do ano corrente, não uma projeção anual validada; o repasse semanal inicial é a receita acumulada dividida por 48, devendo ser ajustado.
+O ponto de equilíbrio mostra o menor número inteiro de semanas (0 a 52) em que o resultado econômico supera estritamente o rendimento da aplicação, comparando valores arredondados a centavos. Resultado econômico = repasse semanal após comissão × semanas − despesas anuais fixas − (aquisição − valor final). A aplicação rende aquisição × taxa líquida anual. Ociosidade máxima = 52 − semanas mínimas. Se não houver solução, aparece Inviável em 52 semanas. Sem aquisição positiva, o indicador não é calculado.
+A barra de 52 semanas representa a ocupação necessária. O controle deslizante altera as semanas da projeção principal. Os três cenários editáveis começam em 26, 39 e 47 semanas. O comparativo mostra a diferença em reais e pontos percentuais de ROI. Na frota, pressupõe ocupação igual para todos os veículos. Não considera reinvestimento, financiamento ou custos não informados. Não salva dados nem garante rentabilidade.
+
+Repasses semanais — Locadora
+Abra Repasses semanais no menu. Selecione a semana (segunda-feira), proprietário e situação e clique Consultar. Os indicadores acompanham os filtros. A tabela mostra placa, recebido, percentual e repasse; expanda Cobranças para conferir competência e baixa. Ordene pelos cabeçalhos disponíveis e use Exportar CSV (Excel) para baixar as linhas filtradas. O cálculo considera cobranças elegíveis recebidas na semana, não cobranças pendentes. Confira antes de Fechar semana; valores fechados são preservados. No Histórico, registre somente transferências efetivamente realizadas, com valor parcial ou integral e comprovante opcional. O registro não executa transferência bancária. O proprietário consulta o histórico no seu portal.
+
+CRLV em lote
+Na área de veículos, utilize a função de CRLV em lote quando disponível. Envie os documentos, confira a identificação e confirme somente os registros corretos. Documentos de exercício igual ou anterior ao vigente não devem substituir o atual. Em caso de erro, confira o arquivo e procure suporte.
+
+PWA e acessos
+No iPhone, abra o portal no Safari e use Compartilhar > Adicionar à Tela de Início. No Android, abra no Chrome e procure Instalar aplicativo ou Adicionar à tela inicial; a instalação depende do reconhecimento do PWA pelo navegador. A validação Android permanece pendente. Notificações push não fazem parte desta RC. A administração de acessos do motorista possui tela própria; se o menu não oferecer o acesso, consulte o suporte.
