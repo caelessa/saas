@@ -14,10 +14,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="FF Proprietário">
 <script defer src="/static/pwa/install.js" data-portal="proprietario"></script>
+<link rel="icon" href="/static/pwa/proprietario-192.png">
 </head>
 <body>
 <div class="card">
  <div class="brand">
+<img style="width:80px;height:60px;object-fit:contain" src="{{ url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='logo') if tenant and tenant.logo_key else url_for('static',filename='frota_facil_logo.png') }}" alt="Logo" onerror="this.onerror=null;this.src='/static/frota_facil_logo.png'">
   <h1>Portal do Proprietário</h1>
   {% if tenant %}<p>{{ tenant.nome_fantasia or tenant.nome or 'Locadora' }}</p>{% endif %}
  </div>

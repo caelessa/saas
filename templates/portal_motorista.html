@@ -5,7 +5,7 @@
  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
  <meta name="theme-color" content="{{ tenant.cor_primaria if tenant and tenant.cor_primaria else '#ea580c' }}">
  <title>Portal do Motorista</title>
- {% if tenant and tenant.favicon_key %}<link rel="icon" href="{{ url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='favicon') }}">{% endif %}
+ <link rel="icon" href="/static/pwa/motorista-192.png">
  <link rel="stylesheet" href="{{ url_for('static',filename='portal_motorista.css') }}">
  <style>:root{--pm-primary:{{ tenant.cor_primaria if tenant and tenant.cor_primaria else '#ea580c' }};--pm-secondary:{{ tenant.cor_secundaria if tenant and tenant.cor_secundaria else '#0f172a' }};}</style>
 
@@ -19,7 +19,7 @@
  <div class="pm-shell">
   <header class="pm-topbar">
    <div class="pm-brand">
-    {% if tenant and tenant.logo_key %}<img class="pm-logo" src="{{ url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='logo') }}" alt="Logo da locadora">{% else %}<img class="pm-logo" src="/static/frota_facil_logo.png" alt="Frota Fácil">{% endif %}
+    <img class="pm-logo" src="{{ url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='logo') if tenant and tenant.logo_key else url_for('static',filename='frota_facil_logo.png') }}" alt="Logo" onerror="this.onerror=null;this.src='/static/frota_facil_logo.png'">
     <div class="pm-brand-copy"><p class="pm-brand-name">{{ (tenant.nome_fantasia or tenant.nome) if tenant else 'Frota Fácil' }}</p><p class="pm-brand-subtitle">Portal do Motorista</p></div>
    </div>
    <a class="pm-logout" href="{{ url_for('portal_motorista_sair') }}">Sair</a>

@@ -31,7 +31,7 @@ main{max-width:1280px;margin:auto;padding:24px}.hero{display:flex;justify-conten
 <body>
 <header>
 <div class="brand" style="display:flex;align-items:center;gap:10px">
-<img src="{{ url_for('static',filename='frota_facil_logo.png') }}" alt="Logo" style="width:46px;height:46px;object-fit:contain;border-radius:8px">
+<img style="width:46px;height:46px;object-fit:contain;border-radius:8px" src="{{ url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='logo') if tenant and tenant.logo_key else url_for('static',filename='frota_facil_logo.png') }}" alt="Logo" onerror="this.onerror=null;this.src='/static/frota_facil_logo.png'">
 <div><strong>Frota Fácil</strong><span>Portal do Proprietário · {{ tenant.nome_fantasia or tenant.nome }}</span></div>
 </div>
 <a class="logout" href="{{ url_for('portal_proprietario_sair') }}">Sair</a>

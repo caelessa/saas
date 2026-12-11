@@ -16,7 +16,7 @@ table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1p
 <body>
 <div class="actions"><button onclick="window.print()">Imprimir / Salvar em PDF</button></div>
 <div class="header">
-<img src="{{ url_for('static',filename='frota_facil_logo.png') }}" alt="Logo" style="max-width:140px;max-height:55px;object-fit:contain;margin-bottom:10px">
+<img style="max-width:140px;max-height:55px;object-fit:contain;margin-bottom:10px" src="{{ url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='logo') if tenant and tenant.logo_key else url_for('static',filename='frota_facil_logo.png') }}" alt="Logo" onerror="this.onerror=null;this.src='/static/frota_facil_logo.png'">
 <h1>Histórico do veículo {{vehicle.placa}}</h1>
 <div>{{vehicle.marca_modelo or ''}} · Proprietário: {{investor.nome}}</div>
 <div>{{tenant.nome_fantasia or tenant.nome}}</div>
