@@ -1177,23 +1177,6 @@ ________________________________________        ________________________________
 TESTEMUNHA 1 — Nome/CPF                           TESTEMUNHA 2 — Nome/CPF
 """
 
-def ensure_locadrivers_template(tenant_id, force_new_version=False):
- existing=ContractTemplate.query.filter_by(tenant_id=tenant_id,nome='Locadrivers Completo',versao=LOCADRIVERS_TEMPLATE_VERSION).first()
- if existing and not force_new_version:
-  return existing
- ContractTemplate.query.filter_by(tenant_id=tenant_id,padrao=True).update({'padrao':False},synchronize_session=False)
- model=ContractTemplate(
-  tenant_id=tenant_id,nome='Locadrivers Completo',descricao='Minuta integral Locadrivers com 12 cláusulas e preenchimento automático.',
-  versao=LOCADRIVERS_TEMPLATE_VERSION,padrao=True,tipo_veiculo='Todos',possui_limite_km=True,
-  conteudo=locadrivers_template_completo(),nome_original='minuta-locadrivers-v2',
-  gestora_nome='LCADRIVER CORRETORA DE ALUGUEL DE VEÍCULOS LTDA',gestora_fantasia='LOCADRIVERS',
-  gestora_cnpj='64.406.745/0001-38',gestora_endereco='Av. Deputado Emilio Carlos, nº 656, Vila Caldas, Carapicuíba/SP — CEP 06310-160',
-  parceira_nome='L.C.DVS CORRETORA DE ALUGUEL DE VEÍCULOS LTDA',parceira_cnpj='48.758.670/0001-06',
-  parceira_endereco='Alameda Araguaia, nº 2104, Alphaville Industrial, Barueri/SP — CEP 06455-000',ativo=True,
- )
- db.session.add(model)
- return model
-
 def seed():
  db.create_all()
  migrate_schema()
@@ -2166,6 +2149,9 @@ def portal_motorista():
    'atual':bool(c and c.id in active_contract_ids),
   }
  pendencias=[]
+ for m in maintenances:
+  if (m.status or 'Ativa')=='Ativa' and (m.proxima_data or m.data):
+   pendencias.append({'tipo':'Manutenção agendada','texto':f'{m.tipo or "Manutenção"} · {m.vehicle.placa if m.vehicle else ""} · {data_br(m.proxima_data or m.data)} · {m.proxima_hora or "Horário a definir"} · {m.oficina or "Oficina a definir"}','url':None})
  for a in current_audits:
   status_pag=(a.payment_status or '').upper()
   if status_pag not in {'PAGO','COMPROVANTE_RECEBIDO'}:
@@ -5141,9 +5127,7 @@ def modelos_contrato():
 @app.route('/modelos-contrato/locadrivers',methods=['POST'])
 @login_required
 def instalar_locadrivers():
- model=ensure_locadrivers_template(tid())
- db.session.commit()
- flash(f'Modelo Locadrivers Completo v{model.versao} instalado e definido como padrão.','success')
+ flash('Cadastre ou importe um modelo de contrato próprio da locadora.','info')
  return redirect(url_for('modelos_contrato'))
 
 @app.route('/modelos-contrato/novo',methods=['GET','POST'])
@@ -7453,6 +7437,15 @@ def _settlement_receipt_response(p):
 
 # Push RC: registration before seed so the table is created on startup.
 from services.push_rc import register_push
+@app.route('/portal-motorista/push-painel')
+@driver_portal_required
+def ff_push_painel():
+ tenant_id=int(session['driver_portal_tenant_id']); driver_id=int(session['driver_portal_driver_id'])
+ active_ids={c.vehicle_id for c in Contract.query.filter_by(tenant_id=tenant_id,driver_id=driver_id).all() if (c.status or '').strip() in {'Assinado','Ativo'}}
+ req=MileageRequest.query.filter(MileageRequest.tenant_id==tenant_id,MileageRequest.driver_id==driver_id,MileageRequest.vehicle_id.in_(active_ids),MileageRequest.status.ilike('pendente'),db.or_(MileageRequest.expires_at.is_(None),MileageRequest.expires_at>=datetime.utcnow())).order_by(MileageRequest.sent_at.desc()).first() if active_ids else None
+ if not req:
+  flash('Nenhuma solicitação de foto do painel pendente.','info'); return redirect(url_for('portal_motorista'))
+ return redirect(url_for('registrar_quilometragem_publica',token=req.token))
 register_push(app, db, driver_portal_required, owner_portal_required)
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)
