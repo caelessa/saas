@@ -112,4 +112,4 @@ new Chart(document.getElementById('bar'),{type:'bar',data:{labels:placas,dataset
 {% if ranking %}new Chart(document.getElementById('roiBar'),{type:'bar',data:{labels:roiPlacas,datasets:[{label:'ROI real no período (%)',data:roiValores}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:false}}}});{% endif %}
 </script>
 {% include "pwa_install.html" %}
-</body></html>
+<section data-ff-push="/portal-proprietario" style="padding:16px;margin:16px;background:white;color:#172033;border-radius:12px"><h2>Notificações push</h2><button type="button" data-action="enable">Ativar</button> <button type="button" data-action="test">Enviar teste</button> <button type="button" data-action="disable">Desativar</button><p><output aria-live="polite"></output></p></section><script defer src="/static/pwa/push.js"></script></body></html>

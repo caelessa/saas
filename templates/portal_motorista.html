@@ -69,5 +69,5 @@
  </div>
  <nav class="pm-bottom-nav" aria-label="Navegação do portal"><a href="#inicio"><b>⌂</b>Início</a><a href="#pendencias"><b>✓</b>Pendências</a>{% if billing_processing_enabled %}<a href="#financeiro"><b>R$</b>Pagamentos</a>{% endif %}<a href="#documentos"><b>▣</b>Documentos</a></nav>
 {% include "pwa_install.html" %}
-</body>
+<section data-ff-push="/portal-motorista" style="padding:16px;margin:16px;background:white;color:#172033;border-radius:12px"><h2>Notificações push</h2><button type="button" data-action="enable">Ativar</button> <button type="button" data-action="test">Enviar teste</button> <button type="button" data-action="disable">Desativar</button><p><output aria-live="polite"></output></p></section><script defer src="/static/pwa/push.js"></script></body>
 </html>
