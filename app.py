@@ -1908,11 +1908,11 @@ def driver_portal_required(view):
  def wrapped(*args,**kwargs):
   access_id=session.get('driver_access_id'); driver_id=session.get('driver_portal_driver_id'); tenant_id=session.get('driver_portal_tenant_id')
   if not access_id or not driver_id or not tenant_id:
-   return redirect(url_for('portal_motorista_entrar'))
+   return redirect(url_for('portal_motorista_entrar',next=request.path))
   access=DriverAccess.query.filter_by(id=access_id,driver_id=driver_id,tenant_id=tenant_id,ativo=True).first()
   if not access:
    session.pop('driver_access_id',None); session.pop('driver_portal_driver_id',None); session.pop('driver_portal_tenant_id',None)
-   return redirect(url_for('portal_motorista_entrar'))
+   return redirect(url_for('portal_motorista_entrar',next=request.path))
   return view(*args,**kwargs)
  return wrapped
 
@@ -2044,14 +2044,17 @@ def portal_motorista_ativar(token):
 
 @app.route('/portal-motorista/entrar',methods=['GET','POST'])
 def portal_motorista_entrar():
- if session.get('driver_access_id'): return redirect(url_for('portal_motorista'))
+ target=request.args.get('next','')
+ prefix='/portal-motorista/push-painel/'
+ if not (target.startswith(prefix) and target[len(prefix):].isascii() and target[len(prefix):].isdigit()): target=url_for('portal_motorista')
+ if session.get('driver_access_id'): return redirect(target)
  tenant_ref=request.args.get('tenant',type=int) or request.form.get('tenant',type=int); tenant_login=Tenant.query.get(tenant_ref) if tenant_ref else None
  if request.method=='POST':
   email=(request.form.get('email') or '').strip().lower(); access=DriverAccess.query.filter_by(email=email,ativo=True).first()
   if access and check_password_hash(access.senha,request.form.get('senha') or ''):
    driver=Driver.query.filter_by(id=access.driver_id,tenant_id=access.tenant_id).first()
    if driver:
-    session['driver_access_id']=access.id; session['driver_portal_driver_id']=driver.id; session['driver_portal_tenant_id']=driver.tenant_id; access.ultimo_acesso_em=datetime.utcnow(); db.session.commit(); return redirect(url_for('portal_motorista'))
+    session['driver_access_id']=access.id; session['driver_portal_driver_id']=driver.id; session['driver_portal_tenant_id']=driver.tenant_id; access.ultimo_acesso_em=datetime.utcnow(); db.session.commit(); return redirect(target)
   flash('E-mail ou senha inválidos.','danger')
  return render_template('portal_motorista_login.html',tenant_login=tenant_login)
 
@@ -3169,13 +3172,22 @@ def solicitar_km(id):
  if not d:
   flash('Não encontrei motorista vinculado a contrato vigente deste veículo. Selecione um motorista manualmente.','warning')
   return redirect(url_for('veiculos'))
+ channel=request.form.get('channel','whatsapp')
+ if channel not in ('whatsapp','push','both'): abort(400)
+ if channel!='whatsapp' and not _push_km_contract(tid(),d.id,v.id):
+  flash('Push exige contrato ativo do motorista.','warning'); return redirect(url_for('veiculos'))
  telefone=normalize_phone(d.telefone)
- if not telefone:
+ if not telefone and channel!='push':
   flash('Cadastre um telefone/WhatsApp válido para o motorista.','danger'); return redirect(url_for('veiculos'))
  req=active_request(v.id,d.id)
  if not req:
   req=MileageRequest(tenant_id=tid(),vehicle_id=v.id,driver_id=d.id,contract_id=v.current_contract_id,token=uuid.uuid4().hex+uuid.uuid4().hex,expires_at=datetime.utcnow()+timedelta(days=7),previous_km=v.km_atual)
   db.session.add(req); db.session.commit()
+ if channel in ('push','both'):
+  access=DriverAccess.query.filter_by(tenant_id=tid(),driver_id=d.id,ativo=True).first()
+  accepted,failed=send_driver_push(tid(),d.id,access.id,req.id) if access else (0,0)
+  flash(f'Push: {accepted} dispositivo(s) aceito(s), {failed} falha(s).' if accepted or failed else 'Nenhum dispositivo push ativo para este motorista.', 'success' if accepted else 'warning')
+  if channel=='push': return redirect(url_for('veiculos'))
  link=url_for('registrar_quilometragem_publica',token=req.token,_external=True)
  mensagem=f'Olá, {d.nome}! Precisamos da quilometragem atual do veículo {v.placa}. Abra o link, tire uma foto do painel e informe o km: {link}'
  integration=Integration.query.filter_by(tenant_id=tid(),tipo='whatsapp').first()
@@ -7435,17 +7447,36 @@ def _settlement_receipt_response(p):
  except StorageNotFoundError: abort(404)
  return send_file(BytesIO(data),mimetype='application/octet-stream',as_attachment=True,download_name=p.receipt_name or 'comprovante')
 
-# Push RC: registration before seed so the table is created on startup.
+# Push RC 2.1: destination is scoped to authenticated driver and exact request.
 from services.push_rc import register_push
+
+def _push_km_contract(tenant,driver,vehicle):
+ return Contract.query.filter_by(tenant_id=tenant,driver_id=driver,vehicle_id=vehicle).filter(Contract.status.in_(['Assinado','Ativo'])).first()
+
+def _push_km_latest(tenant,driver):
+ rows=MileageRequest.query.filter_by(tenant_id=tenant,driver_id=driver,status='Pendente').filter(db.or_(MileageRequest.expires_at.is_(None),MileageRequest.expires_at>=datetime.utcnow())).order_by(MileageRequest.id.desc()).all()
+ return next((r.id for r in rows if _push_km_contract(tenant,driver,r.vehicle_id)),None)
+
 @app.route('/portal-motorista/push-painel')
 @driver_portal_required
 def ff_push_painel():
- tenant_id=int(session['driver_portal_tenant_id']); driver_id=int(session['driver_portal_driver_id'])
- active_ids={c.vehicle_id for c in Contract.query.filter_by(tenant_id=tenant_id,driver_id=driver_id).all() if (c.status or '').strip() in {'Assinado','Ativo'}}
- req=MileageRequest.query.filter(MileageRequest.tenant_id==tenant_id,MileageRequest.driver_id==driver_id,MileageRequest.vehicle_id.in_(active_ids),MileageRequest.status.ilike('pendente'),db.or_(MileageRequest.expires_at.is_(None),MileageRequest.expires_at>=datetime.utcnow())).order_by(MileageRequest.sent_at.desc()).first() if active_ids else None
- if not req:
+ rid=_push_km_latest(int(session['driver_portal_tenant_id']),int(session['driver_portal_driver_id']))
+ if not rid:
   flash('Nenhuma solicitação de foto do painel pendente.','info'); return redirect(url_for('portal_motorista'))
- return redirect(url_for('registrar_quilometragem_publica',token=req.token))
-register_push(app, db, driver_portal_required, owner_portal_required)
+ return redirect(url_for('ff_push_km',rid=rid))
+
+@app.route('/portal-motorista/push-painel/<int:rid>',methods=['GET','POST'])
+@driver_portal_required
+def ff_push_km(rid):
+ tenant=int(session['driver_portal_tenant_id']); driver=int(session['driver_portal_driver_id'])
+ req=MileageRequest.query.filter_by(id=rid,tenant_id=tenant,driver_id=driver).first_or_404()
+ if not _push_km_contract(tenant,driver,req.vehicle_id): abort(404)
+ if req.status not in ('Pendente','Concluído','Aguardando conferência'): abort(404)
+ result=registrar_quilometragem_publica(req.token)
+ if request.method=='POST' and getattr(result,'status_code',0)==302:
+  return redirect(url_for('ff_push_km',rid=rid))
+ return result
+
+send_driver_push=register_push(app, db, driver_portal_required, owner_portal_required, _push_km_latest)
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)
