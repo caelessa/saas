@@ -1209,9 +1209,7 @@ def seed():
   u=User(tenant_id=t.id,nome='Administrador',email='admin@frotafacil.local',senha=generate_password_hash('admin123')); db.session.add(u)
   base='''CONTRATO DE LOCAÇÃO\nLOCATÁRIO: {{motorista_nome}}, CPF {{motorista_cpf}}, CNH {{motorista_cnh}}.\nVEÍCULO: {{veiculo_modelo}}, placa {{veiculo_placa}}, Renavam {{veiculo_renavam}}.\nVALOR: R$ {{valor_locacao}}. CAUÇÃO: R$ {{caucao}}.\nINÍCIO: {{data_inicio}}. TÉRMINO: {{data_fim}}.\nLIMITE DE KM: {{limite_km}}. EXCEDENTE: R$ {{valor_km_excedente}}/km.'''
   db.session.add_all([ContractTemplate(tenant_id=t.id,nome='Combustão com limite',tipo_veiculo='Combustão',possui_limite_km=True,conteudo=base),ContractTemplate(tenant_id=t.id,nome='Elétrico com limite',tipo_veiculo='Elétrico',possui_limite_km=True,conteudo=base+'\nO LOCATÁRIO se responsabiliza pela recarga e uso de equipamentos homologados.')]); db.session.flush()
- # Instala automaticamente a minuta completa v2 para todos os tenants.
- for tenant in Tenant.query.all():
-  ensure_locadrivers_template(tenant.id)
+ # Modelos existentes são preservados; não instalar minuta de terceiros automaticamente.
  # Conta administrativa Frota Fácil independente das locadoras.
  # É criada somente quando as variáveis de ambiente são informadas e ainda não existe admin.
  admin_email=(os.getenv('FROTA_FACIL_ADMIN_EMAIL') or '').strip().lower()
@@ -1248,8 +1246,7 @@ def criar_conta():
    t=Tenant(nome=empresa,ativo=True); db.session.add(t); db.session.flush()
    u=User(tenant_id=t.id,nome=nome,email=email,senha=generate_password_hash(senha),perfil='admin'); db.session.add(u)
    base='''CONTRATO DE LOCAÇÃO\nLOCATÁRIO: {{motorista_nome}}, CPF {{motorista_cpf}}, CNH {{motorista_cnh}}.\nVEÍCULO: {{veiculo_modelo}}, placa {{veiculo_placa}}, Renavam {{veiculo_renavam}}.\nVALOR: R$ {{valor_locacao}}. CAUÇÃO: R$ {{caucao}}.\nINÍCIO: {{data_inicio}}. TÉRMINO: {{data_fim}}.'''
-   db.session.add(ContractTemplate(tenant_id=t.id,nome='Modelo básico',tipo_veiculo='Todos',possui_limite_km=False,conteudo=base,versao=1,padrao=False))
-   ensure_locadrivers_template(t.id)
+   db.session.add(ContractTemplate(tenant_id=t.id,nome='Modelo básico',tipo_veiculo='Todos',possui_limite_km=False,conteudo=base,versao=1,padrao=True))
    db.session.commit(); login_user(u); flash('Conta criada. Sua base está limpa e pronta para os cadastros.','success'); return redirect(url_for('dashboard'))
  return render_template('criar_conta.html')
 
@@ -7445,5 +7442,8 @@ def _settlement_receipt_response(p):
  except StorageNotFoundError: abort(404)
  return send_file(BytesIO(data),mimetype='application/octet-stream',as_attachment=True,download_name=p.receipt_name or 'comprovante')
 
+# Push RC: registration before seed so the table is created on startup.
+from services.push_rc import register_push
+register_push(app, db, driver_portal_required, owner_portal_required)
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)
