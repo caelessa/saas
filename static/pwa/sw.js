@@ -1,2 +1,2 @@
-self.addEventListener('push', e => {let d;try{d=e.data.json()}catch{d={}};e.waitUntil(self.registration.showNotification('Frota Fácil',{body:d.body||'Você tem uma notificação.',icon:'/static/pwa/motorista-192.png',data:{url:d.url==='/portal-proprietario'?d.url:'/portal-motorista'}}))});
+self.addEventListener('push', e => {let d;try{d=e.data.json()}catch{d={}};e.waitUntil(self.registration.showNotification('Frota Fácil',{body:d.body||'Você tem uma notificação.',icon:'/static/pwa/motorista-192.png',data:{url:['/portal-proprietario','/portal-motorista/push-painel'].includes(d.url)?d.url:'/portal-motorista'}}))});
 self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.openWindow(e.notification.data.url))});
