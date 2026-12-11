@@ -2164,7 +2164,7 @@ def portal_motorista():
  for r in km_requests:
   if r.vehicle_id in active_vehicle_ids and (r.status or '').lower()=='pendente' and (not r.expires_at or r.expires_at>=datetime.utcnow()):
    c=next((x for x in active_contracts if x.vehicle_id==r.vehicle_id),None); numero=c.numero_contrato if c else ''
-   pendencias.append({'tipo':'Quilometragem','texto':f'{r.vehicle.placa} · {r.vehicle.marca_modelo}'+(f' · {numero}' if numero else ''),'url':url_for('registrar_quilometragem_publica',token=r.token)})
+   pendencias.append({'tipo':'Quilometragem','texto':f'{r.vehicle.placa} · {r.vehicle.marca_modelo}'+(f' · {numero}' if numero else ''),'url':url_for('ff_push_km',rid=r.id)})
  for i in inspections:
   if i.contract_id in active_contract_ids and (i.status or '').lower()=='pendente' and (not i.expires_at or i.expires_at>=datetime.utcnow()):
    c=contract_map.get(i.contract_id); numero=c.numero_contrato if c else ''
