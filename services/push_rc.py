@@ -47,6 +47,8 @@ def register_push(app, db, driver_required, owner_required):
         row=PushDevice.query.filter_by(endpoint_hash=digest).first()
         action=data.get('action')
         own=row and (row.tenant_id,row.role,row.recipient,row.access_id)==(tenant,role,recipient,access)
+        if action=='status':
+            return jsonify(active=bool(own))
         if action=='disable':
             if own: db.session.delete(row); db.session.commit()
             return jsonify(ok=True)
@@ -56,13 +58,13 @@ def register_push(app, db, driver_required, owner_required):
             if not row:
                 row=PushDevice(endpoint_hash=digest,tenant_id=tenant,role=role,recipient=recipient,access_id=access); db.session.add(row)
             row.subscription=json.dumps(sub); row.status='ativo'; db.session.commit(); return jsonify(ok=True)
-        if action!='test' or not own: abort(403)
+        if action not in ('test','test_km') or not own or (action=='test_km' and role!='motorista'): abort(403)
         now=datetime.utcnow()
         if row.last_test and now-row.last_test<timedelta(seconds=60): return jsonify(error='Aguarde 60 segundos.'),429
         row.last_test=now; row.status='enviando'; db.session.commit()
         try:
             # Fixed, non-sensitive payload. No user-supplied URLs or message text.
-            webpush(subscription_info=json.loads(row.subscription),data=json.dumps({'title':'Frota Fácil','body':'Notificações ativadas com sucesso!','url':'/portal-'+('motorista' if role=='motorista' else 'proprietario')}),vapid_private_key=private,vapid_claims={'sub':subject},ttl=60,timeout=10)
+            webpush(subscription_info=json.loads(row.subscription),data=json.dumps({'title':'Frota Fácil','body':'Teste: abra a solicitação de foto do painel.' if action=='test_km' else 'Notificações ativadas com sucesso!','url':'/portal-motorista/push-painel' if action=='test_km' else '/portal-'+('motorista' if role=='motorista' else 'proprietario')}),vapid_private_key=private,vapid_claims={'sub':subject},ttl=60,timeout=10)
             row.status='aceito'; db.session.commit(); return jsonify(ok=True)
         except WebPushException as exc:
             code=exc.response.status_code if exc.response is not None else 0
