@@ -689,3 +689,7 @@ Apenas teste manual implementado; não há scheduler, alertas automáticos, hist
 
 
 Hotfix — 11/12/2026: corrigida a conversão dos IDs de motorista, veículo e modelo de contrato nos formulários, incluindo seleção manual de motorista para KM e veículo para vistoria. Sem mudança no fluxo de uso, banco ou push.
+
+
+RC Estabilidade — 11/12/2026
+Registro de manutenção: selecione um veículo válido da locadora. Cadastro e edição de veículos: proprietário opcional, mas quando informado deve pertencer à mesma locadora. IDs são convertidos para inteiro antes das consultas. Não altera push, contratos ou repasses.
