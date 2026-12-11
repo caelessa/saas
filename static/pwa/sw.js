@@ -5,4 +5,20 @@ const destination = value => {
 self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('push',e=>{let d={};try{d=e.data.json()||{}}catch{};e.waitUntil(self.registration.showNotification('Frota Fácil',{body:d.body||'Você tem uma notificação.',icon:'/static/pwa/motorista-192.png',data:{url:destination(d.url)}}));});
-self.addEventListener('notificationclick',e=>{e.notification.close();const url=destination(e.notification.data?.url);e.waitUntil((async()=>{const path=new URL(url).pathname;const role=path.startsWith('/portal-proprietario')?'/portal-proprietario':'/portal-motorista';const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const c of windows){if(new URL(c.url).origin!==self.location.origin||!new URL(c.url).pathname.startsWith(role))continue;try{const moved=await c.navigate(url);if(moved){await moved.focus();return;}}catch{} }await self.clients.openWindow(url);})());});
+// RC 2.2: focus existing app first; message provides an independent navigation path.
+self.addEventListener('notificationclick', event => {
+  const url = destination(event.notification.data?.url);
+  event.notification.close();
+  event.waitUntil((async () => {
+    const role = new URL(url).pathname.startsWith('/portal-proprietario') ? '/portal-proprietario' : '/portal-motorista';
+    const windows = await self.clients.matchAll({type:'window', includeUncontrolled:true});
+    const client = windows.find(c => {const u=new URL(c.url); return u.origin===self.location.origin && (u.pathname===role || u.pathname.startsWith(role+'/'));});
+    if (client) {
+      try { await client.focus(); } catch (_) {}
+      // The page listener also handles Safari implementations where navigate fails.
+      try { client.postMessage({type:'FF_PUSH_NAVIGATE',url}); } catch (_) {}
+      try { const moved=await client.navigate(url); if(moved){await moved.focus();return;} } catch (_) {}
+    }
+    try { await self.clients.openWindow(url); } catch (_) {}
+  })());
+});
