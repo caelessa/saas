@@ -3686,6 +3686,8 @@ def configuracoes_locadora():
   if tenant.nome_fantasia: tenant.nome=tenant.nome_fantasia
   for field,form_name,prefix in [('logo_key','logo','logo'),('favicon_key','favicon','favicon')]:
    f=request.files.get(form_name)
+   if field=='logo_key' and request.form.get('remover_logo')=='1' and not (f and f.filename):
+    tenant.logo_key=None
    if f and f.filename:
     ext=Path(secure_filename(f.filename)).suffix.lower()
     allowed={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.ico':'image/x-icon'}
