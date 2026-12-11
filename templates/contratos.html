@@ -3,7 +3,7 @@
 {% block subheading %}Geração automática, numeração única, status e histórico de auditoria.{% endblock %}
 {% block content %}
 {% if not modelos %}
-<section class="card"><h2>Nenhum modelo ativo</h2><p>Cadastre um modelo ou instale o modelo Locadrivers/LCDVS.</p><a class="button" href="{{url_for('modelos_contrato')}}">Abrir modelos</a></section>
+<section class="card"><h2>Nenhum modelo ativo</h2><p>Cadastre ou importe um modelo de contrato da sua locadora.</p><a class="button" href="{{url_for('modelos_contrato')}}">Abrir modelos</a></section>
 {% else %}
 <section class="card"><h2>Novo contrato</h2>
 <form method="post" class="form-grid">

@@ -14,18 +14,19 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="FF Motorista">
 <script defer src="/static/pwa/install.js" data-portal="motorista"></script>
-</head>
+<link rel="stylesheet" href="/static/pwa/push.css"><script defer src="/static/pwa/push.js"></script></head>
 <body>
  <div class="pm-shell">
   <header class="pm-topbar">
    <div class="pm-brand">
-    {% if tenant and tenant.logo_key %}<img class="pm-logo" src="{{ url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='logo') }}" alt="Logo da locadora">{% endif %}
+    {% if tenant and tenant.logo_key %}<img class="pm-logo" src="{{ url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='logo') }}" alt="Logo da locadora">{% else %}<img class="pm-logo" src="/static/frota_facil_logo.png" alt="Frota Fácil">{% endif %}
     <div class="pm-brand-copy"><p class="pm-brand-name">{{ (tenant.nome_fantasia or tenant.nome) if tenant else 'Frota Fácil' }}</p><p class="pm-brand-subtitle">Portal do Motorista</p></div>
    </div>
    <a class="pm-logout" href="{{ url_for('portal_motorista_sair') }}">Sair</a>
   </header>
 
   <main>
+{% set push_role="motorista" %}{% include "push_panel.html" %}
    <section class="pm-hero" id="inicio"><p class="pm-eyebrow">Olá,</p><h1>{{ driver.nome.split()[0] }}</h1></section>
    {% with msgs=get_flashed_messages(with_categories=true) %}{% for cat,msg in msgs %}<div class="pm-flash {{ cat }}" role="alert">{{ msg }}</div>{% endfor %}{% endwith %}
 
@@ -61,7 +62,7 @@
    <section class="pm-card" id="historico">
     <div class="pm-card-head"><div><h2>Mais informações</h2><p class="pm-muted">Contratos, manutenções, KM e vistorias.</p></div></div>
     <details class="pm-details"><summary>Contratos <span class="pm-badge">{{ contracts|length }}</span></summary><div class="pm-detail-body pm-list">{% for c in contracts %}<article class="pm-item"><div class="pm-item-row"><div><h3>{{ c.numero_contrato or ('Contrato #' ~ c.id) }}</h3><p class="pm-muted">{{ c.vehicle.placa if c.vehicle else '' }}{% if c.data_inicio %} · Início {{ c.data_inicio }}{% endif %}</p></div><span class="pm-badge {% if c.id in active_contract_ids %}success{% endif %}">{{ c.status }}</span></div></article>{% else %}<div class="pm-empty">Nenhum contrato encontrado.</div>{% endfor %}</div></details>
-    <details class="pm-details"><summary>Manutenções <span class="pm-badge">{{ maintenances|length }}</span></summary><div class="pm-detail-body pm-list">{% for m in maintenances %}<article class="pm-item"><div class="pm-item-row"><div class="pm-maintenance-info"><h3>{{ m.tipo or 'Manutenção' }}</h3><p class="pm-muted"><strong>Veículo:</strong> {% if m.vehicle %}{{ m.vehicle.marca_modelo or 'Veículo' }} · {{ m.vehicle.placa }}{% else %}—{% endif %}</p>{% if m.proxima_data %}<p class="pm-muted"><strong>Data e hora:</strong> {{ m.proxima_data|br_date }}{% if m.proxima_hora %} às {{ m.proxima_hora }}{% endif %}</p>{% elif m.data %}<p class="pm-muted"><strong>Realizada em:</strong> {{ m.data|br_date }}</p>{% endif %}{% if m.oficina %}<p class="pm-muted"><strong>Oficina:</strong> {{ m.oficina }}</p>{% endif %}</div><span class="pm-badge">{{ m.status or 'Ativa' }}</span></div></article>{% else %}<div class="pm-empty">Nenhuma manutenção encontrada.</div>{% endfor %}</div></details>
+    <details class="pm-details"><summary>Manutenções <span class="pm-badge">{{ maintenances|length }}</span></summary><div class="pm-detail-body pm-list">{% for m in maintenances %}<article class="pm-item"><div class="pm-item-row"><div class="pm-maintenance-info"><h3>{{ m.tipo or 'Manutenção' }}</h3><p class="pm-muted"><strong>Veículo:</strong> {% if m.vehicle %}{{ m.vehicle.marca_modelo or 'Veículo' }} · {{ m.vehicle.placa }}{% else %}—{% endif %}</p>{% if m.status not in ['Concluída','Cancelada'] and (m.proxima_data or m.data) %}<p class="pm-muted"><strong>Data e hora:</strong> {{ (m.proxima_data or m.data)|br_date }}{% if m.proxima_hora %} às {{ m.proxima_hora }}{% endif %}</p>{% elif m.data %}<p class="pm-muted"><strong>Realizada em:</strong> {{ m.data|br_date }}</p>{% endif %}{% if m.oficina %}<p class="pm-muted"><strong>Oficina:</strong> {{ m.oficina }}</p>{% endif %}</div><span class="pm-badge">{{ 'Agendada' if (m.status or 'Ativa') == 'Ativa' and (m.proxima_data or m.data) else (m.status or 'Ativa') }}</span></div></article>{% else %}<div class="pm-empty">Nenhuma manutenção encontrada.</div>{% endfor %}</div></details>
     <details class="pm-details"><summary>Quilometragens <span class="pm-badge">{{ km_requests|length }}</span></summary><div class="pm-detail-body pm-list">{% for r in km_requests %}<article class="pm-item"><div class="pm-item-row"><div><h3>{{ r.vehicle.placa if r.vehicle else 'Veículo' }}</h3><p class="pm-muted">Solicitada em {{ r.sent_at|sp_datetime }}{% if r.km is not none %}<br>{{ '{:,}'.format(r.km).replace(',','.') }} km{% endif %}</p></div><span class="pm-badge {% if (r.status or '')|lower != 'pendente' %}success{% else %}attention{% endif %}">{{ r.status }}</span></div></article>{% else %}<div class="pm-empty">Nenhum pedido de quilometragem encontrado.</div>{% endfor %}</div></details>
     <details class="pm-details"><summary>Vistorias <span class="pm-badge">{{ inspections|length }}</span></summary><div class="pm-detail-body pm-list">{% for i in inspections %}<article class="pm-item"><div class="pm-item-row"><div><h3>{{ i.vehicle.placa if i.vehicle else 'Veículo' }}</h3><p class="pm-muted">Solicitada em {{ i.requested_at|sp_datetime }}{% if i.km_informada is not none %}<br>{{ '{:,}'.format(i.km_informada).replace(',','.') }} km{% endif %}</p></div><span class="pm-badge {% if (i.status or '')|lower != 'pendente' %}success{% else %}attention{% endif %}">{{ i.status }}</span></div></article>{% else %}<div class="pm-empty">Nenhuma vistoria encontrada.</div>{% endfor %}</div></details>
    </section>
@@ -69,5 +70,5 @@
  </div>
  <nav class="pm-bottom-nav" aria-label="Navegação do portal"><a href="#inicio"><b>⌂</b>Início</a><a href="#pendencias"><b>✓</b>Pendências</a>{% if billing_processing_enabled %}<a href="#financeiro"><b>R$</b>Pagamentos</a>{% endif %}<a href="#documentos"><b>▣</b>Documentos</a></nav>
 {% include "pwa_install.html" %}
-<section data-ff-push="/portal-motorista" style="padding:16px;margin:16px;background:white;color:#172033;border-radius:12px"><h2>Notificações push</h2><button type="button" data-action="enable">Ativar</button> <button type="button" data-action="test">Enviar teste</button> <button type="button" data-action="disable">Desativar</button><p><output aria-live="polite"></output></p></section><script defer src="/static/pwa/push.js"></script></body>
+</body>
 </html>

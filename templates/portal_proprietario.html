@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-{% if tenant and tenant.favicon_key %}<link rel="icon" href="{{url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='favicon')}}">{% endif %}
+<link rel="icon" href="/static/pwa/proprietario-192.png">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Portal do Proprietário · Frota Fácil</title>
 <style>
-:root{--primary:{{ tenant.cor_primaria or '#111827' }};--secondary:{{ tenant.cor_secundaria or '#475569' }}}
+:root{--primary:#17365d;--secondary:#475569}
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f6f8fb;color:#172033}
 header{background:#fff;border-bottom:1px solid #e5e7eb;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;position:sticky;top:0;z-index:10}
 .brand strong{display:block;font-size:1.1rem}.brand span{color:#64748b;font-size:.85rem}.logout{color:#475569;text-decoration:none;font-weight:600}
@@ -27,16 +27,17 @@ main{max-width:1280px;margin:auto;padding:24px}.hero{display:flex;justify-conten
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="FF Proprietário">
 <script defer src="/static/pwa/install.js" data-portal="proprietario"></script>
-</head>
+<link rel="stylesheet" href="/static/pwa/push.css"><script defer src="/static/pwa/push.js"></script></head>
 <body>
 <header>
 <div class="brand" style="display:flex;align-items:center;gap:10px">
-{% if tenant.logo_key %}<img src="{{url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='logo')}}" alt="Logo" style="width:46px;height:46px;object-fit:contain;border-radius:8px">{% endif %}
-<div><strong>{{ tenant.nome_fantasia or tenant.nome }}</strong><span>Portal do Proprietário · Tecnologia Frota Fácil</span></div>
+<img src="{{ url_for('static',filename='frota_facil_logo.png') }}" alt="Logo" style="width:46px;height:46px;object-fit:contain;border-radius:8px">
+<div><strong>Frota Fácil</strong><span>Portal do Proprietário · {{ tenant.nome_fantasia or tenant.nome }}</span></div>
 </div>
 <a class="logout" href="{{ url_for('portal_proprietario_sair') }}">Sair</a>
 </header>
 <main>
+{% set push_role="proprietario" %}{% include "push_panel.html" %}
 <section class="panel"><h2>Transferências da locadora</h2><a class="history-btn" href="{{url_for('owner_settlements_portal')}}">Meus repasses e comprovantes</a></section>
 <div class="hero">
 <div><h1>Olá, {{ investor.nome }}</h1><p class="muted">Visão teórica dos seus veículos no período, com comparação entre o previsto pelo contrato e o efetivamente pago.</p></div>
@@ -112,4 +113,4 @@ new Chart(document.getElementById('bar'),{type:'bar',data:{labels:placas,dataset
 {% if ranking %}new Chart(document.getElementById('roiBar'),{type:'bar',data:{labels:roiPlacas,datasets:[{label:'ROI real no período (%)',data:roiValores}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:false}}}});{% endif %}
 </script>
 {% include "pwa_install.html" %}
-<section data-ff-push="/portal-proprietario" style="padding:16px;margin:16px;background:white;color:#172033;border-radius:12px"><h2>Notificações push</h2><button type="button" data-action="enable">Ativar</button> <button type="button" data-action="test">Enviar teste</button> <button type="button" data-action="disable">Desativar</button><p><output aria-live="polite"></output></p></section><script defer src="/static/pwa/push.js"></script></body></html>
+</body></html>

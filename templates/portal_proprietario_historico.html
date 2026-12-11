@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-{% if tenant and tenant.favicon_key %}<link rel="icon" href="{{url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='favicon')}}">{% endif %}
+<link rel="icon" href="/static/pwa/proprietario-192.png">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Histórico do veículo · Portal do Proprietário</title>
 <style>
-:root{--primary:{{ tenant.cor_primaria or '#111827' }}}
+:root{--primary:#17365d}
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f6f8fb;color:#172033}
 header{background:#fff;border-bottom:1px solid #e5e7eb;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 main{max-width:1100px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;gap:12px;align-items:end;flex-wrap:wrap}
@@ -20,7 +20,7 @@ h1,h2,h3{margin-top:0}.brand{color:#64748b;font-size:.9rem}.docs{margin-top:10px
 <body>
 <header>
 <div style="display:flex;align-items:center;gap:10px">
-{% if tenant.logo_key %}<img src="{{url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='logo')}}" alt="Logo" style="width:44px;height:44px;object-fit:contain">{% endif %}
+<img src="{{ url_for('static',filename='frota_facil_logo.png') }}" alt="Logo" style="width:44px;height:44px;object-fit:contain">
 <div><strong>{{ tenant.nome_fantasia or tenant.nome }}</strong><div class="brand">Portal do Proprietário · Tecnologia Frota Fácil</div></div>
 </div>
 <a href="{{url_for('portal_proprietario_sair')}}" style="color:#475569;text-decoration:none;font-weight:700">Sair</a>
