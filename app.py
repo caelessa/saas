@@ -3173,7 +3173,7 @@ def solicitar_km(id):
  d=motorista_atual_veiculo(v)
  # Seleção manual permanece como fallback para veículos sem contrato vigente.
  if not d and request.form.get('driver_id'):
-  d=Driver.query.filter_by(id=request.form.get('driver_id'),tenant_id=tid()).first()
+  d=Driver.query.filter_by(id=request.form.get('driver_id',type=int),tenant_id=tid()).first()
  if not d:
   flash('Não encontrei motorista vinculado a contrato vigente deste veículo. Selecione um motorista manualmente.','warning')
   return redirect(url_for('veiculos'))
@@ -4392,9 +4392,9 @@ def enviar_contrato_whatsapp_automatico(c, user_id=None):
 @login_required
 def contratos():
  if request.method=='POST':
-  d=Driver.query.filter_by(id=request.form['driver_id'],tenant_id=tid()).first_or_404()
-  v=Vehicle.query.filter_by(id=request.form['vehicle_id'],tenant_id=tid()).first_or_404()
-  t=ContractTemplate.query.filter_by(id=request.form['template_id'],tenant_id=tid(),ativo=True).first_or_404()
+  d=Driver.query.filter_by(id=request.form.get('driver_id',type=int),tenant_id=tid()).first_or_404()
+  v=Vehicle.query.filter_by(id=request.form.get('vehicle_id',type=int),tenant_id=tid()).first_or_404()
+  t=ContractTemplate.query.filter_by(id=request.form.get('template_id',type=int),tenant_id=tid(),ativo=True).first_or_404()
   data_inicio=request.form.get('data_inicio','')
   data_fim=request.form.get('data_fim','')
   try:
@@ -5804,7 +5804,7 @@ def analisar_avarias_vistoria(item):
 @login_required
 def vistorias():
  if request.method=='POST':
-  v=Vehicle.query.filter_by(id=request.form.get('vehicle_id'),tenant_id=tid()).first_or_404()
+  v=Vehicle.query.filter_by(id=request.form.get('vehicle_id',type=int),tenant_id=tid()).first_or_404()
   d=motorista_atual_veiculo(v)
   c=v.current_contract if v.current_contract and v.current_contract.tenant_id==tid() else None
   if not d:
