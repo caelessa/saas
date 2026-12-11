@@ -2873,7 +2873,10 @@ def veiculos():
   if veiculo_dup:
    flash(mensagem_duplicidade_veiculo(campo_dup,veiculo_dup),'danger')
    return redirect(url_for('veiculos'))
-  v=Vehicle(tenant_id=tid(),**vals,km_atual=int(request.form.get('km_atual') or 0),investor_id=request.form.get('investor_id') or None,valor_repasse=request.form.get('valor_repasse') or 0,limite_km=request.form.get('limite_km') or None,valor_km_excedente=request.form.get('valor_km_excedente') or 0,controlar_oleo=bool(request.form.get('controlar_oleo')),ultima_troca_oleo_km=request.form.get('ultima_troca_oleo_km') or None,intervalo_oleo_km=request.form.get('intervalo_oleo_km') or 10000,alerta_oleo_km=request.form.get('alerta_oleo_km') or 100)
+  investor_id=request.form.get('investor_id',type=int)
+  if request.form.get('investor_id') and (not investor_id or not Investor.query.filter_by(id=investor_id,tenant_id=tid()).first()):
+   flash('Proprietário inválido.','danger'); return redirect(url_for('veiculos'))
+  v=Vehicle(tenant_id=tid(),**vals,km_atual=int(request.form.get('km_atual') or 0),investor_id=investor_id,valor_repasse=request.form.get('valor_repasse') or 0,limite_km=request.form.get('limite_km') or None,valor_km_excedente=request.form.get('valor_km_excedente') or 0,controlar_oleo=bool(request.form.get('controlar_oleo')),ultima_troca_oleo_km=request.form.get('ultima_troca_oleo_km') or None,intervalo_oleo_km=request.form.get('intervalo_oleo_km') or 10000,alerta_oleo_km=request.form.get('alerta_oleo_km') or 100)
   # RC 1.0.15: o cadastro antes chamado Investidor passa a ser a fonte do Proprietário do veículo.
   if v.investor_id:
    proprietario=Investor.query.filter_by(id=v.investor_id,tenant_id=tid()).first()
@@ -3074,9 +3077,12 @@ def editar_veiculo(id):
   if veiculo_dup:
    flash(mensagem_duplicidade_veiculo(campo_dup,veiculo_dup),'danger')
    return redirect(url_for('editar_veiculo',id=v.id))
+  investor_id=request.form.get('investor_id',type=int)
+  if request.form.get('investor_id') and (not investor_id or not Investor.query.filter_by(id=investor_id,tenant_id=tid()).first()):
+   flash('Proprietário inválido.','danger'); return redirect(url_for('editar_veiculo',id=v.id))
   for campo,valor in novos.items():
    setattr(v,campo,valor)
-  v.investor_id=request.form.get('investor_id') or None
+  v.investor_id=investor_id
   if v.investor_id:
    proprietario=Investor.query.filter_by(id=v.investor_id,tenant_id=tid()).first()
    if proprietario:
@@ -5356,6 +5362,9 @@ def excluir_documento_manutencao(maintenance_id,document_id):
 @login_required
 def manutencoes():
  if request.method=='POST':
+  vehicle_id=request.form.get('vehicle_id',type=int)
+  if not vehicle_id or not Vehicle.query.filter_by(id=vehicle_id,tenant_id=tid()).first():
+   flash('Selecione um veículo válido desta locadora.','danger'); return redirect(url_for('manutencoes'))
   custo_txt=(request.form.get('custo') or '').strip()
   try:
    custo=Decimal(custo_txt.replace('.','').replace(',','.')) if custo_txt else Decimal('0')
@@ -5364,7 +5373,7 @@ def manutencoes():
   situacao=(request.form.get('situacao') or 'Agendada').strip()
   ja_realizada=(situacao == 'Realizada')
   m=Maintenance(
-   tenant_id=tid(),vehicle_id=request.form['vehicle_id'],tipo=request.form['tipo'],
+   tenant_id=tid(),vehicle_id=vehicle_id,tipo=request.form['tipo'],
    data=request.form.get('data'),km=request.form.get('km') or None,custo=custo,
    proxima_km=request.form.get('proxima_km') or None,proxima_data=request.form.get('proxima_data'),proxima_hora=(request.form.get('proxima_hora') or '').strip() or None,
    alerta_km_antes=request.form.get('alerta_km_antes') or 500,
