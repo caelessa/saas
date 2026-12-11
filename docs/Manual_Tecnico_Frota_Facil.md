@@ -181,3 +181,13 @@ PWA e acessos
 No iPhone, abra o portal no Safari e use Compartilhar > Adicionar à Tela de Início. No Android, abra no Chrome e procure Instalar aplicativo ou Adicionar à tela inicial; a instalação depende do reconhecimento do PWA pelo navegador. A validação Android permanece pendente. Notificações push não fazem parte desta RC. A administração de acessos do motorista possui tela própria; se o menu não oferecer o acesso, consulte o suporte.
 
 Implementação exclusivamente no template do simulador; rota e isolamento existentes preservados. Sem migração SQL. Base consultada pela IA: static/Base_Conhecimento_IA_Frota_Facil.txt e static/Manual_Frota_Facil_Usuario.txt. Homologação no Render pendente.
+
+
+RC PUSH EXPERIMENTAL — primeira notificação de teste
+Base: saas-main (16).zip. Copie os arquivos mantendo os caminhos.
+1. Faça backup e implante primeiro em homologação. Instale requirements.
+2. Execute python scripts/generate_vapid.py localmente (uma única vez). Configure VAPID_PRIVATE_KEY, VAPID_PUBLIC_KEY e VAPID_SUBJECT=mailto:seu-email-real no Render. Não publique a chave privada.
+3. O seed cria ff_push_device; não é necessário SQL manual se o usuário do banco puder criar tabelas.
+4. Abra portal motorista ou proprietário, no iPhone iOS 16.4+ instale via Safari na tela inicial. Ative e envie teste. Aguarde 60 segundos entre testes. Desative antes de trocar de conta.
+5. Confirme recebimento com app fechado. Teste isolamento entre contas e locadoras. Aceite pelo provedor não comprova entrega.
+Apenas teste manual implementado; não há scheduler, alertas automáticos, histórico completo ou central administrativa. Não alteramos repasses nem ROI. Minuta Locadrivers não é mais instalada automaticamente; modelos existentes e instalação manual permanecem. PWA assets estavam ausentes do ZIP e foram recriados.
