@@ -68,7 +68,7 @@ h1,h2,h3{margin-top:0}.brand{color:#64748b;font-size:.9rem}.docs{margin-top:10px
 <div class="docs">
 <div class="docs-title">Comprovantes desta manutenção</div>
 {% for doc in documentos_manutencao.get(item.maintenance_id) %}
-<a class="doc-link" target="_blank" href="{{url_for('portal_proprietario_documento_manutencao',maintenance_id=item.maintenance_id,document_id=doc.id)}}">🧾 {{doc.tipo or 'Comprovante'}}{% if doc.nome_original %} · {{doc.nome_original}}{% endif %}</a>
+<a class="doc-link" data-ff-document href="{{url_for('portal_proprietario_documento_manutencao',maintenance_id=item.maintenance_id,document_id=doc.id)}}">🧾 {{doc.tipo or 'Comprovante'}}{% if doc.nome_original %} · {{doc.nome_original}}{% endif %}</a>
 {% endfor %}
 </div>
 {% endif %}
@@ -103,4 +103,5 @@ h1,h2,h3{margin-top:0}.brand{color:#64748b;font-size:.9rem}.docs{margin-top:10px
  apply();
 })();
 </script>
+{% include "portal_document_viewer.html" %}
 </body></html>

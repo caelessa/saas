@@ -1,0 +1,13 @@
+<dialog id="ff-document-viewer" aria-label="Visualização de documento" style="padding:0;border:0;width:100%;max-width:none;height:100%;max-height:none;margin:0;background:#fff;color:#172033;position:fixed;inset:0;box-sizing:border-box">
+ <div style="display:flex;flex-direction:column;height:100%;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box">
+  <header style="display:flex;align-items:center;gap:12px;padding:12px;flex-wrap:wrap;border-bottom:1px solid #ddd;background:#fff">
+   <button type="button" id="ff-doc-back" style="padding:10px;cursor:pointer">← Voltar</button>
+   <strong style="flex:1">Documento</strong>
+   <a id="ff-doc-download" download style="padding:10px;color:#174b85">Baixar</a>
+   <button type="button" id="ff-doc-close" aria-label="Fechar documento" style="padding:10px;cursor:pointer">✕</button>
+  </header>
+  <p style="margin:8px 12px;font-size:13px">Se a visualização não carregar ou mostrar apenas a primeira página, use Baixar.</p>
+  <iframe id="ff-doc-frame" title="Documento" sandbox style="border:0;width:100%;flex:1;min-height:0"></iframe>
+ </div>
+</dialog>
+<script src="{{ url_for('static', filename='pwa/document-viewer.js') }}" defer></script>

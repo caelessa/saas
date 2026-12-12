@@ -56,7 +56,7 @@
 
    <section class="pm-card" id="documentos">
     <div class="pm-card-head"><div><h2>Documentos</h2><p class="pm-muted">Documentos autorizados do veículo atual.</p></div></div>
-    {% if crlv_by_vehicle %}{% for vehicle_id,doc in crlv_by_vehicle.items() %}<article class="pm-item"><h3>CRLV-e</h3><p class="pm-muted">{{ doc.nome_original or 'Documento do veículo' }}</p><a class="pm-action" href="{{ url_for('portal_motorista_visualizar_crlv',document_id=doc.id) }}" target="_blank" rel="noopener">Visualizar documento</a><a class="pm-action secondary" href="{{ url_for('portal_motorista_baixar_crlv',document_id=doc.id) }}">Baixar arquivo</a></article>{% endfor %}{% else %}<div class="pm-empty">Nenhum documento foi disponibilizado para o veículo atual.</div>{% endif %}
+    {% if crlv_by_vehicle %}{% for vehicle_id,doc in crlv_by_vehicle.items() %}<article class="pm-item"><h3>CRLV-e</h3><p class="pm-muted">{{ doc.nome_original or 'Documento do veículo' }}</p><a class="pm-action" href="{{ url_for('portal_motorista_visualizar_crlv',document_id=doc.id) }}" data-ff-document data-ff-download="{{ url_for('portal_motorista_baixar_crlv',document_id=doc.id) }}">Visualizar documento</a><a class="pm-action secondary" href="{{ url_for('portal_motorista_baixar_crlv',document_id=doc.id) }}">Baixar arquivo</a></article>{% endfor %}{% else %}<div class="pm-empty">Nenhum documento foi disponibilizado para o veículo atual.</div>{% endif %}
    </section>
 
    <section class="pm-card" id="historico">
@@ -70,5 +70,6 @@
  </div>
  <nav class="pm-bottom-nav" aria-label="Navegação do portal"><a href="#inicio"><b>⌂</b>Início</a><a href="#pendencias"><b>✓</b>Pendências</a>{% if billing_processing_enabled %}<a href="#financeiro"><b>R$</b>Pagamentos</a>{% endif %}<a href="#documentos"><b>▣</b>Documentos</a></nav>
 {% include "pwa_install.html" %}
+{% include "portal_document_viewer.html" %}
 </body>
 </html>
