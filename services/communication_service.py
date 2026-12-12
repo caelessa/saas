@@ -7,6 +7,7 @@ locadora habilita e fornece as credenciais em Integrações.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -32,7 +33,7 @@ class CommunicationService:
         self.timeout = timeout
 
     @staticmethod
-    def parse_config(integration) -> dict[str, Any]:
+    def raw_config(integration) -> dict[str, Any]:
         if not integration or not integration.configuracao:
             return {}
         try:
@@ -41,12 +42,37 @@ class CommunicationService:
         except (TypeError, ValueError):
             return {}
 
+    @staticmethod
+    def central_enabled(tenant_id):
+        return str(tenant_id) in {v.strip() for v in os.getenv("FF_WA_TENANTS", "").split(",") if v.strip()}
+
+    @staticmethod
+    def parse_config(integration):
+        cfg = CommunicationService.raw_config(integration)
+        if integration is not None and getattr(integration, "tipo", None) == "whatsapp" and CommunicationService.central_enabled(integration.tenant_id):
+            # Never copy shared credentials into a tenant configuration.
+            cfg.update(provider="business", onboarding_mode="central")
+        return cfg
+
+    @staticmethod
+    def central_credentials():
+        return {"access_token": os.getenv("FF_WA_ACCESS_TOKEN", ""),
+                "phone_number_id": os.getenv("FF_WA_PHONE_NUMBER_ID", ""),
+                "business_account_id": os.getenv("FF_WA_WABA_ID", ""),
+                "graph_version": os.getenv("FF_WA_GRAPH_VERSION", "v23.0")}
+
     def send_whatsapp(self, *, phone: str, message: str, integration=None,
                       template_name: str | None = None,
                       template_language: str = "pt_BR",
                       template_parameters: list[str] | None = None) -> CommunicationResult:
         config = self.parse_config(integration)
         provider = (config.get("provider") or "web").lower()
+        if integration is not None and self.central_enabled(integration.tenant_id):
+            config.update(self.central_credentials())
+            if not template_name:
+                raise CommunicationError("WhatsApp central exige template aprovado.")
+            if not os.getenv("META_APP_SECRET") or not os.getenv("FF_WA_VERIFY_TOKEN"):
+                raise CommunicationError("Webhook central ainda não configurado.")
         if provider == "business":
             return self._send_business(
                 phone=phone,
@@ -93,12 +119,15 @@ class CommunicationService:
             # Texto livre é aceito apenas dentro da janela de atendimento da Meta.
             payload.update({"type": "text", "text": {"preview_url": True, "body": message}})
 
-        response = requests.post(
+        try:
+            response = requests.post(
             f"https://graph.facebook.com/{graph_version}/{phone_number_id}/messages",
             headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
             json=payload,
             timeout=self.timeout,
         )
+        except requests.RequestException as exc:
+            raise CommunicationError("Falha de comunicação com a Meta; confira o histórico antes de reenviar.") from exc
         try:
             body = response.json()
         except ValueError:
