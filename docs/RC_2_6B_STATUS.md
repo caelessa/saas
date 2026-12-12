@@ -14,3 +14,13 @@ Usuário confirmou RC 2.6A, push iPhone e navegação, personalização, repasse
 
 ## RC 2.6B.1 — classificação financeira (etapa incremental)
 Previsões com contratos assinados/ativos, semanas subsequentes e término validadas pelo usuário. Nova coluna nullable maintenance.responsabilidade_financeira via mecanismo de migração existente. Valores: proprietario, adiantamento, locadora. Histórico permanece NULL até classificação explícita; custos legados mantêm cálculo anterior. Custo assumido pela locadora excluído dos dois cálculos de resultado do proprietário. Não altera fechamentos, pagamentos ou previsões. Reembolso automático e resultado líquido da locadora ainda pendentes: exigem fonte única de dedução, vínculo histórico com proprietário e tratamento de saldo insuficiente. Não considerar adiantamento como dedução já realizada. Testar classificação de registros antigos, criação e conclusão, isolamento tenant e regressão ROI. Sintaxe validada; deploy e testes de integração pendentes.
+
+
+## RC 2.6B.2 — visualizador dos portais
+- CRLV do motorista, comprovantes de manutenção e repasse do proprietário: diálogo local com Voltar, Fechar e Baixar, mantendo página e filtros. URLs existentes e autorização por tenant/proprietário/motorista preservadas. Repasse aceita visualizar=1 somente após autorização, com MIME permitido; download original permanece.
+- Iframe sandbox; PDF nativo no iOS pode mostrar apenas primeira página ou não carregar; download disponível. Não inclui impressão do histórico, contratos ou fotos sem links de visualização nos portais atuais.
+- Testes estáticos: compilação Python, parsing Jinja e sintaxe JS. Homologação real pendente: iPhone PWA, Android, desktop, PDF multipágina, imagem, download, retorno com filtros e acesso cruzado negado.
+- Usuário homologou previsão assinada/ativa, término e classificação financeira. Desconto de adiantamentos, WhatsApp central, automações, suporte e custos continuam pendentes.
+
+### RC 2.6B.3 — piloto WhatsApp central
+Ver docs/RC_2_6B_3_WHATSAPP.md para configuração, limitações e testes. RC 2.6B.2 validada no iPhone nos dois portais.
