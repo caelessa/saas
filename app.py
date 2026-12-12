@@ -940,6 +940,18 @@ def processar_mensagens_agendadas(tenant_id=None, limit=100):
  db.session.commit()
  return processed
 
+def _is_oil_service(tipo):
+ normalized=unicodedata.normalize('NFKD',str(tipo or '')).encode('ascii','ignore').decode('ascii').lower().strip()
+ return normalized in {'oleo','troca de oleo','troca de oleo do motor','troca de oleo e filtro','troca de oleo e filtros','oleo do motor'}
+
+def _record_oil_service(v, m):
+ if not v or not v.controlar_oleo or not _is_oil_service(m.tipo) or m.km is None:
+  return
+ km=int(m.km)
+ if km >= 0 and (v.ultima_troca_oleo_km is None or km >= int(v.ultima_troca_oleo_km)):
+  v.ultima_troca_oleo_km=km
+  v.km_atual=max(int(v.km_atual or 0),km)
+
 def oil_status(v):
  if not v.controlar_oleo or v.ultima_troca_oleo_km is None or not v.intervalo_oleo_km:
   return {'state':'off','label':'Não configurado','remaining':None,'next_km':None}
@@ -2152,6 +2164,12 @@ def portal_motorista():
    'atual':bool(c and c.id in active_contract_ids),
   }
  pendencias=[]
+ if active_vehicle_ids:
+  scheduled_oil={m.vehicle_id for m in Maintenance.query.filter(Maintenance.tenant_id==tenant_id,Maintenance.vehicle_id.in_(active_vehicle_ids),Maintenance.status=='Ativa').all() if _is_oil_service(m.tipo) and (m.proxima_data or m.data)}
+  for v in Vehicle.query.filter(Vehicle.tenant_id==tenant_id,Vehicle.id.in_(active_vehicle_ids)).all():
+   oil=oil_status(v)
+   if oil['state'] in {'warning','overdue'} and v.id not in scheduled_oil:
+    pendencias.append({'tipo':'Troca de óleo necessária','texto':f"{v.placa} · {oil['label']} · Próxima troca: {oil['next_km']:,} km. Entre em contato com a locadora.".replace(',','.'),'url':None})
  for m in maintenances:
   if (m.status or 'Ativa')=='Ativa' and (m.proxima_data or m.data):
    pendencias.append({'tipo':'Manutenção agendada','texto':f'{m.tipo or "Manutenção"} · {m.vehicle.placa if m.vehicle else ""} · {data_br(m.proxima_data or m.data)} · {m.proxima_hora or "Horário a definir"} · {m.oficina or "Oficina a definir"}','url':None})
@@ -5370,6 +5388,10 @@ def manutencoes():
    flash('Custo inválido. Use, por exemplo, 350,00.','danger'); return redirect(url_for('manutencoes'))
   situacao=(request.form.get('situacao') or 'Agendada').strip()
   ja_realizada=(situacao == 'Realizada')
+  if ja_realizada and _is_oil_service(request.form.get('tipo')):
+   km=request.form.get('km',type=int)
+   if km is None or km<0:
+    flash('Informe a quilometragem efetiva da troca de óleo.','danger'); return redirect(url_for('manutencoes'))
   m=Maintenance(
    tenant_id=tid(),vehicle_id=vehicle_id,tipo=request.form['tipo'],
    data=request.form.get('data'),km=request.form.get('km') or None,custo=custo,
@@ -5391,6 +5413,7 @@ def manutencoes():
    m.proxima_km=None; m.proxima_data=None; m.proxima_hora=None
   if ja_realizada:
    v=Vehicle.query.filter_by(id=m.vehicle_id,tenant_id=tid()).first()
+   _record_oil_service(v,m)
    descricao=f"{m.tipo or 'Manutenção'} cadastrada como já realizada"
    if m.data: descricao+=f" em {data_br(m.data)}"
    if m.km is not None: descricao+=f" com {int(m.km):,} km".replace(',','.')
@@ -5446,6 +5469,10 @@ def concluir_manutencao(id):
  v=Vehicle.query.filter_by(id=m.vehicle_id,tenant_id=tid()).first_or_404()
  data_realizada=(request.form.get('data_realizada') or datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat()).strip()
  km_realizada=request.form.get('km_realizada') or v.km_atual or None
+ if _is_oil_service(m.tipo):
+  km_realizada=request.form.get('km_realizada',type=int)
+  if km_realizada is None or km_realizada<0:
+   flash('Informe a quilometragem efetiva da troca de óleo.','danger'); return redirect(url_for('manutencoes') + f'#manutencao-{m.id}')
  custo_txt=(request.form.get('custo_realizado') or '').strip()
  try:
   custo_realizado=Decimal(custo_txt.replace('.','').replace(',','.')) if custo_txt else (m.custo or Decimal('0'))
@@ -5488,6 +5515,8 @@ def concluir_manutencao(id):
  m.status='Concluída'
  m.concluida_em=datetime.utcnow()
  m.concluida_por_id=current_user.id
+ _record_oil_service(v,m)
+ MessageQueue.query.filter(MessageQueue.tenant_id==tid(),MessageQueue.related_entity=='Manutencao',MessageQueue.related_entity_id==m.id,MessageQueue.status.in_(['AGENDADA','PENDENTE'])).update({'status':'CANCELADA','updated_at':agora_sao_paulo_naive()},synchronize_session=False)
 
  # A previsão antiga pertence à manutenção concluída e não deve continuar gerando alerta.
  m.proxima_km=None
