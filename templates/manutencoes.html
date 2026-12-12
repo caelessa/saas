@@ -10,7 +10,7 @@
     <label>Serviço<input name="tipo" required placeholder="Ex.: revisão, pneus, óleo"></label>
     <label>Data realizada<input type="date" name="data"></label>
     <label>Km realizada<input type="number" name="km"></label>
-    <label>Custo<input name="custo" inputmode="decimal" placeholder="350,00"></label>
+    <label>Custo<input name="custo" inputmode="decimal" placeholder="350,00"></label><label>Responsabilidade financeira<select name="responsabilidade_financeira"><option value="">Não classificada</option>{% for k,v in [('proprietario','Proprietário pagou diretamente'),('adiantamento','Locadora adiantou (reembolso acordado)'),('locadora','Locadora assumiu o custo')] %}<option value="{{k}}" {% if x is defined and x.responsabilidade_financeira==k %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
     <label>Próxima em km<input type="number" name="proxima_km"></label>
     <label>Alertar quantos km antes<input type="number" name="alerta_km_antes" value="500" min="0"></label>
     <label>Próxima data<input type="date" name="proxima_data"></label>
@@ -53,7 +53,7 @@
             <strong>Registrar execução</strong>
             <label>Data realizada<input type="date" name="data_realizada" value="{{hoje_sp}}" required></label>
             <label>Km realizada<input type="number" name="km_realizada" value="{{x.vehicle.km_atual or ''}}"></label>
-            <label>Custo (R$)<input name="custo_realizado" inputmode="decimal" placeholder="350,00"></label>
+            <label>Custo (R$)<input name="custo_realizado" inputmode="decimal" placeholder="350,00"></label><label>Responsabilidade financeira<select name="responsabilidade_financeira"><option value="">Não classificada</option>{% for k,v in [('proprietario','Proprietário pagou diretamente'),('adiantamento','Locadora adiantou (reembolso acordado)'),('locadora','Locadora assumiu o custo')] %}<option value="{{k}}" {% if x is defined and x.responsabilidade_financeira==k %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
             <label>Oficina / fornecedor<input name="oficina" placeholder="Nome da oficina"></label>
             <label class="wide">Observações<textarea name="observacoes_conclusao" placeholder="Serviços executados, peças, garantia..."></textarea></label>
             <hr>
@@ -83,6 +83,7 @@
           </form>
         </details>
         {% else %}
+          <form method="post" action="{{url_for('classificar_manutencao',id=x.id)}}"><input type="hidden" name="csrf" value="{{finance_csrf}}"><label>Responsabilidade financeira<select name="responsabilidade_financeira"><option value="">Não classificada</option>{% for k,v in [('proprietario','Proprietário pagou diretamente'),('adiantamento','Locadora adiantou (reembolso acordado)'),('locadora','Locadora assumiu o custo')] %}<option value="{{k}}" {% if x is defined and x.responsabilidade_financeira==k %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label><button type="submit">Salvar classificação</button></form>
           <a class="button secondary" href="{{url_for('historico_veiculo',id=x.vehicle_id)}}">Ver histórico</a>
           <a class="button secondary" href="{{url_for('comprovantes_manutencao',maintenance_id=x.id)}}">Anexar comprovante</a>
         {% endif %}
