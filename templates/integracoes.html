@@ -5,6 +5,10 @@
 <div class="integration-grid">
   <section class="card integration-card">
     <h2>WhatsApp Business Platform</h2>
+    {% if whatsapp_cfg.get('onboarding_mode')=='central' %}
+      <p>WhatsApp oficial do Frota Fácil — credenciais administradas pela plataforma.</p>
+      <p>Use Configurações &gt; Automações para ajustar as rotinas da locadora.</p>
+    {% else %}
     <p>Conecte a conta da locadora pela Meta. A configuração manual que já funciona continua disponível em <strong>Configuração avançada</strong>.</p>
 
     {% if whatsapp_cfg.get('onboarding_mode')=='embedded_signup' and whatsapp_cfg.get('provider')=='business' %}
@@ -83,6 +87,7 @@
       <a class="btn-secondary" href="{{ url_for('templates_meta_whatsapp') }}">🔎 Ver templates disponíveis na Meta</a>
     </div>
     {% endif %}
+    {% endif %}
   </section>
 
   <section class="card integration-card">
@@ -136,6 +141,7 @@
   </section>
 </div>
 
+{% if whatsapp_cfg.get('onboarding_mode')!='central' %}
 <section class="card" style="margin-top:20px">
   <h2>Status de entrega do WhatsApp</h2>
   <p class="muted">O Frota Fácil já está preparado para receber os retornos <strong>sent</strong>, <strong>delivered</strong>, <strong>read</strong> e <strong>failed</strong> da Meta.</p>
@@ -154,6 +160,7 @@
   {% endif %}
   <p class="muted">Depois de ativado na Meta, o histórico abaixo será atualizado automaticamente de “Aceita pela Meta” para <strong>Enviada</strong>, <strong>Entregue</strong>, <strong>Lida</strong> ou <strong>Falhou</strong> com o motivo retornado.</p>
 </section>
+{% endif %}
 
 <section class="card" style="margin-top:20px">
   <div class="section-heading"><div><h2>Fila de automações</h2><p class="muted">Em produção, o endpoint protegido pode ser chamado por um Cron Job. O botão abaixo serve para testes.</p></div><form method="post" action="{{url_for('processar_mensagens_manual')}}"><button class="btn-secondary" type="submit">Processar automações agora</button></form></div>
