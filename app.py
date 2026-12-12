@@ -7373,6 +7373,36 @@ def _settlement_preview(t, investor, week):
   sources.append(a)
  return list(rows.values()),sources,issues,sum((Decimal(r['share']) for r in rows.values()),Decimal('0'))
 
+def _settlement_forecast(t, investor, week):
+ # Projeção contratual semanal, sem criar cobranças ou lançamentos.
+ vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor).all()
+ rows={v.id:dict(plate=v.placa,received='0.00',share='0.00',items=[]) for v in vehicles}
+ issues=[]
+ contracts=Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id.in_(list(rows) or [-1]),Contract.status.in_(['Assinado','Ativo'])).all()
+ for c in contracts:
+  periodicidade=unicodedata.normalize('NFKD',str(c.periodicidade or '')).encode('ascii','ignore').decode('ascii').lower()
+  if periodicidade and 'seman' not in periodicidade: continue
+  dia=_normalizar_dia_semana(c.dia_vencimento)
+  if dia is None:
+   issues.append(f'Contrato {c.id}: vencimento semanal não definido.'); continue
+  ref=week+timedelta(days=dia)
+  try:
+   inicio=date.fromisoformat(c.data_inicio)
+   fim=date.fromisoformat(c.data_fim) if c.data_fim else date.max
+  except (ValueError,TypeError):
+   issues.append(f'Contrato {c.id}: vigência inválida.'); continue
+  if not inicio<=ref<=fim: continue
+  rule=regra_proprietario_veiculo_portal(t,investor,c.vehicle_id,ref)
+  if not rule or rule.percentual_proprietario is None:
+   issues.append(f'Contrato {c.id}: sem regra de repasse vigente.'); continue
+  pct=Decimal(str(rule.percentual_proprietario)); amount=_settlement_money(c.valor_locacao or 0)
+  if not 0<=pct<=100 or amount<0:
+   issues.append(f'Contrato {c.id}: valor ou percentual inválido.'); continue
+  share=_settlement_money(amount*pct/100); r=rows[c.vehicle_id]
+  r['received']=str(Decimal(r['received'])+amount); r['share']=str(Decimal(r['share'])+share)
+  r['items'].append(dict(id=c.id,billing=ref.isoformat(),amount=str(amount),pct=str(pct),share=str(share)))
+ return list(rows.values()),[],issues,sum((Decimal(r['share']) for r in rows.values()),Decimal('0'))
+
 def _settlement_csrf():
  if not session.get('settlement_csrf'): session['settlement_csrf']=uuid.uuid4().hex
  return session['settlement_csrf']
@@ -7391,7 +7421,11 @@ def owner_settlements():
  t=tid(); today=agora_sao_paulo_naive().date(); default=today-timedelta(days=today.weekday()+7)
  try: week=date.fromisoformat(request.values.get('week') or default.isoformat())
  except ValueError: abort(400)
- if week.weekday()!=0 or week>today: abort(400)
+ if week.weekday()!=0:
+  flash('Selecione uma segunda-feira para consultar os repasses.','warning')
+  return redirect(url_for('owner_settlements',week=(week-timedelta(days=week.weekday())).isoformat()))
+ future=week>today
+ if future and request.method=='POST': abort(409)
  investors=Investor.query.filter_by(tenant_id=t).order_by(Investor.nome).all()
  if request.method=='POST':
   if request.form.get('csrf')!=_settlement_csrf(): abort(403)
@@ -7441,7 +7475,7 @@ def owner_settlements():
  groups=[]
  for i in investors:
   if selected is not None and i.id!=selected: continue
-  rows,sources,issues,total=_settlement_preview(t,i.id,week)
+  rows,sources,issues,total=(_settlement_forecast if future else _settlement_preview)(t,i.id,week)
   history=_settlement_history(t,i.id)
   closed=next((h for h in history if h['record'].week==week),None)
   paid=closed['paid'] if closed else Decimal('0')
@@ -7451,7 +7485,7 @@ def owner_settlements():
   received=sum((Decimal(r['received']) for r in rows),Decimal('0'))
   groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(sources) and not issues and week+timedelta(days=7)<=today and not closed))
  totals={k:sum((g[k] for g in groups),Decimal('0')) for k in ('received','total','paid','balance')}
- return render_template('owner_settlements.html',groups=groups,week=week,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals)
+ return render_template('owner_settlements.html',groups=groups,week=week,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals,future=future)
 
 @app.route('/portal-proprietario/repasses')
 @owner_portal_required
