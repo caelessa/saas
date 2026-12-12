@@ -1,4 +1,5 @@
 import mimetypes
+import hmac
 import os, uuid, re, json, hashlib, unicodedata, base64, binascii, html, tempfile, subprocess, time
 import requests
 from datetime import datetime, date, timedelta, timezone
@@ -868,6 +869,8 @@ def criar_mensagem_whatsapp(*, tenant_id, driver, body, message_type, related_en
  telefone=normalize_phone(driver.telefone if driver else None)
  if not telefone:
   return None, None, 'Motorista sem telefone/WhatsApp válido.'
+ if driver.tenant_id != tenant_id:
+  return None, None, 'Motorista não pertence à locadora.'
  integration=Integration.query.filter_by(tenant_id=tenant_id,tipo='whatsapp').first()
  cfg=CommunicationService.parse_config(integration)
  provider_cfg=(cfg.get('provider') or 'web').lower()
@@ -1962,7 +1965,7 @@ def enviar_acesso_portal_motorista_whatsapp(driver):
  integration=Integration.query.filter_by(tenant_id=driver.tenant_id,tipo='whatsapp').first()
  cfg=CommunicationService.parse_config(integration)
  provider=(cfg.get('provider') or 'web').lower()
- if provider!='business' or not integration or not integration.ativo:
+ if provider!='business' or not integration or (not integration.ativo and not CommunicationService.central_enabled(integration.tenant_id)):
   return False,'O envio requer WhatsApp Business conectado.'
  template_name=(cfg.get('driver_portal_template_name') or '').strip() or 'acesso_portal_motorista'
  tenant=Tenant.query.get(driver.tenant_id)
@@ -2287,7 +2290,7 @@ def enviar_acesso_portal_proprietario_whatsapp(investor):
  integration=Integration.query.filter_by(tenant_id=investor.tenant_id,tipo='whatsapp').first()
  cfg=CommunicationService.parse_config(integration)
  provider=(cfg.get('provider') or 'web').lower()
- if provider!='business' or not integration or not integration.ativo:
+ if provider!='business' or not integration or (not integration.ativo and not CommunicationService.central_enabled(integration.tenant_id)):
   return False,'O envio automático requer WhatsApp Business conectado.'
  template_name=(cfg.get('owner_portal_template_name') or '').strip() or 'acesso_portal_proprietario'
  tenant=Tenant.query.get(investor.tenant_id)
@@ -3887,6 +3890,11 @@ def configuracoes_automacoes():
    'automatic_km_enabled':km_enabled,'automatic_billing_enabled':billing_enabled,
    'automatic_alerts_enabled':request.form.get('automatic_alerts_enabled')=='1',
   })
+  if CommunicationService.central_enabled(tid()):
+   raw=CommunicationService.raw_config(item)
+   for key in ('provider','onboarding_mode'):
+    if key in raw: cfg[key]=raw[key]
+    else: cfg.pop(key,None)
   item.configuracao=json.dumps(cfg,ensure_ascii=False); db.session.commit(); flash('Automações atualizadas.','success'); return redirect(url_for('configuracoes_automacoes'))
  return render_template('configuracoes_automacoes.html',cfg=cfg,provider=(cfg.get('provider') or 'web'))
 
@@ -7026,6 +7034,9 @@ def whatsapp_webhook():
   challenge=request.args.get('hub.challenge') or ''
   if mode!='subscribe' or not verify:
    abort(403)
+  central_verify=os.getenv('FF_WA_VERIFY_TOKEN','')
+  if central_verify and hmac.compare_digest(verify,central_verify):
+   return challenge,200,{'Content-Type':'text/plain; charset=utf-8'}
   for item in Integration.query.filter_by(tipo='whatsapp').all():
    cfg=_integration_config(item)
    expected=(cfg.get('verify_token') or '').strip()
@@ -7033,6 +7044,10 @@ def whatsapp_webhook():
     return challenge,200,{'Content-Type':'text/plain; charset=utf-8'}
   abort(403)
 
+ secret=os.getenv('META_APP_SECRET','')
+ if secret or os.getenv('FF_WA_TENANTS','').strip():
+  expected='sha256='+hmac.new(secret.encode(),request.get_data(),hashlib.sha256).hexdigest()
+  if not secret or not hmac.compare_digest(request.headers.get('X-Hub-Signature-256',''),expected): abort(403)
  payload=request.get_json(silent=True) or {}
  try:
   entries=payload.get('entry') or []
@@ -7046,16 +7061,9 @@ def whatsapp_webhook():
      raw_status=str(st.get('status') or '').lower().strip()
      if not external_id or not raw_status:
       continue
-     fila=MessageQueue.query.filter_by(external_id=external_id).order_by(MessageQueue.id.desc()).first()
-     # Fallback defensivo: se o message id não foi salvo, tenta limitar pelo Phone Number ID e destinatário.
-     if not fila and phone_number_id:
-      recipient=str(st.get('recipient_id') or '').strip()
-      candidates=MessageQueue.query.filter_by(provider='whatsapp_business',recipient=recipient).order_by(MessageQueue.id.desc()).limit(20).all()
-      for candidate in candidates:
-       integ=Integration.query.filter_by(tenant_id=candidate.tenant_id,tipo='whatsapp').first()
-       cfg=_integration_config(integ)
-       if str(cfg.get('phone_number_id') or '')==phone_number_id:
-        fila=candidate; break
+     matches=MessageQueue.query.filter_by(external_id=external_id,provider='whatsapp_business').limit(2).all()
+     fila=matches[0] if len(matches)==1 else None
+     # Never infer tenant/message from recipient: the sender is shared.
      if not fila:
       app.logger.warning('Webhook WhatsApp sem mensagem correspondente: %s',external_id)
       continue
@@ -7093,6 +7101,8 @@ def integracoes():
   section=request.form.get('section')
   if section=='whatsapp':
    item=_integration('whatsapp') or Integration(tenant_id=tid(),tipo='whatsapp')
+   if CommunicationService.central_enabled(tid()):
+    flash('WhatsApp central: configuração de envio administrada pelo Frota Fácil.','warning'); return redirect(url_for('integracoes'))
    provider=request.form.get('provider','web')
    cfg=dict(_integration_config(item))
    cfg.update({
@@ -7139,7 +7149,11 @@ def integracoes():
    db.session.add(item); db.session.commit(); flash('Provedor de assinatura salvo.','success')
   return redirect(url_for('integracoes'))
  whatsapp_item=_integration('whatsapp'); signature_item=_integration('signature')
- whatsapp_cfg=_integration_config(whatsapp_item); signature_cfg=_integration_config(signature_item)
+ whatsapp_cfg=CommunicationService.parse_config(whatsapp_item);
+ if CommunicationService.central_enabled(tid()):
+  whatsapp_cfg={**whatsapp_cfg,'onboarding_mode':'central','provider':'business'}
+  for key in ('access_token','verify_token','phone_number_id','business_account_id'): whatsapp_cfg.pop(key,None)
+ signature_cfg=_integration_config(signature_item)
  signature_ready,signature_message=SignatureProviderService.readiness(SignatureProviderService.from_integration(signature_item))
  # Mensagens futuras ficam em uma lista própria. Assim uma mensagem que foi
  # criada com antecedência não desaparece só porque outras 20 mensagens tiveram
@@ -7168,6 +7182,7 @@ def concluir_whatsapp_embedded_signup():
  permanece somente no backend. A credencial resultante fica isolada no
  Integration do tenant atual.
  """
+ if CommunicationService.central_enabled(tid()): abort(403)
  if not (META_APP_ID and META_APP_SECRET and META_WHATSAPP_CONFIG_ID):
   return {'ok':False,'error':'Embedded Signup ainda não foi habilitado no ambiente do Frota Fácil.'},400
  data=request.get_json(silent=True) or {}
@@ -7236,6 +7251,7 @@ def concluir_whatsapp_embedded_signup():
 @app.route('/integracoes/whatsapp/embedded-signup/desconectar',methods=['POST'])
 @login_required
 def desconectar_whatsapp_embedded_signup():
+ if CommunicationService.central_enabled(tid()): abort(403)
  item=_integration('whatsapp')
  if item:
   cfg=_integration_config(item)
@@ -7250,6 +7266,7 @@ def desconectar_whatsapp_embedded_signup():
 def templates_meta_whatsapp():
  item=_integration('whatsapp')
  cfg=_integration_config(item)
+ if CommunicationService.central_enabled(tid()): abort(403)
  waba_id=(cfg.get('business_account_id') or '').strip()
  token=(cfg.get('access_token') or '').strip()
  graph_version=(cfg.get('graph_version') or 'v23.0').strip() or 'v23.0'
@@ -7303,6 +7320,8 @@ def processar_mensagens_job():
 @app.route('/integracoes/whatsapp/testar',methods=['POST'])
 @login_required
 def testar_whatsapp_business():
+ if CommunicationService.central_enabled(tid()):
+  flash('Teste central: use um motorista de teste com consentimento e o envio de acesso ao portal.','warning'); return redirect(url_for('integracoes'))
  item=_integration('whatsapp')
  cfg=_integration_config(item)
  telefone=normalize_phone(request.form.get('telefone'))
