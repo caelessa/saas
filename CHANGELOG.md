@@ -37,3 +37,6 @@ Registro de manutenção: selecione um veículo válido da locadora. Cadastro e 
 
 
 RC Push 2.1: Em Veículos, solicite foto do painel por WhatsApp, Push ou Ambos. Push exige contrato ativo e dispositivo inscrito. Ao tocar, abre a solicitação específica após autenticação se necessária. Aguarde a confirmação do envio da foto. Aceitação pelo provedor não garante entrega. Homologação iOS/Android pendente. Consulte README_RC_PUSH_2_1.md.
+
+## RC 2.6B.1 — parcial
+- Normalização do status na previsão de repasses e diagnósticos de elegibilidade. Ver docs/RC_2_6B_STATUS.md.

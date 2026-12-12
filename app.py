@@ -8,7 +8,7 @@ from flask import Flask, render_template, request, redirect, url_for, flash, sen
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import set_committed_value
-from sqlalchemy import inspect, text, or_
+from sqlalchemy import inspect, text, or_, func
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
@@ -7378,10 +7378,11 @@ def _settlement_forecast(t, investor, week):
  vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor).all()
  rows={v.id:dict(plate=v.placa,received='0.00',share='0.00',items=[]) for v in vehicles}
  issues=[]
- contracts=Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id.in_(list(rows) or [-1]),Contract.status.in_(['Assinado','Ativo'])).all()
+ contracts=Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id.in_(list(rows) or [-1]),func.lower(func.trim(Contract.status)).in_(['assinado','ativo'])).all()
  for c in contracts:
   periodicidade=unicodedata.normalize('NFKD',str(c.periodicidade or '')).encode('ascii','ignore').decode('ascii').lower()
-  if periodicidade and 'seman' not in periodicidade: continue
+  if periodicidade and 'seman' not in periodicidade:
+   issues.append(f'Contrato {c.id}: periodicidade não semanal, fora desta projeção.'); continue
   dia=_normalizar_dia_semana(c.dia_vencimento)
   if dia is None:
    issues.append(f'Contrato {c.id}: vencimento semanal não definido.'); continue
@@ -7391,7 +7392,8 @@ def _settlement_forecast(t, investor, week):
    fim=date.fromisoformat(c.data_fim) if c.data_fim else date.max
   except (ValueError,TypeError):
    issues.append(f'Contrato {c.id}: vigência inválida.'); continue
-  if not inicio<=ref<=fim: continue
+  if not inicio<=ref<=fim:
+   issues.append(f'Contrato {c.id}: vencimento fora da vigência contratual.'); continue
   rule=regra_proprietario_veiculo_portal(t,investor,c.vehicle_id,ref)
   if not rule or rule.percentual_proprietario is None:
    issues.append(f'Contrato {c.id}: sem regra de repasse vigente.'); continue
