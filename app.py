@@ -7528,6 +7528,17 @@ def owner_settlement_receipt_portal(id):
  t=int(session['owner_tenant_id']); i=int(session['owner_investor_id'])
  p=OwnerSettlementPayment.query.filter_by(id=id,tenant_id=t).first_or_404()
  OwnerSettlement.query.filter_by(id=p.settlement_id,tenant_id=t,investor_id=i).first_or_404()
+ if request.args.get('visualizar') == '1':
+  if not p.receipt_key: abort(404)
+  tipo=_mimetype_documento(p.receipt_name)
+  if tipo not in ('application/pdf','image/jpeg','image/png','image/webp','image/gif'):
+   return _settlement_receipt_response(p)
+  try: data=storage.download(p.receipt_key)
+  except StorageNotFoundError: abort(404)
+  response=send_file(BytesIO(data),mimetype=tipo,as_attachment=False,download_name=p.receipt_name or 'comprovante')
+  response.headers['X-Content-Type-Options']='nosniff'
+  response.headers['Cache-Control']='private, no-store'
+  return response
  return _settlement_receipt_response(p)
 
 def _settlement_receipt_response(p):

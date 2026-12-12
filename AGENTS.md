@@ -3,3 +3,10 @@ Leia docs/RC_2_6B_STATUS.md, docs/Manual_Tecnico_Frota_Facil.md e docs/Inventari
 Flask/SQLAlchemy, Render, Neon PostgreSQL, armazenamento R2. Preserve tenant_id em consultas e autorizações, inclusive URLs diretas e tarefas sem sessão. Não exponha credenciais, dados pessoais ou uploads em patches. Não executar migrações destrutivas. Preserve snapshots financeiros e deduplicação de cobranças; previsão não é recebimento. Teste em ambiente separado com dois tenants. Atualize documentação, checklist e changelog em cada etapa; distinga testes estáticos, unitários e homologação real. Não substituir arquivos de produção sem conferir a versão base. Não enviar mensagens reais em testes automatizados.
 
 - Consultar docs/RC_2_6B_STATUS.md antes de alterar repasses ou manutenção. Classificação não equivale a reembolso efetivo; preservar snapshots fechados.
+
+
+## RC 2.6B.2 — visualizador dos portais
+- CRLV do motorista, comprovantes de manutenção e repasse do proprietário: diálogo local com Voltar, Fechar e Baixar, mantendo página e filtros. URLs existentes e autorização por tenant/proprietário/motorista preservadas. Repasse aceita visualizar=1 somente após autorização, com MIME permitido; download original permanece.
+- Iframe sandbox; PDF nativo no iOS pode mostrar apenas primeira página ou não carregar; download disponível. Não inclui impressão do histórico, contratos ou fotos sem links de visualização nos portais atuais.
+- Testes estáticos: compilação Python, parsing Jinja e sintaxe JS. Homologação real pendente: iPhone PWA, Android, desktop, PDF multipágina, imagem, download, retorno com filtros e acesso cruzado negado.
+- Usuário homologou previsão assinada/ativa, término e classificação financeira. Desconto de adiantamentos, WhatsApp central, automações, suporte e custos continuam pendentes.
