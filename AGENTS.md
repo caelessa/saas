@@ -1,3 +1,5 @@
 # Frota Fácil — orientações para agentes de código
 Leia docs/RC_2_6B_STATUS.md, docs/Manual_Tecnico_Frota_Facil.md e docs/Inventario_Codigo_Frota_Facil.md antes de alterar código. Documentos históricos podem divergir do app.py; confirme no código e registre divergências.
 Flask/SQLAlchemy, Render, Neon PostgreSQL, armazenamento R2. Preserve tenant_id em consultas e autorizações, inclusive URLs diretas e tarefas sem sessão. Não exponha credenciais, dados pessoais ou uploads em patches. Não executar migrações destrutivas. Preserve snapshots financeiros e deduplicação de cobranças; previsão não é recebimento. Teste em ambiente separado com dois tenants. Atualize documentação, checklist e changelog em cada etapa; distinga testes estáticos, unitários e homologação real. Não substituir arquivos de produção sem conferir a versão base. Não enviar mensagens reais em testes automatizados.
+
+- Consultar docs/RC_2_6B_STATUS.md antes de alterar repasses ou manutenção. Classificação não equivale a reembolso efetivo; preservar snapshots fechados.

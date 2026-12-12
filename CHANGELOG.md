@@ -40,3 +40,6 @@ RC Push 2.1: Em Veículos, solicite foto do painel por WhatsApp, Push ou Ambos. 
 
 ## RC 2.6B.1 — parcial
 - Normalização do status na previsão de repasses e diagnósticos de elegibilidade. Ver docs/RC_2_6B_STATUS.md.
+
+## RC 2.6B.1 — classificação de manutenção
+- Classificação financeira e edição de registros concluídos; exclusão de custos próprios da locadora do ROI do proprietário. Reembolso automático pendente.

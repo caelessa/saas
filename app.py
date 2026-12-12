@@ -347,6 +347,7 @@ class Document(db.Model):
  exercicio_crlv=db.Column(db.Integer)
  id=db.Column(db.Integer,primary_key=True); tenant_id=db.Column(db.Integer,index=True,nullable=False); tipo=db.Column(db.String(40)); entidade=db.Column(db.String(30)); entidade_id=db.Column(db.Integer); identificador=db.Column(db.String(180),index=True); numero_documento=db.Column(db.String(60),index=True); nome_original=db.Column(db.String(255)); arquivo=db.Column(db.String(255)); hash_sha256=db.Column(db.String(64)); status=db.Column(db.String(20),default='Ativo'); versao=db.Column(db.Integer,default=1); criado_em=db.Column(db.DateTime,default=datetime.utcnow)
 class Maintenance(db.Model):
+ responsabilidade_financeira=db.Column(db.String(30),nullable=True)
  id=db.Column(db.Integer,primary_key=True); tenant_id=db.Column(db.Integer,index=True,nullable=False); vehicle_id=db.Column(db.Integer,db.ForeignKey('vehicle.id')); tipo=db.Column(db.String(100)); data=db.Column(db.String(10)); km=db.Column(db.Integer); custo=db.Column(db.Numeric(12,2)); proxima_km=db.Column(db.Integer); proxima_data=db.Column(db.String(10)); proxima_hora=db.Column(db.String(5)); alerta_km_antes=db.Column(db.Integer,default=500); alerta_dias_antes=db.Column(db.Integer,default=7); observacoes=db.Column(db.Text); status=db.Column(db.String(20),default='Ativa',index=True); oficina=db.Column(db.String(160)); notificar_motorista=db.Column(db.Boolean,default=False); lembrete_um_dia=db.Column(db.Boolean,default=True); notificacao_agendamento_id=db.Column(db.Integer); notificacao_lembrete_id=db.Column(db.Integer); concluida_em=db.Column(db.DateTime); concluida_por_id=db.Column(db.Integer,db.ForeignKey('user.id')); vehicle=db.relationship('Vehicle'); concluida_por=db.relationship('User',foreign_keys=[concluida_por_id])
 class Inspection(db.Model):
  id=db.Column(db.Integer,primary_key=True)
@@ -1007,7 +1008,7 @@ def migrate_schema():
    ('gestora_cnpj','VARCHAR(30)'),('gestora_endereco','VARCHAR(255)'),('parceira_nome','VARCHAR(180)'),
    ('parceira_cnpj','VARCHAR(30)'),('parceira_endereco','VARCHAR(255)'),
   ],
-  'maintenance':[('alerta_km_antes','INTEGER DEFAULT 500'),('alerta_dias_antes','INTEGER DEFAULT 7'),('status',"VARCHAR(20) DEFAULT 'Ativa'"),('oficina','VARCHAR(160)'),('proxima_hora','VARCHAR(5)'),('notificar_motorista','BOOLEAN DEFAULT FALSE'),('lembrete_um_dia','BOOLEAN DEFAULT TRUE'),('notificacao_agendamento_id','INTEGER'),('notificacao_lembrete_id','INTEGER'),('concluida_em','TIMESTAMP'),('concluida_por_id','INTEGER')],
+  'maintenance':[('responsabilidade_financeira','VARCHAR(30)'),('alerta_km_antes','INTEGER DEFAULT 500'),('alerta_dias_antes','INTEGER DEFAULT 7'),('status',"VARCHAR(20) DEFAULT 'Ativa'"),('oficina','VARCHAR(160)'),('proxima_hora','VARCHAR(5)'),('notificar_motorista','BOOLEAN DEFAULT FALSE'),('lembrete_um_dia','BOOLEAN DEFAULT TRUE'),('notificacao_agendamento_id','INTEGER'),('notificacao_lembrete_id','INTEGER'),('concluida_em','TIMESTAMP'),('concluida_por_id','INTEGER')],
   'alert':[('source_key','VARCHAR(120)'),('entidade','VARCHAR(40)'),('entidade_id','INTEGER'),('action_url','VARCHAR(255)'),('atualizado_em','TIMESTAMP'),('resolvido_em','TIMESTAMP')],
   'inspection':[('tipo_vistoria',"VARCHAR(20) DEFAULT 'guiada'"),('painel_photo_key','VARCHAR(255)'),('painel_photo_mime','VARCHAR(80)'),('front_photo_key','VARCHAR(255)'),('front_photo_mime','VARCHAR(80)'),('right_photo_key','VARCHAR(255)'),('right_photo_mime','VARCHAR(80)'),('rear_photo_key','VARCHAR(255)'),('rear_photo_mime','VARCHAR(80)'),('left_photo_key','VARCHAR(255)'),('left_photo_mime','VARCHAR(80)'),('km_informada','INTEGER'),('damage_analysis_status',"VARCHAR(30) DEFAULT 'NAO_ANALISADA'"),('damage_analysis_level','VARCHAR(30)'),('damage_analysis_summary','TEXT'),('damage_analysis_at','TIMESTAMP')],
   'inspection_attempt':[('painel_photo_key','VARCHAR(255)'),('painel_photo_mime','VARCHAR(80)'),('km_informada','INTEGER')],
@@ -1404,7 +1405,7 @@ def resumo_financeiro_proprietario(investor_id):
    receita_aberta+=total; por_veiculo[c.vehicle_id]['receita_aberta']+=total
  custos=Decimal('0')
  for m in Maintenance.query.filter(Maintenance.tenant_id==tid(),Maintenance.vehicle_id.in_(ids)).all() if ids else []:
-  if m.custo:
+  if m.custo and m.responsabilidade_financeira != 'locadora':
    valor=Decimal(str(m.custo)); custos+=valor
    por_veiculo.setdefault(m.vehicle_id,{}).setdefault('custos',Decimal('0')); por_veiculo[m.vehicle_id]['custos']+=valor
  for v in veiculos: por_veiculo[v.id].setdefault('custos',Decimal('0'))
@@ -1563,6 +1564,7 @@ def resumo_portal_proprietario(tenant_id, investor_id, inicio, fim, vehicle_id=N
   try: d=datetime.strptime(m.data,'%Y-%m-%d').date()
   except Exception: continue
   if d<inicio or d>fim or m.vehicle_id not in rows: continue
+  if m.responsabilidade_financeira == 'locadora': continue
   cost=Decimal(str(m.custo or 0))
   rows[m.vehicle_id]['custos']+=cost; month_bucket(d)['custos']+=cost
 
@@ -5392,7 +5394,10 @@ def manutencoes():
    km=request.form.get('km',type=int)
    if km is None or km<0:
     flash('Informe a quilometragem efetiva da troca de óleo.','danger'); return redirect(url_for('manutencoes'))
+  responsabilidade=request.form.get('responsabilidade_financeira') or None
+  if responsabilidade and responsabilidade not in MANUTENCAO_RESPONSABILIDADES: abort(400)
   m=Maintenance(
+   responsabilidade_financeira=responsabilidade,
    tenant_id=tid(),vehicle_id=vehicle_id,tipo=request.form['tipo'],
    data=request.form.get('data'),km=request.form.get('km') or None,custo=custo,
    proxima_km=request.form.get('proxima_km') or None,proxima_data=request.form.get('proxima_data'),proxima_hora=(request.form.get('proxima_hora') or '').strip() or None,
@@ -5456,7 +5461,21 @@ def manutencoes():
  items=Maintenance.query.filter_by(tenant_id=tid()).order_by(Maintenance.id.desc()).all()
  alerts=Alert.query.filter(Alert.tenant_id==tid(),Alert.resolvido_em.is_(None),Alert.entidade=='Manutenção').order_by(Alert.criado_em.desc()).all()
  hoje_sp=datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat()
- return render_template('manutencoes.html',items=items,veiculos=Vehicle.query.filter_by(tenant_id=tid()).all(),alertas=alerts,maintenance_indicator=maintenance_indicator,hoje_sp=hoje_sp)
+ return render_template('manutencoes.html',items=items,veiculos=Vehicle.query.filter_by(tenant_id=tid()).all(),alertas=alerts,maintenance_indicator=maintenance_indicator,hoje_sp=hoje_sp,finance_csrf=_settlement_csrf())
+
+MANUTENCAO_RESPONSABILIDADES = {'proprietario', 'adiantamento', 'locadora'}
+
+@app.route('/manutencoes/<int:id>/responsabilidade', methods=['POST'])
+@login_required
+def classificar_manutencao(id):
+ m=Maintenance.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ if request.form.get('csrf') != _settlement_csrf(): abort(403)
+ valor=request.form.get('responsabilidade_financeira')
+ if valor not in MANUTENCAO_RESPONSABILIDADES or m.status != 'Concluída': abort(400)
+ m.responsabilidade_financeira=valor
+ db.session.commit()
+ flash('Responsabilidade financeira atualizada.','success')
+ return redirect(url_for('manutencoes') + f'#manutencao-{m.id}')
 
 @app.route('/manutencoes/<int:id>/concluir',methods=['POST'])
 @login_required
@@ -5506,6 +5525,9 @@ def concluir_manutencao(id):
    flash(str(exc),'danger')
    return redirect(url_for('manutencoes') + f'#manutencao-{m.id}')
 
+ responsabilidade=request.form.get('responsabilidade_financeira') or m.responsabilidade_financeira
+ if responsabilidade and responsabilidade not in MANUTENCAO_RESPONSABILIDADES: abort(400)
+ m.responsabilidade_financeira=responsabilidade
  m.data=data_realizada
  m.km=int(km_realizada) if km_realizada not in (None,'') else None
  m.custo=custo_realizado
