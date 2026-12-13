@@ -47,11 +47,45 @@ class CommunicationService:
         return str(tenant_id) in {v.strip() for v in os.getenv("FF_WA_TENANTS", "").split(",") if v.strip()}
 
     @staticmethod
+    def effective_integration(integration, tenant_id, mode=None):
+        # Read-only adapter: never persist a synthetic integration.
+        from types import SimpleNamespace
+        if mode is None and integration is not None:
+            return integration
+        if mode is None and not CommunicationService.central_enabled(tenant_id):
+            return None
+        return SimpleNamespace(tenant_id=tenant_id, tipo="whatsapp", ativo=getattr(integration, "ativo", False),
+                               configuracao=getattr(integration, "configuracao", "{}"), central_mode=mode)
+
+    @staticmethod
+    def is_central(integration):
+        if integration is None:
+            return False
+        mode = getattr(integration, "central_mode", None)
+        return mode == "central" if mode is not None else CommunicationService.central_enabled(integration.tenant_id)
+
+    @staticmethod
+    def central_templates():
+        defaults = {"contract_template_name": "envio_contrato",
+                    "driver_portal_template_name": "acesso_portal_motorista",
+                    "owner_portal_template_name": "portal_proprietario"}
+        keys = ("contract_template_name", "driver_portal_template_name", "owner_portal_template_name",
+                "mileage_template_name", "inspection_template_name", "maintenance_template_name",
+                "maintenance_reminder_template_name", "oil_change_template_name", "payment_template_name",
+                "payment_excess_template_name", "template_language")
+        return {k: os.getenv("FF_WA_" + k.upper(), defaults.get(k, "pt_BR" if k == "template_language" else "")).strip() for k in keys}
+
+    @staticmethod
     def parse_config(integration):
         cfg = CommunicationService.raw_config(integration)
-        if integration is not None and getattr(integration, "tipo", None) == "whatsapp" and CommunicationService.central_enabled(integration.tenant_id):
+        if integration is not None and getattr(integration, "tipo", None) == "whatsapp" and CommunicationService.is_central(integration):
             # Never copy shared credentials into a tenant configuration.
             cfg.update(provider="business", onboarding_mode="central")
+            for k, v in CommunicationService.central_templates().items():
+                if v and (os.getenv("FF_WA_" + k.upper()) is not None or not cfg.get(k)):
+                    cfg[k] = v
+        if getattr(integration, "central_mode", None) == "off":
+            cfg.update(provider="off", onboarding_mode="off")
         return cfg
 
     @staticmethod
@@ -67,7 +101,9 @@ class CommunicationService:
                       template_parameters: list[str] | None = None) -> CommunicationResult:
         config = self.parse_config(integration)
         provider = (config.get("provider") or "web").lower()
-        if integration is not None and self.central_enabled(integration.tenant_id):
+        if getattr(integration, "central_mode", None) == "off":
+            raise CommunicationError("WhatsApp desativado pelo administrador da plataforma.")
+        if self.is_central(integration):
             config.update(self.central_credentials())
             if not template_name:
                 raise CommunicationError("WhatsApp central exige template aprovado.")
