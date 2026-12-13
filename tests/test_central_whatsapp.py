@@ -18,3 +18,31 @@ class CentralTests(unittest.TestCase):
             other=SimpleNamespace(tenant_id=4,tipo='whatsapp',configuracao='{}')
             self.assertEqual(CommunicationService().send_whatsapp(phone='55',message='test',integration=other).provider,'whatsapp_web')
             self.assertEqual(post.call_count,2)
+
+    def test_new_tenant_without_integration(self):
+        env={'FF_WA_TENANTS':'7','FF_WA_ACCESS_TOKEN':'test-token','FF_WA_PHONE_NUMBER_ID':'123','META_APP_SECRET':'secret','FF_WA_VERIFY_TOKEN':'verify'}
+        with patch.dict('os.environ',env,clear=True), patch('services.communication_service.requests.post') as post:
+            post.return_value=Mock(ok=True); post.return_value.json.return_value={'messages':[{'id':'wamid.new'}]}
+            for tenant,mode in [(7,None),(8,'central')]:
+                effective=CommunicationService.effective_integration(None,tenant,mode)
+                cfg=CommunicationService.parse_config(effective)
+                self.assertEqual(cfg['provider'],'business')
+                self.assertEqual(cfg['contract_template_name'],'envio_contrato')
+                self.assertNotIn('access_token',cfg)
+                result=CommunicationService().send_whatsapp(phone='5511999999999',message='test',integration=effective,template_name=cfg['contract_template_name'],template_parameters=['nome','ctr','carro','placa','https://example.org/test'])
+                self.assertEqual(result.status,'ACEITA_META')
+            off=CommunicationService.effective_integration(None,7,'off')
+            with self.assertRaises(CommunicationError):
+                CommunicationService().send_whatsapp(phone='55',message='test',integration=off,template_name='approved')
+            own=CommunicationService.effective_integration(None,7,'own')
+            self.assertEqual(CommunicationService().send_whatsapp(phone='55',message='test',integration=own).provider,'whatsapp_web')
+            self.assertIsNone(CommunicationService.effective_integration(None,9))
+            self.assertEqual(post.call_count,2)
+
+    def test_central_template_override_and_legacy(self):
+        with patch.dict('os.environ',{'FF_WA_TENANTS':'2','FF_WA_CONTRACT_TEMPLATE_NAME':'central_contract'},clear=True):
+            original=SimpleNamespace(tenant_id=2,tipo='whatsapp',ativo=True,configuracao='{"contract_template_name":"legacy","provider":"business"}')
+            self.assertEqual(CommunicationService.parse_config(original)['contract_template_name'],'central_contract')
+            own=CommunicationService.effective_integration(original,2,'own')
+            self.assertEqual(CommunicationService.parse_config(own)['contract_template_name'],'legacy')
+            self.assertNotIn('central_contract',original.configuracao)
