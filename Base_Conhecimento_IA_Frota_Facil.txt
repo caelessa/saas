@@ -305,3 +305,7 @@ Registro de manutenção: selecione um veículo válido da locadora. Cadastro e 
 
 
 RC Push 2.1: Em Veículos, solicite foto do painel por WhatsApp, Push ou Ambos. Push exige contrato ativo e dispositivo inscrito. Ao tocar, abre a solicitação específica após autenticação se necessária. Aguarde a confirmação do envio da foto. Aceitação pelo provedor não garante entrega. Homologação iOS/Android pendente. Consulte README_RC_PUSH_2_1.md.
+
+
+WHATSAPP CENTRAL — RC 2.6B.3.1
+Se a locadora estiver autorizada para o WhatsApp oficial do Frota Fácil, não precisa informar token ou credenciais individuais. Consulte Integrações e Configurações > Automações para verificar o modo. A autorização não ativa rotinas automáticas. Se o envio falhar, consulte o histórico em Integrações e abra um chamado com tela, ação e horário. Mensagem aceita pela Meta não significa entregue. A administração da plataforma controla a autorização e os templates centrais. Nunca solicite credenciais ao usuário.

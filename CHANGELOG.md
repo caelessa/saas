@@ -53,3 +53,7 @@ RC Push 2.1: Em Veículos, solicite foto do painel por WhatsApp, Push ou Ambos. 
 
 ### RC 2.6B.3 — piloto WhatsApp central
 Ver docs/RC_2_6B_3_WHATSAPP.md para configuração, limitações e testes. RC 2.6B.2 validada no iPhone nos dois portais.
+
+
+## RC 2.6B.3.1 — candidata
+Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração individual, modos administrativos e consulta Meta. Homologação real pendente.
