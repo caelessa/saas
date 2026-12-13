@@ -302,3 +302,7 @@ Registro de manutenção: selecione um veículo válido da locadora. Cadastro e 
 - Instalação global da minuta de terceiros desabilitada; contratos e modelos já cadastrados preservados. Novos clientes devem importar minuta própria.
 - Sem alterações de regras financeiras, VAPID ou migração de banco.
 - Homologar em ambiente de teste: push iOS/Windows/Android, clique com solicitação pendente e sem solicitação, acesso cruzado, status após recarregar, manutenção agendada e concluída, identidade em dois tenants, contratos existentes e financeiro.
+
+
+WHATSAPP CENTRAL — RC 2.6B.3.1
+Se a locadora estiver autorizada para o WhatsApp oficial do Frota Fácil, não precisa informar token ou credenciais individuais. Consulte Integrações e Configurações > Automações para verificar o modo. A autorização não ativa rotinas automáticas. Se o envio falhar, consulte o histórico em Integrações e abra um chamado com tela, ação e horário. Mensagem aceita pela Meta não significa entregue. A administração da plataforma controla a autorização e os templates centrais. Nunca solicite credenciais ao usuário.
