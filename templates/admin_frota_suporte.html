@@ -12,6 +12,7 @@
  <div class="top"><div><b>Frota Fácil · Central Administrativa</b><div style="font-size:12px;opacity:.75">Suporte das locadoras</div></div><div>{{admin.nome}} · <a href="{{url_for('frota_admin_sair')}}">Sair</a></div></div>
  <div class="wrap">
   {% with msgs=get_flashed_messages(with_categories=true) %}{% for cat,msg in msgs %}<div class="flash">{{msg}}</div>{% endfor %}{% endwith %}
+  <p><a href="{{url_for('frota_admin_whatsapp')}}">Gerenciar WhatsApp central e consultar templates</a></p>
   <div class="health-head"><div><h2>Saúde do sistema</h2><div class="health-summary">{{health_summary}}</div></div><a href="{{url_for('frota_admin_suporte')}}">↻ Atualizar diagnóstico</a></div>
   <div class="health-grid">
    {% for health in health_cards %}<div class="health-card {{health.status}}"><div class="health-title"><span>{{health.icone}} {{health.nome}}</span><span class="health-badge">{{health.rotulo}}</span></div><div class="health-main">{{health.resumo}}</div><div class="health-detail">{{health.detalhe}}</div></div>{% endfor %}

@@ -5,7 +5,9 @@
 <div class="integration-grid">
   <section class="card integration-card">
     <h2>WhatsApp Business Platform</h2>
-    {% if whatsapp_cfg.get('onboarding_mode')=='central' %}
+    {% if whatsapp_cfg.get('onboarding_mode')=='off' %}
+      <p>WhatsApp desativado pela administração da plataforma.</p>
+    {% elif whatsapp_cfg.get('onboarding_mode')=='central' %}
       <p>WhatsApp oficial do Frota Fácil — credenciais administradas pela plataforma.</p>
       <p>Use Configurações &gt; Automações para ajustar as rotinas da locadora.</p>
     {% else %}
