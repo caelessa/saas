@@ -1,5 +1,8 @@
 # Changelog
 
+## Ajuda para solicitação de quilometragem
+- Perguntas sobre envio de KM consultam primeiro o fluxo de Quilometragens e ficam livres de instruções de cobrança. Perguntas explícitas sobre KM excedente continuam encontrando a seção Cobranças.
+
 ## Ajuda pública sobre modelos de contrato
 - O assistente público explica como preparar um modelo reutilizável usando um contrato preenchido em DOCX ou PDF e diferencia essa operação da geração de um contrato com modelo existente.
 

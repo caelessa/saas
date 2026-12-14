@@ -3569,18 +3569,37 @@ def _help_rank_blocks(text_value,question,limit=6):
  scored.sort(key=lambda item:(-item[0],item[1]))
  return [block for _,_,block in scored[:limit]]
 
+def _help_sections(knowledge):
+ return {
+  name:f'[{name}]\n{body}' for name,body in
+  re.findall(r'^\[([^\]\r\n]+)\][ \t]*\r?\n([^\r\n]+(?:\r?\n[^\r\n]+)*)',knowledge,flags=re.M)
+ }
+
+def _help_mileage_question(question):
+ query=_help_normalize(question)
+ if re.search(r'\b(cobr\w*|exced\w*|excesso|pagamentos?|comprovantes?|limites?|franquia|aluguel|vistorias?)\b',query):
+  return False
+ return bool(
+  re.search(r'\b(km|quilometragem|quilometragens|hodometro)\b',query)
+  and re.search(r'\b(envi\w*|solicit\w*|fotos?|painel|whatsapp|registr\w*|confer\w*|inform\w*|lembret\w*)\b',query)
+ )
+
 def _help_context(question):
  knowledge=_help_read_static('Base_Conhecimento_IA_Frota_Facil.txt')
- manual=_help_read_static('Manual_Frota_Facil_Usuario.txt')
  if not knowledge:
   return ''
  rules=knowledge.split('[ACESSO E NAVEGAÇÃO]',1)[0].strip()
- knowledge_hits=_help_rank_blocks(knowledge,question,8)
- manual_hits=_help_rank_blocks(manual,question,4)
+ mileage=_help_sections(knowledge).get('QUILOMETRAGEM') if _help_mileage_question(question) else None
  parts=[rules]
- if knowledge_hits: parts.append('TRECHOS PRIORITÁRIOS DA BASE:\n'+'\n\n'.join(knowledge_hits))
- if manual_hits: parts.append('TRECHOS COMPLEMENTARES DO MANUAL:\n'+'\n\n'.join(manual_hits))
- parts.append('INSTRUÇÃO FINAL: responda em português do Brasil, em texto simples, sem Markdown. Seja curto e prático. Se os trechos não sustentarem a resposta, encaminhe para Ajuda e Suporte > Suporte.')
+ if mileage:
+  parts.append('TRECHO PRIORITÁRIO DA BASE:\n'+mileage)
+ else:
+  manual=_help_read_static('Manual_Frota_Facil_Usuario.txt')
+  knowledge_hits=_help_rank_blocks(knowledge,question,8)
+  manual_hits=_help_rank_blocks(manual,question,4)
+  if knowledge_hits: parts.append('TRECHOS PRIORITÁRIOS DA BASE:\n'+'\n\n'.join(knowledge_hits))
+  if manual_hits: parts.append('TRECHOS COMPLEMENTARES DO MANUAL:\n'+'\n\n'.join(manual_hits))
+ parts.append('INSTRUÇÃO FINAL: responda em português do Brasil, em texto simples, sem Markdown. Seja curto e prático. Se os trechos não sustentarem a resposta, encaminhe para Ajuda > Suporte.')
  return '\n\n'.join(parts)
 
 def _help_clean_answer(value):
@@ -3601,10 +3620,10 @@ _PUBLIC_HELP_TOPICS={
 
 def _public_help_context(question):
  knowledge=_help_read_static('Base_Conhecimento_IA_Frota_Facil.txt')
- blocks=re.findall(r'^\[([^\]\r\n]+)\][ \t]*\r?\n([^\r\n]+(?:\r?\n[^\r\n]+)*)',knowledge,flags=re.M)
- public_blocks='\n\n'.join(f'[{name}]\n{body}' for name,body in blocks if name in _PUBLIC_HELP_TOPICS)
+ sections={name:block for name,block in _help_sections(knowledge).items() if name in _PUBLIC_HELP_TOPICS}
+ mileage=sections.get('QUILOMETRAGEM') if _help_mileage_question(question) else None
  query=re.sub(r'\bkm\b','quilometragem',question,flags=re.I)
- hits=_help_rank_blocks(public_blocks,query,4)
+ hits=[mileage] if mileage else _help_rank_blocks('\n\n'.join(sections.values()),query,4)
  if not hits:
   return ''
  return (
