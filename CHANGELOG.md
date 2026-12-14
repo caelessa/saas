@@ -1,5 +1,9 @@
 # Changelog
 
+## Revisão da base de conhecimento
+- Base e manual em texto revistos contra os fluxos atuais de cadastros, contratos, portais, cobranças, KM, vistorias, manutenção, documentos, repasses, WhatsApp e ajuda.
+- Orientações repetidas e notas antigas de implantação retiradas das fontes consultadas pelo assistente. As versões da raiz e de static foram sincronizadas.
+
 ## Ajuda para cadastro de veículos
 - A base e o manual em texto descrevem os dois caminhos da tela Veículos: leitura por OCR à esquerda e formulário manual à direita no computador. O assistente usa os nomes reais das seções e dos botões.
 

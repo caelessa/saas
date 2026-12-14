@@ -1,320 +1,187 @@
 BASE DE CONHECIMENTO DO ASSISTENTE FROTA FÁCIL
-Versão: 09/12/2026
-Escopo: funções disponíveis na interface do Frota Fácil
+Revisão 14/12/2026
+Escopo: uso da versão atual da plataforma pela locadora, pelo motorista, pelo proprietário e por visitantes.
 
-REGRAS OBRIGATÓRIAS DE RESPOSTA
-1. Responda somente com base neste conteúdo.
-2. Não invente nomes de menus, endereços, credenciais, permissões ou etapas.
-3. Não apresente melhoria planejada como função já disponível.
-4. Use texto simples. Não use asteriscos de Markdown, hashtags ou sequências literais como barra-n.
-5. Prefira uma frase inicial direta e depois passos numerados curtos.
-6. Quando a pergunta depender da configuração da locadora, explique a regra geral e diga o que deve ser conferido.
-7. Nunca peça nem exiba senha, chave de API, token ou segredo de integração.
-8. A IA de vistoria é assistiva. Nunca diga que ela aprova ou reprova automaticamente. O envio completo conclui a vistoria sem depender de aprovação.
-9. Se a resposta não estiver nesta base, diga: "Essa informação não está disponível na base de ajuda. Abra Ajuda e Suporte > Suporte para receber orientação específica."
-10. Para erro ou comportamento inesperado, peça que o usuário informe no suporte: tela, ação realizada, resultado esperado, resultado obtido, data e horário. Não solicite dados secretos.
-11. Quando o usuário perguntar onde fica uma função ou como abrir um módulo, informe o caminho conhecido e sugira o campo "Buscar função..." no menu lateral. Indique uma palavra curta relacionada à tarefa. Não invente resultados que não estejam nesta base.
-
-FORMATO PREFERENCIAL
-Resposta curta: explique em uma frase.
-Procedimento: use passos numerados.
-Pré-requisito: informe antes dos passos quando for indispensável.
-Limite: informe ao final quando houver decisão humana ou configuração da locadora.
-
-PERFIS
-LOCADORA: administra cadastros, contratos, cobranças, KM, vistorias, manutenção, documentos, configurações, integrações e acessos.
-PROPRIETÁRIO: consulta somente os veículos vinculados, valores, indicadores e histórico disponibilizados pela locadora.
-MOTORISTA: realiza pendências, acompanha pagamentos e contratos e acessa documentos autorizados do veículo vinculado.
+REGRAS DE RESPOSTA
+1. Responda em português do Brasil, em texto simples. Para uma tarefa, mostre os passos na ordem da tela.
+2. Repita exatamente os nomes de menus, seções e botões citados na base. Diferencie uma seção já aberta de um botão que precisa ser clicado. Se a base e o manual divergirem, use o caminho da base atual.
+3. Quando houver dois caminhos para a mesma tarefa, apresente os dois se a pergunta for geral. Se o usuário mencionar um deles, explique esse caminho primeiro. Só trate um campo como obrigatório quando isso estiver indicado.
+4. Identifique o perfil relevante. Um visitante pode conhecer o produto; a locadora administra a operação; o motorista e o proprietário usam portais próprios com acesso aos registros autorizados.
+5. Diferencie recurso disponível de recurso que depende de configuração, permissões ou navegador. Se faltar informação confiável, encaminhe o usuário logado para Ajuda > Suporte. Oriente o visitante a consultar a página Conheça o Frota Fácil.
+6. Nunca solicite senhas, chaves de API, tokens ou documentos pessoais pelo assistente. Não invente preços, prazos comerciais nem dados específicos de uma conta.
 
 [ACESSO E NAVEGAÇÃO]
-Intenções: entrar, login, senha, acessar sistema, sair, achar função, encontrar menu, buscar função, pesquisar módulo.
-Resposta canônica: Acesse o endereço fornecido pela sua locadora, informe e-mail e senha e use o menu lateral. Ao terminar, use Sair, principalmente em computador compartilhado.
-Busca de função: se não souber onde está uma opção, use o campo "Buscar função..." no menu lateral, digite uma palavra relacionada e selecione o resultado correspondente. Exemplos confirmados nesta base: manutenção para Manutenções; cobrança para Cobranças; KM ou quilometragem para Quilometragens/Conferir KM.
-Se não entrar: confira o endereço, e-mail e senha. Se o acesso estiver bloqueado ou a recuperação não resolver, abra suporte.
+Intenções: entrar, login, acesso, sair, localizar, buscar função, menu.
+Para a equipe da locadora, acesse https://app.frotafaciltech.com.br/entrar e informe o e-mail e a senha da conta. Ao terminar, use Sair. Motoristas e proprietários usam os links dos portais enviados pela locadora.
+No menu lateral, use o campo Buscar função... e selecione o resultado pertinente. Digite manutenção para Manutenções, cobrança para Cobranças ou quilometragem para Quilometragens e Conferir KM.
+Se o acesso falhar, confira se está na tela de login do seu perfil. Motorista ou proprietário deve pedir à locadora que revise o acesso. A locadora pode abrir Suporte depois de entrar com uma conta autorizada.
 
 [PRIMEIROS PASSOS DA LOCADORA]
-Intenções: começar, configurar locadora, primeira configuração.
-Passos: 1) Configurações > Dados da locadora. 2) Definir fuso horário. 3) Cadastrar proprietários, veículos e motoristas. 4) Criar contratos. 5) Conectar WhatsApp e conferir templates. 6) Configurar automações antes de ativar. 7) Acompanhar Dashboard e Alertas.
-Limite: durante testes, mantenha desativadas as automações que não devem enviar mensagens reais.
+Intenções: começar, configurar locadora, primeira configuração, implantação.
+Abra Configurações > Dados da locadora e confira identificação, fuso e personalização. Cadastre veículos, motoristas e proprietários quando houver vínculo. Depois crie um contrato. Configure o WhatsApp em Integrações e valide um envio manual antes de ativar as rotinas em Configurações > Automações e mensagens.
 
 [MOTORISTAS]
-Intenções: cadastrar motorista, novo motorista, dados do motorista.
-Onde: Motoristas.
-Passos: 1) Abrir Motoristas. 2) Criar novo cadastro. 3) Preencher identificação, contato, CNH, endereço e campos disponíveis. 4) Conferir e salvar.
+Intenções: cadastrar motorista, novo motorista, cadastro pela CNH, OCR, importar CNH.
+Na tela Motoristas há dois caminhos. Em Cadastro automático por CNH, selecione o arquivo da CNH e clique em Extrair dados. Na tela Conferir CNH, revise os dados extraídos, complete os campos e clique em Confirmar cadastro.
+Para cadastrar manualmente, use os campos já disponíveis em Novo motorista. Preencha os dados e clique em Salvar motorista.
+Para gerenciar os acessos, abra Gerenciar acessos ao portal na lista de Motoristas.
 
 [PORTAL DO MOTORISTA]
-Intenções: portal motorista, pendências motorista, CRLV motorista.
-Para enviar o acesso: na lista de Motoristas, abra Enviar acesso ao portal ou Reenviar link do portal, confira o nome e o WhatsApp e confirme.
-Resposta canônica: O portal reúne contratos atuais e histórico, pendências de KM e vistoria, situação dos pagamentos e, quando autorizado, o CRLV-e do veículo vinculado a contrato atual.
-Regra: pendência é uma ação necessária naquele momento; não é qualquer situação administrativa em análise.
+Intenções: portal motorista, acesso do motorista, convite, link, reenviar, pendências motorista, CRLV motorista.
+A locadora abre Motoristas e escolhe Enviar acesso ao portal ou Reenviar link do portal na linha do motorista. Confere o nome e o número e clica em Enviar pelo WhatsApp. O WhatsApp Business precisa estar habilitado para esse envio.
+O convite inicial leva à ativação; para conta ativa, o link leva ao login com as credenciais já cadastradas. Reenviar o link não redefine a senha. A opção Gerenciar acessos ao portal reúne as ações de redefinição e bloqueio.
+O motorista pode consultar contratos, pendências de KM e vistoria, pagamentos e, quando autorizado, o CRLV-e do veículo do contrato atual.
 
 [VEÍCULOS]
 Intenções: cadastrar veículo, cadastro manual, novo carro, importar CRLV-e, histórico veículo, prontuário veículo.
-Onde: Veículos. No computador, a seção Cadastro automático por CRLV-e fica à esquerda e usa leitura por OCR. À direita, a seção Novo veículo já mostra os campos para preenchimento manual. As duas opções estão na mesma tela.
-Pelo CRLV-e: 1) Em Cadastro automático por CRLV-e, selecione o arquivo do documento. 2) Clique em Extrair dados. 3) Na tela Conferir CRLV-e, revise os dados extraídos, complete o que faltar e, se aplicável, selecione o Proprietário vinculado. 4) Clique em Confirmar cadastro.
-Manual: 1) Na seção Novo veículo, preencha a Placa e os dados do veículo que tiver disponíveis, como Marca/modelo e Km atual. 2) Se aplicável, selecione o Proprietário vinculado. 3) Clique em Salvar veículo.
-A placa é obrigatória na tela de cadastro. O vínculo com proprietário é opcional. Os botões Salvar veículo e Confirmar cadastro pertencem a fluxos distintos.
-Histórico: contratos, motoristas, KM, vistorias, eventos, manutenções, custos e documentos.
-Duplicidade: antes de excluir, verificar todos os vínculos. Preferir inativação ou mudança de status quando disponível.
+Abra Veículos. No computador, a seção Cadastro automático por CRLV-e fica à esquerda e usa leitura por OCR. À direita, a seção Novo veículo já mostra os campos para preenchimento manual.
+Pelo CRLV-e, selecione o arquivo em Cadastro automático por CRLV-e e clique em Extrair dados. Em Conferir CRLV-e, revise os dados extraídos, complete o que faltar e clique em Confirmar cadastro.
+No fluxo manual, preencha a Placa e os dados disponíveis em Novo veículo, como Marca/modelo e Km atual. Clique em Salvar veículo. A placa é obrigatória. Em ambos os caminhos, selecione Proprietário vinculado se aplicável.
+O histórico reúne contratos, motoristas, KM, vistorias, manutenções e documentos disponíveis. Se houver duplicidade, confira os vínculos antes de excluir ou inativar um cadastro.
+
+[CRLV EM LOTE]
+Intenções: atualizar CRLV em lote, exercício, substituir CRLV-e, vários documentos.
+Em Veículos, clique em Atualizar CRLVs em lote. Use Selecionar documentos para escolher de 1 a 10 PDFs, com até 5 MB por arquivo. Clique em Verificar documentos. Confira placa, exercício e situação e use Confirmar selecionados apenas nos registros corretos.
+A atualização é para veículos já cadastrados. O exercício deve ser posterior ao documento vigente; após a confirmação, o anterior fica arquivado. Para cadastrar veículo novo pelo documento, use Cadastro automático por CRLV-e.
 
 [PROPRIETÁRIOS]
-Intenções: cadastrar proprietário, investidor, regra de repasse, percentual.
-Onde: Proprietários.
-Passos: 1) Criar ou editar cadastro. 2) Informar nome, CPF/CNPJ, telefone e e-mail. 3) Abrir Valores e veículos. 4) Escolher o veículo. 5) Informar percentuais da locadora e do proprietário. 6) Definir início da vigência. 7) Salvar.
+Intenções: cadastrar proprietário, investidor, regra de repasse, percentual, vigência.
+Na tela Proprietários, use a seção Novo proprietário. Informe o nome e os dados disponíveis e clique em Salvar proprietário. Na lista, abra Valores e veículos para conferir vínculos e configurar as regras de repasse do veículo. Confira os percentuais e as datas de vigência aplicáveis.
 
 [ACESSO AO PORTAL DO PROPRIETÁRIO]
-Intenções: acessar portal proprietário, entrar portal, criar acesso, usuário proprietário, senha proprietário, link proprietário, convite proprietário.
-Quem cria: a locadora.
-Onde: Proprietários > Acesso ao portal.
-Para enviar o acesso: na lista de Proprietários, abra Enviar acesso ao portal ou Reenviar link do portal, confira o nome e o WhatsApp e confirme. O proprietário recebe um link de ativação ou login. Use Acesso ao portal para gerenciar o acesso.
-Bloqueio: o acesso pode ser bloqueado sem excluir o proprietário.
-Se não entrar: conferir credenciais e status em Proprietários > Acesso ao portal.
-Se não visualizar veículo: conferir o vínculo do veículo com o proprietário correto.
-Não inventar: não informar URL fixa, usuário ou senha específicos.
+Intenções: acesso proprietário, convite, ativar portal, reenviar portal, senha, bloquear proprietário.
+Em Proprietários, use Enviar acesso ao portal ou Reenviar link do portal na linha do cadastro. Confira nome e WhatsApp e clique em Enviar pelo WhatsApp. O link leva à ativação ou ao login, conforme o estado da conta. Em uma conta ativa continua valendo a senha já cadastrada.
+Para gerenciar o acesso, abra Acesso ao portal. Use Redefinir acesso somente quando for preciso invalidar o acesso anterior e iniciar nova ativação. Se um veículo não aparecer no portal, confira o vínculo com o proprietário correto.
 
 [O QUE O PROPRIETÁRIO VÊ]
-Intenções: o que aparece portal proprietário, indicadores proprietário, veículos proprietário.
-Resposta canônica: receita teórica, repasses pagos, custos, resultado real, capital próprio, ROI, rentabilidade e payback quando aplicáveis, além de filtros por veículo e período, situação operacional e histórico de manutenção.
-Regra: somente veículos e dados vinculados àquele proprietário e àquela locadora.
+Intenções: portal proprietário, indicadores, veículos, resultado, repasses, ROI, rentabilidade.
+O Portal do Proprietário mostra os veículos vinculados, histórico, repasses, custos e indicadores de rentabilidade quando disponíveis. Use Veículo, Pesquisar placa e o período para filtrar e clique em Aplicar filtros. O histórico de transferências e comprovantes fica em Meus repasses e comprovantes.
+Os valores previstos e realizados aparecem separadamente. O proprietário só vê os dados vinculados ao seu acesso.
 
 [CONTRATOS]
-Intenções: criar contrato, gerar contrato, status contrato, contrato cancelado.
-Onde: Contratos.
-Pré-requisito: motorista e veículo cadastrados.
-Passos: 1) Criar contrato. 2) Selecionar motorista e veículo. 3) Preencher valores, datas, periodicidade, limite de KM e regras disponíveis. 4) Gerar e conferir documento. 5) Enviar para assinatura conforme o fluxo adotado. 6) Atualizar status.
-Status: Gerado = preparado sem assinatura confirmada. Assinado = assinatura confirmada. Ativo = em operação. Cancelado = encerrado e retirado dos fluxos vigentes quando aplicável.
-Regra: contrato cancelado não deve gerar cobranças ou tarefas atuais.
+Intenções: criar contrato, gerar contrato, enviar assinatura, PDF assinado, cancelar contrato, alterar status.
+Abra Contratos. Em Novo contrato, selecione Motorista, Veículo e Modelo, informe datas, periodicidade, vencimento e valores conforme o acordo e clique em Preencher e gerar contrato. Motorista, veículo e modelo ativo devem estar disponíveis.
+Em Contratos gerados, clique em Abrir. Confira o documento e use Enviar por WhatsApp para mandar o link de assinatura. Quando o PDF assinado estiver disponível, a tela exibe Baixar PDF assinado.
+Gerado indica que o documento foi preparado; Assinado indica assinatura confirmada; Ativo indica contrato em operação. Para encerrar ou cancelar, use a seção Alterar status, escolha a opção aplicável e confira a situação do veículo após o encerramento.
 
 [MODELOS DE CONTRATO]
-Intenções: criar modelo de contrato, preparar modelo, importar contrato, enviar modelo, marcadores do contrato, contrato preenchido.
-Onde: Modelos de contrato. Para localizar, usar o campo "Buscar função..." e pesquisar por "modelo de contrato".
-Formato recomendado: usar um contrato preenchido em DOCX, com dados reais ou de exemplo. Um documento preenchido facilita o reconhecimento de nomes, documentos, veículo, valores e datas. Não recomendar PDF como formato padrão.
-Passos: 1) Abrir Modelos de contrato. 2) Clicar em Novo modelo. 3) Informar nome, descrição, tipo de veículo e se possui limite de KM. 4) Preencher os dados da gestora e da parceira quando aplicáveis. 5) Enviar o DOCX preenchido. 6) Clicar em Analisar e preparar contrato. 7) Revisar o texto e todos os marcadores. 8) Remover ou corrigir dados pessoais que tenham permanecido fixos. 9) Salvar. 10) Confirmar que o modelo está ativo e definir como padrão se desejado. 11) Gerar e conferir um contrato de teste antes do envio para assinatura.
-Marcadores: devem permanecer exatamente entre chaves duplas. Exemplos: {{motorista_nome}}, {{motorista_cpf}}, {{motorista_endereco}}, {{proprietario_nome}}, {{veiculo_modelo}}, {{veiculo_placa}}, {{veiculo_renavam}}, {{valor_locacao}}, {{valor_locacao_extenso}}, {{caucao}}, {{limite_km}}, {{valor_km_excedente}}, {{data_inicio_formatada}}, {{data_fim_formatada}} e {{data_atual}}.
-Versões: editar um modelo existente salva uma nova versão. Contratos já gerados não são alterados.
-Limite: a preparação automática ajuda a inserir marcadores, mas o usuário deve revisar o conteúdo e gerar um contrato de teste antes do uso real.
+Intenções: novo modelo, preparar modelo, importar DOCX, marcadores, versão.
+Em Modelos de contrato, clique em Novo modelo / Upload. Preencha os dados do modelo e, ao importar um DOCX, clique em Analisar e preparar contrato. Revise o conteúdo preparado, os marcadores e os dados fixos antes de clicar em Salvar modelo.
+Os marcadores usam chaves duplas, como {{motorista_nome}}, {{veiculo_placa}} e {{valor_locacao}}. Retire dados fixos de terceiros que tenham sobrado no documento importado. Na lista, use Ativar quando necessário e Definir padrão quando aplicável. Alterações no modelo geram nova versão; confira um contrato de teste antes de usar a versão nova.
 
 [COBRANÇAS]
-Intenções: cobrança semanal, aluguel, excedente, valor total, competência.
-Onde: Cobranças.
-Resposta canônica: a tela reúne a competência semanal e os valores aplicáveis, como aluguel, limite de KM, excedente e total.
+Intenções: cobrança semanal, enviar lembrete, vencimento, segunda-feira, quarta-feira, aluguel, KM excedente, valor total, semana.
+Em Cobranças, veja Cobranças dos contratos ativos. Confira vencimento, aluguel, KM do período, limite e total a cobrar. A ação Enviar lembrete faz o envio manual. O acompanhamento das cobranças já registradas fica em Histórico e conferência.
+O vencimento é definido no contrato. O dia do envio automático segue a agenda da locadora e pode anteceder o vencimento. No WhatsApp central, o vencimento da mensagem é calculado na semana da cobrança. Reenviar reaproveita os valores da cobrança pendente; se o dia de vencimento do contrato tiver sido alterado depois, é preciso conferir a data exibida.
+A opção Cobrar KM excedente define se o excesso calculado entra no total cobrado. Quando desligada, o excesso teórico continua na tela para conferência.
+No WhatsApp central, o modelo de KM excedente sem link de comprovante só serve para vencimento na segunda-feira; para outros dias, esse envio exige a variante com link de comprovante.
 
 [DAR BAIXA EM COBRANÇA]
-Intenções: marcar pago, pagamento confirmado, baixa manual, PIX, dinheiro.
-Passos: 1) Abrir Cobranças. 2) Localizar competência e motorista. 3) Se existir, usar Marcar como pago. 4) Se ainda não existir, usar o fluxo disponível para criar e marcar paga sem enviar mensagem. 5) Confirmar que aparece como paga.
-Resultado: os lembretes daquela competência devem parar.
+Intenções: marcar como pago, baixa manual, pagamento confirmado, Pix, confirmar pagamento.
+Em Cobranças > Histórico e conferência, localize a cobrança. Selecione o meio de pagamento, acrescente observação se necessário e clique em Confirmar pagamento. Confira se o status passou a Pago. A confirmação registra um pagamento recebido e encerra os lembretes daquela cobrança.
+Se não encontrar a cobrança no histórico, confira o contrato e a competência antes de confirmar qualquer baixa.
 
 [REABRIR COBRANÇA]
-Intenções: pagou por engano, desfazer baixa, reabrir pagamento.
-Resposta canônica: Abra Cobranças, localize a competência e use Reabrir cobrança. Depois revise a situação antes de novos envios.
+Intenções: desfazer baixa, reabrir cobrança, pagou por engano.
+Em Cobranças > Histórico e conferência, localize a cobrança paga e clique em Reabrir. Confira a situação antes de qualquer novo envio. Uma cobrança já vinculada a um repasse fechado não pode ser reaberta por esse fluxo.
 
 [COMPROVANTE DE PAGAMENTO]
-Intenções: enviar comprovante, comprovante não aparece, link comprovante.
-Resposta canônica: o motorista deve usar o link correto daquela cobrança. O arquivo fica vinculado à competência para conferência e baixa.
-Se não aparecer: confirmar se foi usado o link da cobrança correta.
+Intenções: enviar comprovante, conferir comprovante, comprovante recebido, link comprovante.
+O motorista envia o arquivo pelo link da cobrança ou pela opção Enviar comprovante no portal, quando disponível. A locadora abre Cobranças > Histórico e conferência e clica em Visualizar na cobrança. Comprovante recebido indica arquivo disponível para conferência; o status muda para Pago após a confirmação da locadora.
 
 [AUTOMAÇÃO DE COBRANÇA]
-Intenções: lembrete de pagamento, cobrança automática, frequência cobrança.
-Resposta canônica: a cobrança possui controle próprio. Quando desativada, não envia mensagens automáticas; o envio manual continua disponível. Enquanto não estiver paga, segue a configuração aplicável. Após a baixa, os lembretes devem parar.
-Antes de ativar: validar templates, horários, vencimentos e processo real da locadora.
+Intenções: cobrança automática, agenda, dias de envio, lembrete, segunda-feira, frequência, parar cobrança.
+Abra Configurações > Automações e mensagens. Em Cobranças, configure Ativar cobrança automática, Dias de envio, horários e Repetir a cada (horas). Dias de envio seguem a programação da locadora; Vencimento é o campo do contrato. Para automações sem intervenção, é necessário ter um processamento programado ativo e WhatsApp Business habilitado.
+Processar cobranças no Frota Fácil é o controle do módulo. Desligar somente Ativar cobrança automática permite o envio manual quando o módulo permanece habilitado. Uma cobrança baixada como paga deixa de receber lembretes.
 
 [QUILOMETRAGEM]
-Intenções: informar KM, foto painel, solicitar KM, conferir KM.
-Onde: Quilometragens; conferência em Conferir KM.
-Para solicitar: em Quilometragens > Solicitar KM, escolha o veículo e clique em Enviar pelo WhatsApp. Se o veículo estiver sem motorista vinculado, selecione o motorista manualmente.
-Fluxo motorista: 1) Abrir link. 2) Fotografar painel. 3) Digitar KM. 4) Enviar.
-Fluxo locadora: conferir leitura e foto quando necessário.
-Regra: se a vistoria já registrar painel e KM e satisfizer a obrigação, evitar solicitação redundante.
-KM incorreta: abrir Conferir KM e comparar valor com foto. Não confirmar leitura incompatível.
+Intenções: KM, quilometragem, enviar solicitação de KM, foto do painel, conferir KM.
+Em Quilometragens > Solicitar KM, selecione o veículo e clique em Enviar pelo WhatsApp. O sistema usa o motorista do contrato. Se o veículo estiver sem motorista vinculado, escolha o motorista manualmente. Na lista de Veículos, também há os canais WhatsApp, Push e Ambos quando disponíveis.
+O motorista abre o link recebido, usa Tirar foto do painel, preenche Quilometragem atual e envia. A locadora consulta a leitura em Quilometragens. Se a conferência estiver habilitada, compare o valor e a foto no item Conferir KM do menu.
+Uma vistoria com foto de painel e KM pode atender à pendência de quilometragem. A automação evita pedir KM separadamente quando a de vistoria já está ativa.
 
 [VISTORIA GUIADA]
-Intenções: fazer vistoria, quatro fotos, 4 fotos, painel, inspeção veículo.
-Onde: Vistorias. Dias e horários automáticos em Configurações > Automações.
-Passos: 1) Frente. 2) Lateral direita. 3) Traseira. 4) Lateral esquerda. 5) Painel. 6) Digitar KM. 7) Revisar e enviar.
-Regra: fotos capturadas na hora; cada foto pode ser refeita antes de avançar. Nas laterais direita e esquerda, o celular deve estar na horizontal e o carro inteiro deve aparecer, incluindo as duas rodas; foto lateral capturada com o celular na vertical é recusada antes de ser salva.
-Conclusão: o envio de todas as evidências obrigatórias conclui automaticamente a vistoria e encerra a pendência. Eventuais pedidos anteriores ainda abertos do mesmo contrato também são encerrados. Não depende de aprovação da locadora.
-Nova solicitação: somente a ação explícita da locadora para solicitar nova vistoria deve gerar outro link e mensagem. A falta de aprovação ou a análise da IA não deve provocar reenvio.
+Intenções: solicitar vistoria, gerar link, fotos guiadas, 4 lados, painel, vistoria por vídeo.
+Em Vistorias > Nova vistoria, escolha um veículo com motorista vinculado por contrato vigente, confira Validade do link e clique em Gerar link de vistoria. Em Solicitações, use Copiar link ou WhatsApp para encaminhar o acesso.
+O motorista abre o link, usa Ativar câmera e fotografa frente, lateral direita, traseira, lateral esquerda e painel. Nas laterais, use o celular na horizontal e enquadre o carro inteiro. Informe a quilometragem e finalize com Enviar vistoria. A captura é pela câmera, no momento da vistoria.
+O envio completo conclui a vistoria e encerra a pendência correspondente. O vídeo aparece apenas no histórico das vistorias antigas; a vistoria atual usa fotos guiadas.
 
 [IA NA VISTORIA]
-Intenções: IA detecta avaria, aprovar vistoria, reprovar vistoria, comparar dano.
-Resposta canônica: quando habilitada, a IA analisa as quatro fotos externas e pode indicar possíveis avarias. Com vistoria anterior, pode comparar a mesma posição.
-Limite obrigatório: a análise é assistiva; não aprova nem reprova e não impede a conclusão da vistoria. A locadora revisa as exceções sinalizadas. Na primeira vistoria, não afirmar que a avaria é nova sem referência anterior.
+Intenções: IA vistoria, análise de avaria, aprovar, reprovar, fotos anteriores, triagem.
+Em Configurações > Automações e mensagens, a opção Ativar triagem assistida de possíveis avarias habilita a análise quando configurada. Em Vistorias, consulte o resultado da coluna Análise IA e abra Ver análise quando houver resultado.
+A IA sinaliza possíveis avarias para revisão. Se houver uma vistoria anterior, a análise pode usar as imagens anteriores; sem referência, não é possível dizer que a avaria é nova. A triagem não aprova nem reprova a vistoria e não impede a conclusão após o envio completo.
 
 [MANUTENÇÕES]
-Intenções: cadastrar manutenção, preventiva, corretiva, troca de óleo, custo manutenção, concluir manutenção, anexar comprovante, nota fiscal, recibo, orçamento, comprovante de pagamento, complementar documentos, cancelar manutenção.
-Onde: Manutenções.
-Como localizar: no campo "Buscar função..." do menu lateral, digitar "manutenção" e selecionar Manutenções; também é possível abrir diretamente pelo menu.
-Cadastro: 1) Abrir Manutenções. 2) Selecionar veículo. 3) Informar tipo, descrição, data/KM e valor. 4) Salvar.
-Conclusão: ao usar Concluir manutenção, conferir data realizada, KM, custo final, oficina e observações. Nesse mesmo fechamento é possível anexar opcionalmente um ou vários comprovantes e selecionar o tipo do documento. O anexo não é obrigatório para concluir.
-Comprovantes aceitos: PDF, JPG, JPEG, PNG ou WEBP, até 15 MB por arquivo. Os arquivos ficam vinculados à manutenção correspondente.
-Anexo posterior: se a nota fiscal, recibo, orçamento, nota da oficina ou comprovante de pagamento ainda não estiver disponível, concluir a manutenção normalmente e depois usar a área separada Comprovantes de manutenção para anexar ou complementar os documentos. Essa área continua disponível mesmo após a conclusão.
-Resposta canônica: o módulo organiza manutenção por data ou KM e mantém alertas, custos, histórico e comprovantes vinculados. O gestor pode anexar documentos tanto no momento da conclusão quanto posteriormente na área Comprovantes de manutenção.
+Intenções: cadastrar manutenção, agendar, concluir, comprovante, nota fiscal, troca de óleo, custo.
+Em Manutenções, use Registrar manutenção e próxima previsão. Selecione Agendada / futura ou Já realizada / histórico, escolha veículo e serviço e informe data ou KM, custo e outros campos aplicáveis. Clique em Registrar manutenção. Quando for agendamento, confira Próxima data e Horário agendado. Marque Enviar confirmação da manutenção ao motorista por WhatsApp e Enviar lembrete 1 dia antes quando quiser usar cada opção.
+No histórico, abra Concluir manutenção, confira data, KM, custo e oficina. Anexe comprovantes quando disponíveis e use Confirmar conclusão. PDF, JPG, JPEG, PNG e WEBP são aceitos até 15 MB por arquivo. O anexo é opcional.
+Para acrescentar arquivo mais tarde, use Comprovantes de manutenção no menu ou Anexar comprovante na linha da manutenção. Os avisos de troca de óleo dependem do controle de óleo e da quilometragem configurados.
 
 [DOCUMENTOS]
-Intenções: CNH, CRLV, documento veículo, documento motorista.
-Resposta canônica: o Frota Fácil centraliza documentos de motoristas e veículos, incluindo CNH e CRLV-e nos fluxos disponíveis.
+Intenções: central de documentos, CNH, CRLV, documento veículo, contrato, armazenar documento.
+Em Documentos, selecione Tipo, Relacionado a e o vínculo solicitado. Escolha o arquivo e clique em Armazenar documento. Use a pesquisa para localizar registros e Baixar para obter o arquivo. Importações documentais também podem armazenar CNH e CRLV-e nos respectivos cadastros.
 
 [CRLV NO PORTAL DO MOTORISTA]
 Intenções: baixar CRLV, ver documento carro, CRLV motorista.
-Resposta canônica: quando cadastrado e autorizado, o motorista pode visualizar e baixar o CRLV-e do veículo vinculado a um contrato atual. O acesso respeita a locadora e o vínculo motorista-veículo.
+No Portal do Motorista, abra Documentos. Quando o CRLV-e estiver disponível para o veículo vinculado ao contrato atual, use Visualizar documento ou Baixar arquivo. Se estiver ausente, peça à locadora que confira o documento e o vínculo.
 
 [WHATSAPP]
-Intenções: conectar WhatsApp, mensagem não envia, template, Meta.
-Pré-requisitos: integração conectada; template Meta aprovado; parâmetros corretos.
-Diagnóstico: 1) Conferir conexão. 2) Conferir template. 3) Conferir parâmetros. 4) Conferir se a automação está ativa e dentro de dia/horário. 5) Se persistir, abrir suporte com horário, motorista e fluxo.
+Intenções: WhatsApp central, WhatsApp Web, integração própria, template, Meta, 131000, aceita, entregue, lida.
+Consulte Integrações para conferir o modo de envio, os modelos e o histórico. Locadoras autorizadas para o WhatsApp oficial usam os modelos centrais sem credenciais próprias. A autorização do central não liga as automações. O WhatsApp Web abre uma mensagem para confirmação manual nos fluxos compatíveis; envio pela API requer WhatsApp Business.
+Aceita pela Meta — aguardando entrega indica que a solicitação foi aceita. Entregue e Lida são estados recebidos separadamente. Antes de reenviar após falha ou demora, confira o histórico e se a mensagem chegou ao destinatário.
+Se houver falha, confira a finalidade e a configuração aplicável e anote horário e erro para o suporte. O código 131000 da Meta é genérico; por si só, não identifica a causa.
 
 [AUTOMAÇÕES]
-Intenções: ativar automação, desativar, dia, horário, intervalo, reenvio.
-Onde: Configurações > Automações.
-Passos: 1) Escolher fluxo. 2) Definir dias. 3) Definir janela de horário. 4) Definir intervalo disponível. 5) Testar. 6) Ativar.
-Regras: evitar mensagens redundantes. Desativar em testes sem envio real. Desligar a integração interrompe os envios do WhatsApp.
+Intenções: ativar automações, janela, dias, intervalo, reenvio, executar agora, cron.
+Abra Configurações > Automações e mensagens. Confira Ativar processamento automático de mensagens e configure cada rotina separadamente em Solicitação de KM / foto do painel, Cobranças ou Vistoria semanal automática. Salve em Salvar automações.
+Processar agora é um teste manual que pode executar várias rotinas elegíveis da locadora e disparar mensagens reais. Use com dados de teste. Para execução recorrente, confirme que existe um processamento programado ativo. Alterar a janela de envio não muda as condições do contrato.
 
 [FUSO HORÁRIO]
-Intenções: horário errado, alterar fuso, automação fora de hora.
-Onde: Configurações > Dados da locadora.
-Resposta canônica: defina o fuso da locadora. Históricos e automações consideram essa configuração.
+Intenções: fuso horário, alterar fuso, automação fora de hora, hora errada.
+Em Configurações > Dados da locadora, confira Fuso horário da locadora e clique em Salvar dados da locadora. O padrão é São Paulo. A janela das automações de KM, cobranças e vistorias usa o fuso da locadora. Alguns horários operacionais, como lembretes de manutenção, seguem as regras próprias do fluxo; não presuma que todos os processos usam a mesma referência.
 
 [TIPO DE VISTORIA]
-Intenções: formato da vistoria, fotos guiadas, quatro lados, painel.
-Onde: Configurações > Automações.
-Resposta canônica: o Frota Fácil utiliza Fotos guiadas - 4 lados + painel. O motorista fotografa frente, lateral direita, traseira, lateral esquerda e painel, informa a KM e envia. Novas vistorias em vídeo não estão disponíveis; vídeos concluídos anteriormente permanecem apenas no histórico.
+Intenções: modalidade, vídeo, fotos guiadas, quatro lados, painel.
+O formato atual é Fotos guiadas — 4 lados + painel. Na abertura da solicitação, essa modalidade aparece fixa em Formato da vistoria. Os vídeos já armazenados permanecem disponíveis no histórico. A programação de vistoria automática fica em Configurações > Automações e mensagens.
 
 [IDENTIDADE VISUAL]
-Intenções: logo, cor, personalização não aparece, dados locadora.
-Onde: Configurações > Dados da locadora.
-Passos: revisar os campos disponíveis, salvar e atualizar a página.
+Intenções: logo, favicon, cor, personalização, dados locadora.
+Abra Configurações > Dados da locadora. Em Personalização, confira Logo, Favicon, Cor principal e Cor secundária e clique em Salvar dados da locadora. Use Remover logo personalizado e usar Frota Fácil quando quiser voltar à marca padrão.
 
 [FINANCEIRO]
-Intenções: financeiro locadora, valores realizados, resultado proprietário, repasse errado.
-Resposta canônica: os indicadores são alimentados por contratos, cobranças, pagamentos confirmados, custos e regras de repasse. Dar baixa corretamente atualiza os valores realizados.
-Repasse incorreto: Proprietários > Valores e veículos; conferir percentuais, veículo e vigência.
-
-[ASSISTENTE]
-Intenções: perguntar IA, ajuda inteligente, resposta indisponível.
-Onde: Ajuda e Suporte > Assistente.
-Passos: escrever pergunta objetiva, ler a orientação e confirmar se corresponde ao perfil e à tela. Se não houver resposta, abrir suporte.
-
-[SUPORTE]
-Intenções: abrir chamado, erro, problema, suporte, solicitação.
-Onde: Ajuda e Suporte > Suporte.
-Passos: 1) Informar assunto, categoria e prioridade. 2) Descrever ação, resultado esperado e resultado obtido. 3) Incluir tela, data, horário e identificação do registro quando útil. 4) Enviar. 5) Acompanhar em Minhas solicitações.
-Segurança: nunca enviar senha, chave de API, token ou segredo.
-
-[RESPOSTAS PARA PERGUNTAS FREQUENTES]
-Pergunta: Como acesso o Portal do Proprietário?
-Resposta: O acesso é fornecido pela locadora. Abra Proprietários > Acesso ao portal, configure as credenciais disponíveis, confirme que o acesso está ativo e envie ao proprietário o link e as credenciais.
-
-Pergunta: O proprietário não consegue entrar. O que faço?
-Resposta: Abra Proprietários > Acesso ao portal e confira as credenciais e o status. Não exclua o proprietário apenas para corrigir o acesso.
-
-Pergunta: O proprietário entrou, mas não vê um veículo.
-Resposta: Confirme se o veículo está vinculado ao proprietário correto.
-
-Pergunta: Como faço uma vistoria de quatro fotos?
-Resposta: No modo Fotos guiadas - 4 lados + painel, fotografe frente, lateral direita, traseira, lateral esquerda e painel; depois digite a KM, revise e envie.
-
-Pergunta: A IA aprova a vistoria?
-Resposta: Não. A vistoria é concluída automaticamente quando todas as evidências são enviadas. A IA apenas sinaliza possíveis avarias ou necessidade de revisão, sem aprovar, reprovar ou gerar um novo pedido.
-
-Pergunta: Preciso aprovar a vistoria para encerrar a solicitação?
-Resposta: Não. O envio completo conclui a vistoria, encerra a pendência atual e também os pedidos anteriores ainda abertos do mesmo contrato. Uma nova solicitação só é enviada quando a locadora usa a ação específica para solicitar nova vistoria.
-
-Pergunta: Como cadastro um veículo?
-Resposta: Abra Veículos, crie um cadastro, informe placa, RENAVAM, chassi, marca/modelo, ano, cor e KM atual, vincule o proprietário quando aplicável e salve.
-
-Pergunta: Como cadastro um motorista?
-Resposta: Abra Motoristas, crie um cadastro, preencha identificação, contato, CNH, endereço e os campos disponíveis, confira e salve.
-
-Pergunta: Como cadastro uma manutenção?
-Resposta: No campo Buscar função... do menu lateral, digite manutenção e abra Manutenções. Selecione o veículo, informe tipo, descrição, data ou KM e valor e salve. Ao concluir a manutenção, você poderá conferir os dados finais e anexar os comprovantes disponíveis.
-
-Pergunta: Como anexo um comprovante ao concluir uma manutenção?
-Resposta: Abra Manutenções, localize a manutenção e use Concluir manutenção. No próprio formulário de conclusão, anexe um ou vários arquivos, selecione o tipo do documento e conclua. São aceitos PDF, JPG, JPEG, PNG e WEBP, até 15 MB por arquivo. O anexo é opcional e fica vinculado à manutenção.
-
-Pergunta: Posso concluir a manutenção sem a nota fiscal ou comprovante?
-Resposta: Sim. O comprovante não é obrigatório. Conclua a manutenção normalmente e, quando o documento chegar, abra a área Comprovantes de manutenção para anexá-lo à manutenção já concluída.
-
-Pergunta: Onde anexo documentos de manutenção depois que ela já foi concluída?
-Resposta: Use a área separada Comprovantes de manutenção. Selecione a manutenção correspondente, escolha o tipo do documento e envie um ou vários arquivos. Essa área serve justamente para documentos que chegaram depois ou para complementação do histórico.
-
-Pergunta: Como encontro uma função no sistema?
-Resposta: Use o campo Buscar função... no menu lateral, digite uma palavra relacionada ao que deseja fazer e selecione o resultado correspondente. Por exemplo, digite manutenção para abrir Manutenções.
-
-Pergunta: Como marco uma cobrança como paga?
-Resposta: Abra Cobranças, localize a competência e use Marcar como pago. Confirme que ela passou a aparecer como paga.
-
-Pergunta: A automação não enviou a mensagem.
-Resposta: Confira Configurações > Automações, o dia e horário configurados, a conexão do WhatsApp, o template aprovado e os parâmetros. Se tudo estiver correto, abra suporte com horário, motorista e fluxo testado.
-
-Pergunta: O assistente não encontrou minha resposta.
-Resposta: Essa informação não está disponível na base de ajuda. Abra Ajuda e Suporte > Suporte para receber orientação específica.
-
-[MODO DE MANUTENÇÃO]
-Intenções: sistema em manutenção, bloquear acesso durante deploy, aviso de atualização.
-Onde: Central Administrativa Frota Fácil > Modo de manutenção.
-Resposta canônica: o administrador global pode salvar uma mensagem, informar previsão opcional e ativar o modo de manutenção. Quando ativo, locadoras, motoristas e proprietários recebem a tela de manutenção, inclusive em vistoria, KM e comprovante. A Central Administrativa, /health e o webhook da Meta permanecem disponíveis. Jobs operacionais ficam bloqueados para não enviar novos links durante a indisponibilidade.
-Operação recomendada: ativar antes do deploy, confirmar a nova versão pela área administrativa/saúde do sistema e encerrar a manutenção quando a aplicação estiver estável.
-
-
-RC20/RC21 — CONCLUSÃO DE MANUTENÇÃO E COMPROVANTES
-Ao concluir uma manutenção, o gestor pode anexar opcionalmente um ou vários comprovantes (PDF, JPG, JPEG, PNG ou WEBP, até 15 MB por arquivo), escolhendo o tipo do documento. Os arquivos ficam vinculados à manutenção concluída. Não é necessário ter os comprovantes para concluir: a área separada Comprovantes de manutenção continua disponível para anexar posteriormente nota fiscal, recibo, orçamento, nota da oficina, comprovante de pagamento ou outros documentos complementares.
-
-[ROI INTELIGENTE]
-Intenções: ROI, ponto de equilíbrio, semanas mínimas, ociosidade, aplicação financeira, cenários, rentabilidade.
-ROI Inteligente — Portal do Proprietário
-Abra o Portal do Proprietário e o Simulador de rentabilidade. Selecione um veículo ou Toda a frota. Informe o valor de aquisição, valor estimado após 12 meses, repasse semanal, comissão adicional (zero se já descontada), despesas anuais e taxa líquida da aplicação. A receita e os custos históricos são referências do ano corrente, não uma projeção anual validada; o repasse semanal inicial é a receita acumulada dividida por 48, devendo ser ajustado.
-O ponto de equilíbrio mostra o menor número inteiro de semanas (0 a 52) em que o resultado econômico supera estritamente o rendimento da aplicação, comparando valores arredondados a centavos. Resultado econômico = repasse semanal após comissão × semanas − despesas anuais fixas − (aquisição − valor final). A aplicação rende aquisição × taxa líquida anual. Ociosidade máxima = 52 − semanas mínimas. Se não houver solução, aparece Inviável em 52 semanas. Sem aquisição positiva, o indicador não é calculado.
-A barra de 52 semanas representa a ocupação necessária. O controle deslizante altera as semanas da projeção principal. Os três cenários editáveis começam em 26, 39 e 47 semanas. O comparativo mostra a diferença em reais e pontos percentuais de ROI. Na frota, pressupõe ocupação igual para todos os veículos. Não considera reinvestimento, financiamento ou custos não informados. Não salva dados nem garante rentabilidade.
-Pergunta: Quantas semanas preciso alugar para superar a aplicação?
-Resposta: Abra o Simulador de rentabilidade no Portal do Proprietário, informe as premissas e consulte Ocupação mínima. Se aparecer Inviável em 52 semanas, nenhuma ocupação anual inteira supera a aplicação com os valores informados.
+Intenções: valores previstos, realizado, repasse, custos, resultado proprietário.
+Use Cobranças para valores e pagamentos, Repasses semanais para o fechamento e Portal do Proprietário para os indicadores dos veículos vinculados. Os valores previstos provêm dos contratos e das regras aplicáveis; os realizados dependem dos pagamentos confirmados e das despesas registradas.
+Para repasse divergente, confira em Proprietários > Valores e veículos o vínculo com o veículo, os percentuais e a vigência. Confira também a data da baixa e se a semana já foi fechada.
 
 [REPASSES SEMANAIS E DATAVIZ]
-Intenções: repasse, proprietário, fechamento, transferência, saldo, CSV, tabela, filtro.
-Abra Repasses semanais no menu. Selecione a semana (segunda-feira), proprietário e situação e clique Consultar. Os indicadores acompanham os filtros. A tabela mostra placa, recebido, percentual e repasse; expanda Cobranças para conferir competência e baixa. Ordene pelos cabeçalhos disponíveis e use Exportar CSV (Excel) para baixar as linhas filtradas. O cálculo considera cobranças elegíveis recebidas na semana, não cobranças pendentes. Confira antes de Fechar semana; valores fechados são preservados. No Histórico, registre somente transferências efetivamente realizadas, com valor parcial ou integral e comprovante opcional. O registro não executa transferência bancária. O proprietário consulta o histórico no seu portal.
-Pergunta: Por que o veículo não tem repasse?
-Resposta: Confira se houve cobrança elegível recebida na semana e se existe regra de repasse aplicável. Cobranças pendentes não entram no cálculo.
+Intenções: repasse semanal, fechar semana, transferência, saldo, CSV.
+No menu Repasses semanais, selecione Segunda-feira da semana, Proprietário e Situação e clique em Consultar. A segunda-feira identifica a semana do relatório; ela não define o vencimento dos contratos. Confira as cobranças recebidas elegíveis, o percentual e o repasse. Use Exportar CSV (Excel) para baixar os dados filtrados.
+Depois da conferência, use Fechar semana. No Histórico, informe apenas o Valor transferido efetivamente pago, parcial ou integral, e use Registrar pagamento. Pode anexar comprovante. O registro acompanha a transferência; para movimentar dinheiro, use o canal bancário da locadora. O proprietário consulta seus comprovantes no portal.
 
-[CRLV EM LOTE]
-Intenções: CRLV, lote, exercício, atualizar documento.
-Na área de veículos, utilize a função de CRLV em lote quando disponível. Envie os documentos, confira a identificação e confirme somente os registros corretos. Documentos de exercício igual ou anterior ao vigente não devem substituir o atual. Em caso de erro, confira o arquivo e procure suporte.
+[ROI INTELIGENTE]
+Intenções: ROI, simulador, ponto de equilíbrio, ocupação mínima, ociosidade, aplicação financeira, rentabilidade.
+No Portal do Proprietário, abra Simulador de rentabilidade > Abrir simulador de ROI. Selecione um veículo ou Toda a frota. Informe valor de aquisição, valor estimado após 12 meses, aluguel semanal recebido pelo proprietário, comissão adicional quando aplicável, despesas anuais e rentabilidade líquida da aplicação.
+O cálculo compara o resultado da locação com o que renderia aplicar o valor de aquisição. A Ocupação mínima mostra quantas semanas inteiras fazem a locação superar a aplicação sob as premissas informadas. Inviável em 52 semanas indica que não há ocupação suficiente nessas premissas. Se o valor de aquisição não for positivo, a comparação não é calculada.
+Os valores iniciais são referências ajustáveis. A comparação da frota usa a mesma ocupação para todos os veículos. O resultado é uma simulação baseada nos parâmetros escolhidos.
+
 [PWA E ACESSOS]
-Intenções: instalar aplicativo, ícone, Android, iPhone, portal motorista.
-No iPhone, abra o portal no Safari e use Compartilhar > Adicionar à Tela de Início. No Android, abra no Chrome e procure Instalar aplicativo ou Adicionar à tela inicial; a instalação depende do reconhecimento do PWA pelo navegador. A validação Android permanece pendente. Notificações push não fazem parte desta RC. A administração de acessos do motorista possui tela própria; se o menu não oferecer o acesso, consulte o suporte.
+Intenções: instalar portal, aplicativo, iPhone, Android, push, testar foto do painel.
+No iPhone, abra o portal no Safari e use Compartilhar > Adicionar à Tela de Início. No Android, procure no navegador a opção de instalar ou adicionar à tela inicial, quando oferecida.
+Em Notificações push dentro de um portal compatível, use Ativar e conceda a permissão do dispositivo. Enviar teste verifica a inscrição. No Portal do Motorista, Testar foto do painel abre uma solicitação de KM pendente de contrato ativo, quando houver. Os botões dependem do navegador e das permissões, e a confirmação de envio não comprova entrega.
 
+[APRESENTAÇÃO E AJUDA PÚBLICA]
+Intenções: conhecer Frota Fácil, página comercial, apresentação, demonstração, visitante, sem conta.
+A página Conheça o Frota Fácil fica em https://app.frotafaciltech.com.br/conheca. Visitantes podem ver os recursos e perguntar ao assistente público quando disponível. O botão Solicitar demonstração aparece quando o contato comercial está configurado. A página também dá acesso a Entrar e pode oferecer Criar conta.
 
-RC PUSH EXPERIMENTAL — primeira notificação de teste
-Base: saas-main (16).zip. Copie os arquivos mantendo os caminhos.
-1. Faça backup e implante primeiro em homologação. Instale requirements.
-2. Execute python scripts/generate_vapid.py localmente (uma única vez). Configure VAPID_PRIVATE_KEY, VAPID_PUBLIC_KEY e VAPID_SUBJECT=mailto:seu-email-real no Render. Não publique a chave privada.
-3. O seed cria ff_push_device; não é necessário SQL manual se o usuário do banco puder criar tabelas.
-4. Abra portal motorista ou proprietário, no iPhone iOS 16.4+ instale via Safari na tela inicial. Ative e envie teste. Aguarde 60 segundos entre testes. Desative antes de trocar de conta.
-5. Confirme recebimento com app fechado. Teste isolamento entre contas e locadoras. Aceite pelo provedor não comprova entrega.
-Apenas teste manual implementado; não há scheduler, alertas automáticos, histórico completo ou central administrativa. Não alteramos repasses nem ROI. Minuta Locadrivers não é mais instalada automaticamente; modelos existentes e instalação manual permanecem. PWA assets estavam ausentes do ZIP e foram recriados.
+[ASSISTENTE]
+Intenções: perguntar IA, ajuda inteligente, manual, resposta indisponível.
+Para a equipe da locadora, abra Ajuda no menu lateral. Escolha Pergunte ao Frota Fácil para perguntar ao assistente ou Abrir manual para consultar o conteúdo. Para um caso específico da conta, abra Suporte.
+O assistente público da página Conheça o Frota Fácil responde sobre recursos gerais sem consultar dados das locadoras.
 
+[SUPORTE]
+Intenções: abrir chamado, erro, problema, solicitação, acompanhar, suporte.
+No menu, abra Ajuda > Suporte. Em Nova solicitação, informe Assunto, Categoria e Prioridade; descreva a tela, a ação, o que esperava, o que aconteceu e o horário. Clique em Enviar solicitação e acompanhe em Minhas solicitações. Evite incluir informações de clientes, senhas, chaves ou tokens.
 
-Hotfix — 11/12/2026: corrigida a conversão dos IDs de motorista, veículo e modelo de contrato nos formulários, incluindo seleção manual de motorista para KM e veículo para vistoria. Sem mudança no fluxo de uso, banco ou push.
-
-
-RC Estabilidade — 11/12/2026
-Registro de manutenção: selecione um veículo válido da locadora. Cadastro e edição de veículos: proprietário opcional, mas quando informado deve pertencer à mesma locadora. IDs são convertidos para inteiro antes das consultas. Não altera push, contratos ou repasses.
-
-## RC Push 2.0 — 11/12/2026
-- Painel push recolhível no topo dos portais; status consultado no servidor por dispositivo e acesso.
-- Teste de foto do painel no portal motorista: exige solicitação pendente existente, contrato ativo, sessão válida e mesmo tenant; abre o fluxo /km existente. Não cria solicitações nem envia automaticamente.
-- Portal proprietário usa logo Frota Fácil; nome da locadora permanece como identificação. Motorista mantém marca cadastrada com fallback Frota Fácil. Ícones PWA atualizados.
-- Manutenções ativas com data aparecem como agendadas, com horário cadastrado e oficina, também em pendências.
-- Instalação global da minuta de terceiros desabilitada; contratos e modelos já cadastrados preservados. Novos clientes devem importar minuta própria.
-- Sem alterações de regras financeiras, VAPID ou migração de banco.
-- Homologar em ambiente de teste: push iOS/Windows/Android, clique com solicitação pendente e sem solicitação, acesso cruzado, status após recarregar, manutenção agendada e concluída, identidade em dois tenants, contratos existentes e financeiro.
-
-
-RC Push 2.1: Em Veículos, solicite foto do painel por WhatsApp, Push ou Ambos. Push exige contrato ativo e dispositivo inscrito. Ao tocar, abre a solicitação específica após autenticação se necessária. Aguarde a confirmação do envio da foto. Aceitação pelo provedor não garante entrega. Homologação iOS/Android pendente. Consulte README_RC_PUSH_2_1.md.
-
-
-WHATSAPP CENTRAL — RC 2.6B.3.1
-Se a locadora estiver autorizada para o WhatsApp oficial do Frota Fácil, não precisa informar token ou credenciais individuais. Consulte Integrações e Configurações > Automações para verificar o modo. A autorização não ativa rotinas automáticas. Se o envio falhar, consulte o histórico em Integrações e abra um chamado com tela, ação e horário. Mensagem aceita pela Meta não significa entregue. A administração da plataforma controla a autorização e os templates centrais. Nunca solicite credenciais ao usuário.
-
-WHATSAPP CENTRAL — RC 2.6B.3.2
-Consulte Integrações para ver modelos e histórico. A autorização central dispensa credenciais individuais. Em Configurações > Automações, confira cada rotina e seu intervalo antes de ativá-la. Use somente destinatários com consentimento.
-O KM reutiliza solicitações pendentes. A vistoria pede fotos. Para avisar sobre manutenção, preencha serviço, data e horário e escolha a notificação e o lembrete desejados. O aviso de óleo informa a quilometragem atual, a próxima troca e quanto falta ou passou.
-Reenviar uma cobrança preserva os valores da cobrança pendente. Confira o vencimento e o link de comprovante. Uma mensagem aceita pela Meta ainda aguarda confirmação de entrega. Em caso de falha, confira o histórico antes de repetir. Nunca forneça tokens no atendimento.
+[MODO DE MANUTENÇÃO]
+Intenções: sistema em manutenção, aviso de atualização, acesso temporariamente indisponível.
+Se a tela informar manutenção, consulte a previsão exibida quando disponível e tente novamente depois. Se o acesso permanecer indisponível após o horário informado, procure o atendimento da locadora ou o suporte.
