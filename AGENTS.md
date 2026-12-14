@@ -17,3 +17,6 @@ Ver docs/RC_2_6B_3_WHATSAPP.md para configuração, limitações e testes. RC 2.
 
 ## RC 2.6B.3.1 — candidata
 Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração individual, modos administrativos e consulta Meta. Homologação real pendente.
+
+### RC 2.6B.3.2 — WhatsApp
+Consulte docs/RC_2_6B_3_2_WHATSAPP.md e services/whatsapp_catalog.py. Preserve o modo efetivo, o vínculo do destinatário e a auditoria no reenvio. Não reaproveite modelos de agendamento para alertas. Use Meta simulada, banco temporário e FF_TEST_LOCAL_PG=1 com pgserver para concorrência.

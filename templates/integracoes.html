@@ -9,6 +9,7 @@
       <p>WhatsApp desativado pela administração da plataforma.</p>
     {% elif whatsapp_cfg.get('onboarding_mode')=='central' %}
       <p>WhatsApp oficial do Frota Fácil — credenciais administradas pela plataforma.</p>
+      {% with cfg=whatsapp_cfg %}{% include '_wa_catalog.html' %}{% endwith %}
       <p>Use Configurações &gt; Automações para ajustar as rotinas da locadora.</p>
     {% else %}
     <p>Conecte a conta da locadora pela Meta. A configuração manual que já funciona continua disponível em <strong>Configuração avançada</strong>.</p>
@@ -50,8 +51,8 @@
         </label>
         <label>Business Account ID<input name="business_account_id" value="{{ whatsapp_cfg.get('business_account_id','') }}"></label>
         <label>Phone Number ID<input name="phone_number_id" value="{{ whatsapp_cfg.get('phone_number_id','') }}"></label>
-        <label>Access Token<input type="password" name="access_token" value="{{ whatsapp_cfg.get('access_token','') }}" autocomplete="new-password"></label>
-        <label>Webhook Verify Token<input type="password" name="verify_token" value="{{ whatsapp_cfg.get('verify_token','') }}" autocomplete="new-password"></label>
+        <label>Access Token<input type="password" name="access_token" placeholder="Manter token salvo" autocomplete="new-password"></label>
+        <label>Webhook Verify Token<input type="password" name="verify_token" placeholder="Manter token salvo" autocomplete="new-password"></label>
         <label>Versão Graph API<input name="graph_version" value="{{ whatsapp_cfg.get('graph_version','v23.0') }}"></label>
         <label>Template de contrato<input name="contract_template_name" value="{{ whatsapp_cfg.get('contract_template_name','') }}"></label>
         <label>Template solicitação de vistoria<input name="inspection_template_name" value="{{ whatsapp_cfg.get('inspection_template_name','') }}" placeholder="solicitacao_vistoria"></label>
@@ -151,12 +152,9 @@
     <label>URL de callback
       <input type="text" readonly value="{{ webhook_url }}" onclick="this.select()">
     </label>
-    <label>Verify Token
-      <input type="text" readonly value="{{ whatsapp_cfg.get('verify_token','') }}" onclick="this.select()">
-    </label>
   </div>
   {% if whatsapp_cfg.get('verify_token') %}
-    <p class="success-note"><strong>Webhook preparado.</strong> Cadastre a URL e o Verify Token acima no webhook do WhatsApp/Meta e assine o campo <code>messages</code>.</p>
+    <p class="success-note"><strong>Webhook preparado.</strong> Cadastre a URL e o token salvo em local seguro no webhook do WhatsApp/Meta e assine o campo <code>messages</code>.</p>
   {% else %}
     <p class="warning-note"><strong>Falta o Verify Token.</strong> Preencha-o em Configuração avançada / manual, salve e depois use o mesmo valor na Meta.</p>
   {% endif %}
@@ -185,7 +183,7 @@
       <tr>
         <td><strong>{{ item.scheduled_at|message_datetime if item.scheduled_at else '-' }}</strong><br><small>Criada em {{ item.created_at|message_datetime if item.created_at else '-' }}</small></td>
         <td>{{ item.recipient_name or item.recipient }}<br><small>{{ item.recipient }}</small></td>
-        <td>{{ item.message_type }}</td>
+        <td>{{ item.message_type }}{% if item.template_name %}<br><small>{{ item.template_name }}</small>{% endif %}</td>
         <td>{{ item.provider }}</td>
         <td><span class="badge">{{ status_label(item.status) }}</span></td>
       </tr>
@@ -208,7 +206,7 @@
       <tr>
         <td><strong>{{ item.updated_at|message_datetime if item.updated_at else (item.created_at|message_datetime if item.created_at else '-') }}</strong>{% if item.created_at %}<br><small>Criada em {{ item.created_at|message_datetime }}</small>{% endif %}</td>
         <td>{{ item.recipient_name or item.recipient }}<br><small>{{ item.recipient }}</small></td>
-        <td>{{ item.message_type }}</td>
+        <td>{{ item.message_type }}{% if item.template_name %}<br><small>{{ item.template_name }}</small>{% endif %}</td>
         <td>{{ item.provider }}</td>
         <td><span class="badge">{{ status_label(item.status) }}</span></td>
         <td>{{ item.error_message or '-' }}</td>
