@@ -7,7 +7,7 @@ import os
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -372,14 +372,74 @@ class AppTests(Meta):
         self.assertEqual(self.post.call_count, 1)
 
     def client(self):
-        user = ff.User(tenant_id=self.t, email=f"t{self.t}@example.invalid", nome="Teste")
+        user = ff.User(
+            tenant_id=self.t,
+            email=f"t{self.t}@example.invalid",
+            nome="Teste",
+            senha=ff.generate_password_hash("senha-teste-inicial", method="pbkdf2:sha256:1000"),
+        )
         self.db.add(user)
         self.db.commit()
         client = ff.app.test_client()
         with client.session_transaction() as session:
-            session["_user_id"] = str(user.id)
+            session["_user_id"] = user.get_id()
             session["_fresh"] = True
         return client
+
+    def test_tenant_password_change_and_session_revocation(self):
+        def request(client, method, path, **kwargs):
+            # The shared fixture keeps an application context open for database setup.
+            with ff.app.app_context():
+                return client.open(path, method=method, **kwargs)
+
+        initial = "senha-teste-inicial"
+        updated = "nova-senha-de-teste"
+        email = f"t{self.t}@example.invalid"
+        active = self.client()
+        secondary = ff.app.test_client()
+        legacy = ff.app.test_client()
+        user = ff.User.query.filter_by(email=email).one()
+        other_tenant = ff.Tenant(nome="Outra locadora")
+        self.db.add(other_tenant)
+        self.db.flush()
+        other_user = ff.User(
+            tenant_id=other_tenant.id, nome="Outro", email="outro-access@example.invalid",
+            senha=user.senha,
+        )
+        self.db.add(other_user)
+        self.db.commit()
+        other = ff.app.test_client()
+
+        self.assertEqual(request(secondary, "POST", "/entrar", data={"email": email, "senha": initial}).status_code, 302)
+        self.assertEqual(request(other, "POST", "/entrar", data={"email": other_user.email, "senha": initial}).status_code, 302)
+        with legacy.session_transaction() as session:
+            session["_user_id"] = str(user.id)
+        self.assertEqual(request(legacy, "GET", "/configuracoes").status_code, 302)
+        self.assertEqual(request(secondary, "GET", "/configuracoes").status_code, 200)
+        self.assertEqual(request(active, "GET", "/configuracoes/senha").status_code, 200)
+        with active.session_transaction() as session:
+            csrf = session["senha_csrf"]
+        form = {"atual": initial, "nova": updated, "confirmacao": updated}
+        self.assertEqual(request(active, "POST", "/configuracoes/senha", data=form).status_code, 403)
+        response = request(active, "POST", "/configuracoes/senha", data={**form, "atual": "errada", "csrf": csrf})
+        self.assertTrue(response.location.endswith("/configuracoes/senha"))
+        self.assertEqual(request(secondary, "GET", "/configuracoes").status_code, 200)
+
+        response = request(active, "POST", "/configuracoes/senha", data={**form, "csrf": csrf})
+        self.assertTrue(response.location.endswith("/configuracoes"))
+        self.assertEqual(request(active, "GET", "/configuracoes").status_code, 200)
+        self.assertEqual(request(secondary, "GET", "/configuracoes").status_code, 302)
+        self.assertEqual(request(other, "GET", "/configuracoes").status_code, 200)
+        fresh = ff.app.test_client()
+        self.assertEqual(request(fresh, "POST", "/entrar", data={"email": email, "senha": initial}).status_code, 200)
+        self.assertEqual(request(fresh, "POST", "/entrar", data={"email": email, "senha": updated}).status_code, 302)
+
+        user.senha = None
+        self.db.commit()
+        self.assertEqual(request(active, "GET", "/configuracoes").status_code, 302)
+        self.assertEqual(request(fresh, "GET", "/configuracoes").status_code, 302)
+        self.assertEqual(request(fresh, "POST", "/entrar", data={"email": email, "senha": updated}).status_code, 200)
+        self.assertEqual(request(other, "GET", "/configuracoes").status_code, 200)
 
     def test_manual_km_and_tenant_isolation(self):
         client = self.client()
@@ -629,6 +689,82 @@ class AppTests(Meta):
             with self.subTest(question=question):
                 self.assertEqual(ff._public_help_context(question), "")
                 self.assertEqual(ff._help_context(question), "")
+
+    def test_settlement_calendar_transition_and_payments(self):
+        client = self.client()
+        other = ff.Tenant(nome="Outra locadora")
+        investor = ff.Investor(tenant_id=self.t, nome="Proprietário do teste")
+        self.db.add_all([other, investor])
+        self.db.flush()
+        self.v.investor_id = investor.id
+        self.db.add(ff.InvestorVehicleRule(
+            tenant_id=self.t, investor_id=investor.id, vehicle_id=self.v.id,
+            percentual_proprietario=80, percentual_locadora=20, vigencia_inicio=date(2026, 12, 1),
+        ))
+        self.db.commit()
+        settings_url = "/configuracoes/repasses"
+        clock = self.enterContext(patch.object(ff, "agora_sao_paulo_naive", return_value=datetime(2026, 12, 16, 9)))
+        self.assertEqual(client.get(settings_url).status_code, 200)
+        with client.session_transaction() as browser_session:
+            csrf = browser_session["settlement_csrf"]
+        self.assertEqual(client.post(settings_url, data={"start_weekday": 3}).status_code, 403)
+        self.assertEqual(client.post(settings_url, data={
+            "csrf": csrf, "start_weekday": 3, "payment_weekday": 8,
+        }).status_code, 400)
+        for start_day in (2, 3):
+            response = client.post(settings_url, data={
+                "csrf": csrf, "start_weekday": start_day, "payment_weekday": 5,
+            })
+            self.assertEqual(response.status_code, 302)
+        schedules = ff._settlement_calendars(self.t)
+        self.assertEqual(len(schedules), 1)
+        self.assertEqual(schedules[0].effective_on, date(2026, 12, 21))
+        self.assertEqual(ff._settlement_calendars(other.id), [])
+
+        legacy = ff.settlement_period(date(2026, 12, 20), schedules)
+        self.assertEqual((legacy.start, legacy.end, legacy.payment_on),
+                         (date(2026, 12, 14), date(2026, 12, 21), None))
+        bridge = ff.settlement_period(date(2026, 12, 23), schedules)
+        self.assertEqual((bridge.start, bridge.end, bridge.payment_on),
+                         (date(2026, 12, 21), date(2026, 12, 24), date(2026, 12, 26)))
+        regular = ff.settlement_period(date(2026, 12, 25), schedules)
+        self.assertEqual((regular.start, regular.end, regular.payment_on),
+                         (date(2026, 12, 24), date(2026, 12, 31), date(2027, 1, 2)))
+        for bill_day, paid_day, amount in ((16, 23, 100), (23, 24, 200)):
+            self.db.add(ff.BillingAudit(
+                tenant_id=self.t, contract_id=self.c.id, billing_date=date(2026, 12, bill_day),
+                paid_at=datetime(2026, 12, paid_day, 0), payment_status="PAGO",
+                base_amount=amount, total_amount=amount, body="teste",
+            ))
+        self.db.commit()
+        clock.return_value = datetime(2026, 12, 23, 10)
+        close = {"csrf": csrf, "action": "close", "week": "2026-12-21", "investor": investor.id}
+        self.assertEqual(client.post("/repasses", data=close).status_code, 409)
+        clock.return_value = datetime(2026, 12, 24, 10)
+        page = client.get("/repasses?week=2026-12-23")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("21/12/2026 a 23/12/2026", page.text)
+        self.assertIn("Pagamento previsto em 26/12/2026", page.text)
+        self.assertEqual(client.post("/repasses", data=close).status_code, 302)
+        record = ff.OwnerSettlement.query.filter_by(tenant_id=self.t, investor_id=investor.id).one()
+        self.assertEqual(record.total, 80)
+        self.assertEqual(client.post("/repasses", data=close).status_code, 409)
+        self.assertEqual(ff._settlement_preview(self.t, investor.id, regular)[3], 160)
+        self.c.data_inicio = "2026-12-01"
+        self.c.dia_vencimento = "domingo"
+        self.db.commit()
+        self.assertEqual(ff._settlement_forecast(self.t, investor.id, bridge)[3], 0)
+        self.assertEqual(ff._settlement_forecast(self.t, investor.id, regular)[3], 640)
+        clock.return_value = datetime(2026, 12, 29, 10)
+        response = client.post("/repasses", data={
+            "csrf": csrf, "action": "pay", "week": "2026-12-21",
+            "settlement": record.id, "nonce": "1" * 32, "amount": "30",
+        })
+        self.assertEqual(response.status_code, 302)
+        payment = ff.OwnerSettlementPayment.query.filter_by(settlement_id=record.id).one()
+        self.assertEqual(payment.amount, 30)
+        self.assertEqual(payment.paid_at.date(), date(2026, 12, 29))
+        self.assertEqual(self.db.get(ff.OwnerSettlement, record.id).total, 80)
 
     def test_config_pages(self):
         client = self.client()
