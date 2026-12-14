@@ -47,6 +47,7 @@
         </td>
         <td>
           <a class="button small" href="{{url_for('proprietario_financeiro',id=x.id)}}">Valores e veículos</a>
+          <a class="button small secondary" href="{{url_for('enviar_acesso_proprietario_whatsapp',id=x.id,q=q or none)}}">{{ 'Reenviar link do portal' if x.id in acessos_ativos else 'Enviar acesso ao portal' }}</a>
           <a class="button small secondary" href="{{url_for('acesso_proprietario',id=x.id)}}">Acesso ao portal</a>
           <a class="button small secondary" href="{{url_for('editar_investidor',id=x.id)}}">Editar</a>
         </td>

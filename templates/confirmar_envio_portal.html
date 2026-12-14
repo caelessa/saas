@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block heading %}Enviar acesso ao portal{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>{{ portal }}</h2>
+  <p><strong>Destinatário</strong> {{ pessoa.nome }}</p>
+  {% if telefone %}
+  <p><strong>WhatsApp</strong> +{{ telefone }}</p>
+  <form method="post" class="inline">
+    <input type="hidden" name="origem" value="lista">
+    <input type="hidden" name="telefone_confirmado" value="{{ telefone }}">
+    {% if filtro %}<input type="hidden" name="q" value="{{ filtro }}">{% endif %}
+    <button type="submit">Enviar pelo WhatsApp</button>
+    <a class="button secondary" href="{{ voltar }}">Voltar</a>
+  </form>
+  {% else %}
+  <p>Cadastre um telefone válido para enviar o link.</p>
+  <a class="button" href="{{ editar }}">Editar cadastro</a>
+  <a class="button secondary" href="{{ voltar }}">Voltar</a>
+  {% endif %}
+</section>
+{% endblock %}
