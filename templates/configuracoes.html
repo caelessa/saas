@@ -7,9 +7,13 @@
 .cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.cfg-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.05)}.cfg-card h2{margin:0 0 8px;font-size:18px}.cfg-card p{color:#64748b;min-height:48px}.cfg-card a{display:inline-block;text-decoration:none;font-weight:700;color:var(--tenant-primary)}
 </style>
 <div class="cfg-grid">
+ <section class="cfg-card"><h2>Senha da minha conta</h2><p>Troque sua senha e encerre as outras sessões desta conta.</p><a href="{{url_for('alterar_minha_senha')}}">Alterar minha senha →</a></section>
  <section class="cfg-card"><h2>🏢 Dados da locadora</h2><p>Dados cadastrais, responsável e identidade visual da locadora.</p><a href="{{url_for('configuracoes_locadora')}}">Abrir dados da locadora →</a></section>
  <section class="cfg-card"><h2>⏱️ Automações e mensagens</h2><p>Defina dia, faixa de horário, frequência dos lembretes e quais automações ficam ativas.</p><a href="{{url_for('configuracoes_automacoes')}}">Configurar automações →</a></section>
  <section class="cfg-card"><h2>📷 Quilometragem</h2><p>Preferências do fluxo de leitura e conferência de KM.</p><a href="{{url_for('configuracoes_quilometragem')}}">Configurar quilometragem →</a></section>
+ {% if current_user.perfil=='admin' %}
+ <section class="cfg-card"><h2>Calendário de repasses</h2><p>Defina o primeiro dia da apuração e o dia previsto para pagar os proprietários.</p><a href="{{url_for('configuracoes_repasses')}}">Configurar repasses →</a></section>
+ {% endif %}
  <section class="cfg-card"><h2>🔌 Integrações</h2><p>Conexão do WhatsApp/Meta, templates, testes e assinatura eletrônica.</p><a href="{{url_for('integracoes')}}">Abrir integrações →</a></section>
 </div>
 {% endblock %}
