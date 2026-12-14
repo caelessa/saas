@@ -65,8 +65,10 @@ Em Contratos gerados, clique em Abrir. Confira o documento e use Enviar por What
 Gerado indica que o documento foi preparado; Assinado indica assinatura confirmada; Ativo indica contrato em operação. Para encerrar ou cancelar, use a seção Alterar status, escolha a opção aplicável e confira a situação do veículo após o encerramento.
 
 [MODELOS DE CONTRATO]
-Intenções: novo modelo, preparar modelo, importar DOCX, marcadores, versão.
-Em Modelos de contrato, clique em Novo modelo / Upload. Preencha os dados do modelo e, ao importar um DOCX, clique em Analisar e preparar contrato. Revise o conteúdo preparado, os marcadores e os dados fixos antes de clicar em Salvar modelo.
+Intenções: criar, gerar ou preparar um modelo de contrato a partir de um contrato preenchido, importar minuta, DOCX, PDF, marcadores, nova versão.
+É possível partir de um contrato preenchido para criar um modelo reutilizável. Depois de entrar, acesse Modelos de contrato e clique em Novo modelo / Upload. Informe o Nome do modelo e selecione o DOCX ou PDF legível em Arquivo do contrato preenchido.
+Clique em Analisar e preparar contrato. O sistema identifica dados variáveis e sugere marcadores. Revise o Conteúdo preparado e os dados que ficaram fixos, ajuste o necessário e clique em Salvar modelo.
+Use Novo contrato para gerar um contrato de locação depois que o modelo estiver salvo.
 Os marcadores usam chaves duplas, como {{motorista_nome}}, {{veiculo_placa}} e {{valor_locacao}}. Retire dados fixos de terceiros que tenham sobrado no documento importado. Na lista, use Ativar quando necessário e Definir padrão quando aplicável. Alterações no modelo geram nova versão; confira um contrato de teste antes de usar a versão nova.
 
 [COBRANÇAS]
