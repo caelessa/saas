@@ -587,6 +587,49 @@ class AppTests(Meta):
             self.assertIn("[COBRANÇAS]", billing)
             self.assertIn("Cobrar KM excedente", billing)
 
+    def test_help_routes_questions_to_one_documented_topic(self):
+        public_cases = {
+            "Como cadastro um veículo?": "VEÍCULOS",
+            "Onde cadastrar um novo carro?": "VEÍCULOS",
+            "Como importar a CNH de um motorista?": "MOTORISTAS",
+            "Como atualizar CRLV em lote?": "CRLV EM LOTE",
+            "Como criar um modelo de contrato a partir de um PDF preenchido?": "MODELOS DE CONTRATO",
+            "Como gerar contrato para um motorista e um veículo?": "CONTRATOS",
+            "Como gerar uma vistoria e mandar o link para o motorista?": "VISTORIA GUIADA",
+            "Como comparar avarias entre vistorias?": "IA NA VISTORIA",
+            "Como agendar uma manutenção?": "MANUTENÇÕES",
+            "Como o motorista manda o comprovante de pagamento?": "COMPROVANTE DE PAGAMENTO",
+            "Como enviar acesso ao portal do proprietário?": "ACESSO AO PORTAL DO PROPRIETÁRIO",
+            "Como enviar acesso ao portal do motorista?": "PORTAL DO MOTORISTA",
+            "O que o proprietário vê no portal?": "O QUE O PROPRIETÁRIO VÊ",
+            "Como usar o WhatsApp central?": "WHATSAPP",
+            "Como configurar cobrança automática?": "AUTOMAÇÃO DE COBRANÇA",
+            "A cobrança semanal sempre vence na segunda-feira?": "COBRANÇAS",
+            "Como funciona o ROI e o ponto de equilíbrio?": "ROI INTELIGENTE",
+            "Como exportar o CSV dos repasses semanais?": "REPASSES SEMANAIS E DATAVIZ",
+        }
+        for question, expected in public_cases.items():
+            with self.subTest(question=question):
+                for context_for in (ff._public_help_context, ff._help_context):
+                    headings = [
+                        line for line in context_for(question).splitlines() if line.startswith("[")
+                    ]
+                    self.assertEqual(headings, [f"[{expected}]"])
+
+        for question, expected in {
+            "Como confirmar pagamento da cobrança?": "DAR BAIXA EM COBRANÇA",
+            "Como reabrir cobrança paga por engano?": "REABRIR COBRANÇA",
+            "Como abrir um chamado de suporte?": "SUPORTE",
+        }.items():
+            with self.subTest(question=question):
+                self.assertIn(f"[{expected}]", ff._help_context(question))
+                self.assertEqual(ff._public_help_context(question), "")
+
+        for question in ("Como enviar?", "Qual o limite?", "Como criar algo que voa?"):
+            with self.subTest(question=question):
+                self.assertEqual(ff._public_help_context(question), "")
+                self.assertEqual(ff._help_context(question), "")
+
     def test_config_pages(self):
         client = self.client()
         self.db.add(
