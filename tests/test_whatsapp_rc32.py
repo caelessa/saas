@@ -497,6 +497,48 @@ class AppTests(Meta):
         self.assertEqual(client.post(driver_url).location, "/motoristas/portal-acessos")
         self.assertEqual(client.post(owner_url).location, f"/investidores/{owner.id}/acesso")
 
+    def test_public_product_assistant(self):
+        os.environ.update(
+            OPENAI_API_KEY="test", FF_DEMO_WHATSAPP="11999990000",
+            FF_PUBLIC_HELP_DAILY_LIMIT="1",
+        )
+        self.db.query(ff.SystemSetting).filter(ff.SystemSetting.key.like("public_help_calls:%")).delete()
+        self.db.commit()
+        client = ff.app.test_client()
+        page = client.get("/conheca")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("private, no-store", page.headers["Cache-Control"])
+        self.assertIn("https://wa.me/5511999990000", page.text)
+        self.assertIn('href="/conheca"', client.get("/entrar").text)
+        self.assertEqual(client.get("/ajuda/assistente").status_code, 302)
+        with client.session_transaction() as browser_session:
+            csrf = browser_session["public_help_csrf"]
+
+        self.assertEqual(client.post("/conheca", data={"pergunta": "KM"}).status_code, 400)
+        unrelated = client.post("/conheca", data={"csrf_token": csrf, "pergunta": "Abacaxi extraterrestre"})
+        self.assertIn("Não encontrei", unrelated.text)
+        self.post.assert_not_called()
+
+        self.post.return_value.status_code = 200
+        self.post.return_value.json.return_value = {
+            "output": [{"content": [{"type": "output_text", "text": "Envie um link ao motorista. <script>"}]}],
+        }
+        payload = {"csrf_token": csrf, "pergunta": "KM"}
+        answer = client.post("/conheca", data=payload)
+        self.assertEqual(answer.status_code, 200)
+        self.assertIn("Envie um link ao motorista. &lt;script&gt;", answer.text)
+        request_json = self.post.call_args.kwargs["json"]
+        context = request_json["input"][0]["content"][0]["text"]
+        self.assertIn("[QUILOMETRAGEM]", context)
+        self.assertNotIn("VAPID_PRIVATE_KEY", context)
+        self.assertNotIn("MODO DE MANUTENÇÃO", context)
+        self.assertFalse(request_json["store"])
+
+        self.assertEqual(client.post("/conheca", data=payload).status_code, 429)
+        self.post.assert_called_once()
+        self.db.query(ff.SystemSetting).filter(ff.SystemSetting.key.like("public_help_calls:%")).delete()
+        self.db.commit()
+
     def test_config_pages(self):
         client = self.client()
         self.db.add(
