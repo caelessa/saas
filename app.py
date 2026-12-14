@@ -28,6 +28,7 @@ from services.signature_provider_service import SignatureProviderService, Signat
 from services.alert_service import sync_operational_alerts, maintenance_indicator
 from services.maintenance_notification_service import maintenance_message, reminder_datetime
 from services.odometer_ocr_service import read_odometer
+from services.settlement_calendar import settlement_period
 from io import BytesIO
 from decimal import Decimal
 from urllib.parse import quote
@@ -156,6 +157,12 @@ class Tenant(db.Model):
  razao_social=db.Column(db.String(180)); nome_fantasia=db.Column(db.String(150)); inscricao_estadual=db.Column(db.String(30)); inscricao_municipal=db.Column(db.String(30)); telefone=db.Column(db.String(30)); email=db.Column(db.String(150)); responsavel_legal=db.Column(db.String(150)); logradouro=db.Column(db.String(180)); numero_endereco=db.Column(db.String(30)); complemento=db.Column(db.String(100)); bairro=db.Column(db.String(100)); cidade=db.Column(db.String(100)); uf=db.Column(db.String(2)); cep=db.Column(db.String(10)); logo_key=db.Column(db.String(255)); favicon_key=db.Column(db.String(255)); cor_primaria=db.Column(db.String(7)); cor_secundaria=db.Column(db.String(7)); timezone_name=db.Column(db.String(80),default='America/Sao_Paulo')
 class User(UserMixin,db.Model):
  id=db.Column(db.Integer,primary_key=True); tenant_id=db.Column(db.Integer,db.ForeignKey('tenant.id'),nullable=False); nome=db.Column(db.String(100)); email=db.Column(db.String(120),unique=True,nullable=False); senha=db.Column(db.String(255)); perfil=db.Column(db.String(30),default='admin'); tenant=db.relationship('Tenant')
+ def get_id(self):
+  # A troca do hash torna inválidas as sessões assinadas com o hash anterior.
+  message=f'frota-login-v2:{self.id}:{self.senha or ""}'
+  proof=hmac.new(app.secret_key.encode(),message.encode(),hashlib.sha256).hexdigest()
+  return f'{self.id}:{proof}'
+
 class Driver(db.Model):
  id=db.Column(db.Integer,primary_key=True); tenant_id=db.Column(db.Integer,index=True,nullable=False); nome=db.Column(db.String(150),nullable=False); cpf=db.Column(db.String(14)); rg=db.Column(db.String(30)); numero_cnh=db.Column(db.String(20)); categoria=db.Column(db.String(5)); data_nascimento=db.Column(db.String(10)); validade_cnh=db.Column(db.String(10)); telefone=db.Column(db.String(30)); telefone2=db.Column(db.String(30)); contato2_nome=db.Column(db.String(150)); contato2_parentesco=db.Column(db.String(40)); telefone3=db.Column(db.String(30)); contato3_nome=db.Column(db.String(150)); contato3_parentesco=db.Column(db.String(40)); email=db.Column(db.String(120)); endereco=db.Column(db.String(250)); logradouro=db.Column(db.String(160)); numero_endereco=db.Column(db.String(20)); complemento=db.Column(db.String(100)); bairro=db.Column(db.String(100)); cidade=db.Column(db.String(100)); uf=db.Column(db.String(2)); cep=db.Column(db.String(10)); status=db.Column(db.String(30),default='Ativo'); criado_em=db.Column(db.DateTime,default=datetime.utcnow)
 class Investor(db.Model):
@@ -556,7 +563,16 @@ class SupportTicket(db.Model):
  respondido_por_admin=db.relationship('FrotaAdmin',foreign_keys=[respondido_por_admin_id])
 @login.user_loader
 def load_user(uid):
- return User.query.options(joinedload(User.tenant)).filter_by(id=int(uid)).first()
+ # IDs numéricos do formato antigo exigem novo login.
+ if not isinstance(uid,str) or not re.fullmatch(r'[0-9]{1,10}:[a-f0-9]{64}',uid):
+  return None
+ user_id=int(uid.split(':',1)[0])
+ if user_id>2147483647:
+  return None
+ user=User.query.options(joinedload(User.tenant)).filter_by(id=user_id).first()
+ if user and user.senha and hmac.compare_digest(uid,user.get_id()):
+  return user
+ return None
 def tid(): return current_user.tenant_id
 
 
@@ -1371,9 +1387,39 @@ def criar_conta():
 def entrar():
  if request.method=='POST':
   u=User.query.filter_by(email=request.form['email']).first()
-  if u and check_password_hash(u.senha,request.form['senha']): login_user(u); return redirect(url_for('dashboard'))
+  if u and u.senha and check_password_hash(u.senha,request.form['senha']): login_user(u); return redirect(url_for('dashboard'))
   flash('E-mail ou senha inválidos.','danger')
  return render_template('login.html')
+@app.route('/configuracoes/senha',methods=['GET','POST'])
+@login_required
+def alterar_minha_senha():
+ csrf=session.get('senha_csrf')
+ if request.method=='POST':
+  received=request.form.get('csrf','')
+  if not csrf or not hmac.compare_digest(csrf.encode(),received.encode()):
+   abort(403)
+  atual=request.form.get('atual','')
+  nova=request.form.get('nova','')
+  confirmacao=request.form.get('confirmacao','')
+  user=User.query.filter_by(id=current_user.id,tenant_id=tid()).with_for_update().populate_existing().first_or_404()
+  if not user.senha or not check_password_hash(user.senha,atual):
+   flash('Senha atual inválida.','danger')
+  elif not 12<=len(nova)<=128 or nova==atual or nova!=confirmacao:
+   flash('Escolha uma senha diferente, de 12 a 128 caracteres, e confira a confirmação.','warning')
+  else:
+   user.senha=generate_password_hash(nova)
+   db.session.commit()
+   session.pop('senha_csrf',None)
+   login_user(user)
+   flash('Senha atualizada. As outras sessões desta conta foram encerradas.','success')
+   return redirect(url_for('configuracoes'))
+  return redirect(url_for('alterar_minha_senha'))
+ if not csrf:
+  csrf=session['senha_csrf']=uuid.uuid4().hex
+ response=app.make_response(render_template('alterar_minha_senha.html',csrf=csrf))
+ response.headers['Cache-Control']='private, no-store'
+ return response
+
 @app.route('/conheca',methods=['GET','POST'])
 def conhecer_frota_facil():
  pergunta=resposta=erro=''
@@ -7765,12 +7811,59 @@ class OwnerSettlementPayment(db.Model):
  receipt_name=db.Column(db.String(255))
  nonce=db.Column(db.String(64),nullable=False,unique=True)
 
+class OwnerSettlementCalendar(db.Model):
+ __tablename__='owner_settlement_calendar'
+ tenant_id=db.Column(db.Integer,db.ForeignKey('tenant.id'),primary_key=True)
+ effective_on=db.Column(db.Date,primary_key=True)
+ start_weekday=db.Column(db.Integer,nullable=False)
+ payment_weekday=db.Column(db.Integer)
+ __table_args__=(
+  db.CheckConstraint('start_weekday BETWEEN 0 AND 6'),
+  db.CheckConstraint('payment_weekday BETWEEN 0 AND 6'),
+ )
+
+_SETTLEMENT_WEEKDAYS=('Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado','Domingo')
+
+def _settlement_calendars(tenant_id):
+ return OwnerSettlementCalendar.query.filter_by(tenant_id=tenant_id).order_by(OwnerSettlementCalendar.effective_on).all()
+
+@app.route('/configuracoes/repasses',methods=['GET','POST'])
+@login_required
+def configuracoes_repasses():
+ if current_user.perfil!='admin':
+  abort(403)
+ t=tid()
+ if request.method=='POST':
+  if request.form.get('csrf')!=_settlement_csrf():
+   abort(403)
+  Tenant.query.filter_by(id=t).with_for_update().first_or_404()
+ today=agora_sao_paulo_naive().date()
+ schedules=_settlement_calendars(t)
+ period=settlement_period(today,schedules)
+ current=next((item for item in reversed(schedules) if item.effective_on<=today),None)
+ pending=next((item for item in schedules if item.effective_on>today),None)
+ if request.method=='POST':
+  start_day=request.form.get('start_weekday',type=int)
+  raw_payment=request.form.get('payment_weekday','')
+  payment_day=request.form.get('payment_weekday',type=int) if raw_payment else None
+  if start_day not in range(7) or (raw_payment and payment_day not in range(7)):
+   abort(400)
+  if pending is None:
+   pending=OwnerSettlementCalendar(tenant_id=t,effective_on=period.end)
+   db.session.add(pending)
+  pending.start_weekday=start_day
+  pending.payment_weekday=payment_day
+  db.session.commit()
+  flash('Calendário de repasses salvo para o próximo período.','success')
+  return redirect(url_for('configuracoes_repasses'))
+ return render_template('configuracoes_repasses.html',current=current,pending=pending,
+  effective_on=period.end,weekdays=_SETTLEMENT_WEEKDAYS,csrf=_settlement_csrf())
+
 def _settlement_money(value):
  from decimal import ROUND_HALF_UP
  return Decimal(str(value)).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
 
-def _settlement_preview(t, investor, week):
- end=week+timedelta(days=7)
+def _settlement_preview(t, investor, period):
  vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor).order_by(Vehicle.placa).all()
  rows={v.id:{'plate':v.placa,'received':'0.00','share':'0.00','items':[]} for v in vehicles}
  contracts=Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id.in_(list(rows) or [-1])).all()
@@ -7785,7 +7878,7 @@ def _settlement_preview(t, investor, week):
   seen.add(key)
   if not a.paid_at:
    issues.append(f'Cobrança {a.id} sem data de baixa (não incluída).'); continue
-  if not week<=a.paid_at.date()<end: continue
+  if not period.start<=a.paid_at.date()<period.end: continue
   vid=cmap[a.contract_id]
   rule=regra_proprietario_veiculo_portal(t,investor,vid,a.billing_date)
   if not rule:
@@ -7802,7 +7895,7 @@ def _settlement_preview(t, investor, week):
   sources.append(a)
  return list(rows.values()),sources,issues,sum((Decimal(r['share']) for r in rows.values()),Decimal('0'))
 
-def _settlement_forecast(t, investor, week):
+def _settlement_forecast(t, investor, period):
  # Projeção contratual semanal, sem criar cobranças ou lançamentos.
  vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor).all()
  rows={v.id:dict(plate=v.placa,received='0.00',share='0.00',items=[]) for v in vehicles}
@@ -7815,7 +7908,8 @@ def _settlement_forecast(t, investor, week):
   dia=_normalizar_dia_semana(c.dia_vencimento)
   if dia is None:
    issues.append(f'Contrato {c.id}: vencimento semanal não definido.'); continue
-  ref=week+timedelta(days=dia)
+  ref=period.start+timedelta(days=(dia-period.start.weekday())%7)
+  if ref>=period.end: continue
   try:
    inicio=date.fromisoformat(c.data_inicio)
    fim=date.fromisoformat(c.data_fim) if c.data_fim else date.max
@@ -7838,35 +7932,43 @@ def _settlement_csrf():
  if not session.get('settlement_csrf'): session['settlement_csrf']=uuid.uuid4().hex
  return session['settlement_csrf']
 
-def _settlement_history(t,i):
+def _settlement_history(t,i,schedules):
  result=[]
  for x in OwnerSettlement.query.filter_by(tenant_id=t,investor_id=i).order_by(OwnerSettlement.week.desc()).all():
   payments=OwnerSettlementPayment.query.filter_by(tenant_id=t,settlement_id=x.id).order_by(OwnerSettlementPayment.id).all()
   paid=sum((p.amount for p in payments),Decimal('0'))
-  result.append(dict(record=x,rows=json.loads(x.snapshot),payments=payments,paid=paid,balance=x.total-paid,nonce=uuid.uuid4().hex))
+  result.append(dict(record=x,period=settlement_period(x.week,schedules),rows=json.loads(x.snapshot),
+   payments=payments,paid=paid,balance=x.total-paid,nonce=uuid.uuid4().hex))
  return result
 
 @app.route('/repasses',methods=['GET','POST'])
 @login_required
 def owner_settlements():
- t=tid(); today=agora_sao_paulo_naive().date(); default=today-timedelta(days=today.weekday()+7)
- try: week=date.fromisoformat(request.values.get('week') or default.isoformat())
- except ValueError: abort(400)
- if week.weekday()!=0:
-  flash('Selecione uma segunda-feira para consultar os repasses.','warning')
-  return redirect(url_for('owner_settlements',week=(week-timedelta(days=week.weekday())).isoformat()))
- future=week>today
- if future and request.method=='POST': abort(409)
- investors=Investor.query.filter_by(tenant_id=t).order_by(Investor.nome).all()
+ t=tid()
+ action=None
  if request.method=='POST':
   if request.form.get('csrf')!=_settlement_csrf(): abort(403)
-  # Serializa fechamentos e pagamentos da locadora em PostgreSQL.
+  # As mudanças de calendário usam o mesmo bloqueio do fechamento.
   Tenant.query.filter_by(id=t).with_for_update().first_or_404()
   action=request.form.get('action')
+ today=agora_sao_paulo_naive().date()
+ schedules=_settlement_calendars(t)
+ current_period=settlement_period(today,schedules)
+ default=current_period.start-timedelta(days=1)
+ try:
+  reference=date.fromisoformat(request.values.get('week') or default.isoformat())
+  period=settlement_period(reference,schedules)
+ except (ValueError,OverflowError):
+  abort(400)
+ week=period.start
+ future=week>today
+ investors=Investor.query.filter_by(tenant_id=t).order_by(Investor.nome).all()
+ if request.method=='POST':
+  if future: abort(409)
   if action=='close':
    i=Investor.query.filter_by(tenant_id=t,id=request.form.get('investor',type=int)).first_or_404()
-   if week+timedelta(days=7)>today or OwnerSettlement.query.filter_by(tenant_id=t,investor_id=i.id,week=week).first(): abort(409)
-   rows,sources,issues,total=_settlement_preview(t,i.id,week)
+   if reference!=week or period.end>today or OwnerSettlement.query.filter_by(tenant_id=t,investor_id=i.id,week=week).first(): abort(409)
+   rows,sources,issues,total=_settlement_preview(t,i.id,period)
    if issues or not sources: abort(409)
    x=OwnerSettlement(tenant_id=t,investor_id=i.id,week=week,snapshot=json.dumps(rows),total=total,created_at=agora_sao_paulo_naive(),created_by=current_user.id)
    db.session.add(x); db.session.flush()
@@ -7906,22 +8008,23 @@ def owner_settlements():
  groups=[]
  for i in investors:
   if selected is not None and i.id!=selected: continue
-  rows,sources,issues,total=(_settlement_forecast if future else _settlement_preview)(t,i.id,week)
-  history=_settlement_history(t,i.id)
+  rows,sources,issues,total=(_settlement_forecast if future else _settlement_preview)(t,i.id,period)
+  history=_settlement_history(t,i.id,schedules)
   closed=next((h for h in history if h['record'].week==week),None)
   paid=closed['paid'] if closed else Decimal('0')
   if closed: rows,total,issues=closed['rows'],closed['record'].total,[]
   state='paid' if closed and closed['balance']==0 else 'partial' if paid>0 else 'pending'
   if status!='all' and status!=state: continue
   received=sum((Decimal(r['received']) for r in rows),Decimal('0'))
-  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(sources) and not issues and week+timedelta(days=7)<=today and not closed))
+  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(sources) and not issues and period.end<=today and not closed))
  totals={k:sum((g[k] for g in groups),Decimal('0')) for k in ('received','total','paid','balance')}
- return render_template('owner_settlements.html',groups=groups,week=week,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals,future=future)
+ return render_template('owner_settlements.html',groups=groups,week=week,period=period,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals,future=future)
 
 @app.route('/portal-proprietario/repasses')
 @owner_portal_required
 def owner_settlements_portal():
- return render_template('owner_settlements_portal.html',history=_settlement_history(int(session['owner_tenant_id']),int(session['owner_investor_id'])))
+ t=int(session['owner_tenant_id'])
+ return render_template('owner_settlements_portal.html',history=_settlement_history(t,int(session['owner_investor_id']),_settlement_calendars(t)))
 
 @app.route('/repasses/comprovante/<int:id>')
 @login_required

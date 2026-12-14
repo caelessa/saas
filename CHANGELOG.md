@@ -1,5 +1,15 @@
 # Changelog
 
+## Troca de senha e bloqueio de contas de locadoras
+- Em Configurações, cada usuário pode trocar a própria senha após confirmar a atual. Os outros dispositivos precisam entrar novamente.
+- No primeiro deploy desta versão, as sessões antigas de locadoras expiram. Uma conta desativada pela remoção do hash de senha deixa de autenticar e perde suas sessões. O cadastro da conta e os vínculos com seus registros são preservados.
+- Verificação antes de publicar: trocar a senha com dois navegadores conectados e confirmar que o navegador que fez a troca continua na conta, o outro volta ao login e uma segunda locadora segue conectada. Testar o bloqueio com uma conta de teste.
+- Validação local com SQLite: troca de senha, rejeição de sessão antiga, bloqueio de conta e continuidade do acesso de outra locadora. A validação no Render e no Neon fica para a implantação.
+
+## Calendário de repasses por locadora
+- Configurações permite escolher o dia de início da apuração e o dia previsto para pagar. Mudanças entram no próximo período e preservam o histórico. Repasses e Portal do Proprietário exibem as datas correspondentes.
+- O primeiro período pode ser curto ao trocar o dia de início. A apuração, a previsão e o fechamento usam o intervalo efetivo. O dia previsto continua informativo e o registro de pagamentos permanece manual.
+
 ## Seleção de assuntos na ajuda por IA
 - Os dois assistentes escolhem um tópico pela pergunta antes de enviar o conteúdo à IA. Os procedimentos de outros fluxos não entram na resposta. Perguntas vagas pedem a indicação da tarefa.
 - A ajuda pública oferece orientações revisadas também sobre cadastro de motoristas, CRLV em lote, convite do proprietário, repasses, simulador e demonstração. As rotas de suporte e as ações da conta continuam fora do assistente público.
