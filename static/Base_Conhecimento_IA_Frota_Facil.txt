@@ -44,6 +44,7 @@ Passos: 1) Abrir Motoristas. 2) Criar novo cadastro. 3) Preencher identificaçã
 
 [PORTAL DO MOTORISTA]
 Intenções: portal motorista, pendências motorista, CRLV motorista.
+Para enviar o acesso: na lista de Motoristas, abra Enviar acesso ao portal ou Reenviar link do portal, confira o nome e o WhatsApp e confirme.
 Resposta canônica: O portal reúne contratos atuais e histórico, pendências de KM e vistoria, situação dos pagamentos e, quando autorizado, o CRLV-e do veículo vinculado a contrato atual.
 Regra: pendência é uma ação necessária naquele momento; não é qualquer situação administrativa em análise.
 
@@ -63,7 +64,7 @@ Passos: 1) Criar ou editar cadastro. 2) Informar nome, CPF/CNPJ, telefone e e-ma
 Intenções: acessar portal proprietário, entrar portal, criar acesso, usuário proprietário, senha proprietário, link proprietário, convite proprietário.
 Quem cria: a locadora.
 Onde: Proprietários > Acesso ao portal.
-Passos: 1) Abrir Proprietários. 2) Acessar Acesso ao portal. 3) Configurar as credenciais disponíveis no fluxo atual. 4) Confirmar que o acesso está ativo. 5) Enviar ao proprietário o link e as credenciais.
+Para enviar o acesso: na lista de Proprietários, abra Enviar acesso ao portal ou Reenviar link do portal, confira o nome e o WhatsApp e confirme. O proprietário recebe um link de ativação ou login. Use Acesso ao portal para gerenciar o acesso.
 Bloqueio: o acesso pode ser bloqueado sem excluir o proprietário.
 Se não entrar: conferir credenciais e status em Proprietários > Acesso ao portal.
 Se não visualizar veículo: conferir o vínculo do veículo com o proprietário correto.
@@ -118,6 +119,7 @@ Antes de ativar: validar templates, horários, vencimentos e processo real da lo
 [QUILOMETRAGEM]
 Intenções: informar KM, foto painel, solicitar KM, conferir KM.
 Onde: Quilometragens; conferência em Conferir KM.
+Para solicitar: em Quilometragens > Solicitar KM, escolha o veículo e clique em Enviar pelo WhatsApp. Se o veículo estiver sem motorista vinculado, selecione o motorista manualmente.
 Fluxo motorista: 1) Abrir link. 2) Fotografar painel. 3) Digitar KM. 4) Enviar.
 Fluxo locadora: conferir leitura e foto quando necessário.
 Regra: se a vistoria já registrar painel e KM e satisfizer a obrigação, evitar solicitação redundante.
