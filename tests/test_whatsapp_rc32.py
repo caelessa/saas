@@ -536,6 +536,14 @@ class AppTests(Meta):
 
         self.assertEqual(client.post("/conheca", data=payload).status_code, 429)
         self.post.assert_called_once()
+        counter = ff.SystemSetting.query.filter(ff.SystemSetting.key.like("public_help_calls:%")).one()
+        self.assertEqual(counter.value, "1")
+        os.environ["FF_PUBLIC_HELP_DAILY_LIMIT"] = "2"
+        self.assertEqual(client.post("/conheca", data=payload).status_code, 200)
+        self.db.refresh(counter)
+        self.assertEqual(counter.value, "2")
+        self.assertEqual(client.post("/conheca", data=payload).status_code, 429)
+        self.assertEqual(self.post.call_count, 2)
         self.db.query(ff.SystemSetting).filter(ff.SystemSetting.key.like("public_help_calls:%")).delete()
         self.db.commit()
 
