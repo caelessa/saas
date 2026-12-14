@@ -288,10 +288,9 @@ O que o proprietário acompanha
 Criar um modelo de contrato
 
   -----------------------------------------------------------------------
-  Formato recomendado: Prepare um contrato preenchido em DOCX, usando
-  dados reais ou de exemplo. Um documento preenchido ajuda o Frota Fácil
-  a reconhecer nomes, documentos, veículo, valores e datas e
-  substituí-los pelos marcadores automáticos corretos.
+  Use um contrato preenchido em DOCX ou PDF legível. Isso ajuda o
+  Frota Fácil a reconhecer nomes, documentos, veículo, valores e datas
+  e a sugerir marcadores que você pode revisar.
   -----------------------------------------------------------------------
 
   -----------------------------------------------------------------------
@@ -305,8 +304,8 @@ há limite de KM.
 3. Preencha os dados da gestora e da empresa parceira quando forem
 aplicáveis.
 
-4. Envie o contrato preenchido em DOCX e clique em Analisar e preparar
-contrato.
+4. Selecione o DOCX ou PDF em Arquivo do contrato preenchido e clique em
+Analisar e preparar contrato.
 
 5. Revise o texto preparado e os marcadores inseridos, como
 {{motorista_nome}}, {{veiculo_placa}}, {{valor_locacao}} e

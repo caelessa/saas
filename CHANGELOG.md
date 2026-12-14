@@ -1,5 +1,8 @@
 # Changelog
 
+## Ajuda pública sobre modelos de contrato
+- O assistente público explica como preparar um modelo reutilizável usando um contrato preenchido em DOCX ou PDF e diferencia essa operação da geração de um contrato com modelo existente.
+
 ## Revisão da base de conhecimento
 - Base e manual em texto revistos contra os fluxos atuais de cadastros, contratos, portais, cobranças, KM, vistorias, manutenção, documentos, repasses, WhatsApp e ajuda.
 - Orientações repetidas e notas antigas de implantação retiradas das fontes consultadas pelo assistente. As versões da raiz e de static foram sincronizadas.
