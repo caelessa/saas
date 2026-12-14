@@ -386,6 +386,33 @@ class AppTests(Meta):
             session["_fresh"] = True
         return client
 
+    def test_public_signup_can_be_paused_and_reopened(self):
+        visitor = ff.app.test_client()
+        signup = {
+            "nome": "Novo usuário",
+            "empresa": "Nova locadora",
+            "email": "cadastro-teste@example.invalid",
+            "senha": "senha-de-cadastro-teste",
+        }
+        original_tenants = ff.Tenant.query.count()
+        for path in ("/entrar", "/conheca"):
+            self.assertNotIn(b'href="/criar-conta"', visitor.get(path).data)
+        self.assertEqual(visitor.get("/criar-conta").status_code, 403)
+        self.assertEqual(visitor.post("/criar-conta", data=signup).status_code, 403)
+        self.assertEqual(ff.Tenant.query.count(), original_tenants)
+        self.assertIsNone(ff.User.query.filter_by(email=signup["email"]).first())
+
+        existing = self.client()
+        with ff.app.app_context():
+            self.assertEqual(existing.get("/configuracoes").status_code, 200)
+        with patch.dict(ff.app.config, {"FROTA_FACIL_CADASTRO_PUBLICO": True}):
+            with ff.app.app_context():
+                self.assertIn(b'href="/criar-conta"', visitor.get("/entrar").data)
+                self.assertEqual(visitor.get("/criar-conta").status_code, 200)
+                self.assertEqual(visitor.post("/criar-conta", data=signup).status_code, 302)
+            self.assertEqual(ff.Tenant.query.count(), original_tenants + 1)
+            self.assertIsNotNone(ff.User.query.filter_by(email=signup["email"]).first())
+
     def test_tenant_password_change_and_session_revocation(self):
         def request(client, method, path, **kwargs):
             # The shared fixture keeps an application context open for database setup.
