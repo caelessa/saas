@@ -3632,10 +3632,10 @@ def _reserve_public_help(limit):
  counter=cast(table.c.value,Integer)
  key='public_help_calls:'+datetime.now(SAO_PAULO).date().isoformat()
  stmt=insert(table).values(key=key,value='1').on_conflict_do_update(
-  index_elements=[table.c.key],set_={'value':cast(counter+1,String)},where=counter<limit)
- accepted=db.session.execute(stmt).rowcount==1
+  index_elements=[table.c.key],set_={'value':cast(counter+1,String)},where=counter<limit).returning(table.c.key)
+ reserved_key=db.session.execute(stmt).scalar_one_or_none()
  db.session.commit()
- return accepted
+ return reserved_key is not None
 
 def _help_answer(question,context,api_key,model,max_tokens,timeout,*,store=None):
  payload={'model':model,'input':[{'role':'system','content':[{'type':'input_text','text':context}]},

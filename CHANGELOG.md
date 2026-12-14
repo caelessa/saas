@@ -1,5 +1,8 @@
 # Changelog
 
+## Correção da cota do assistente público
+- A reserva usa o registro retornado pelo banco para confirmar a chamada. O assistente só informa cota esgotada quando o contador não pode mais avançar no dia.
+
 ## Apresentação e assistente público
 - A página de apresentação fica em `/conheca`, acessível da tela de login. A navegação da locadora continua em `/entrar`.
 - O assistente público usa seções selecionadas da base de conhecimento e a chave `OPENAI_API_KEY`. Por padrão usa `gpt-4.1-mini`. Para escolher outro modelo, configure `FF_PUBLIC_HELP_MODEL`.
