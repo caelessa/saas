@@ -28,3 +28,6 @@ Ver docs/RC_2_6B_3_WHATSAPP.md para configuração, limitações e testes. RC 2.
 
 ## RC 2.6B.3.1 — candidata
 Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração individual, modos administrativos e consulta Meta. Homologação real pendente.
+
+### RC 2.6B.3.2 — candidata para revisão
+Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila e reenvio. As prévias confirmam as variáveis de manutenção e óleo. Status e categoria reais permanecem pendentes. Ver [checklist e reversão](RC_2_6B_3_2_WHATSAPP.md).
