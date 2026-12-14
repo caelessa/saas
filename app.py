@@ -51,6 +51,7 @@ app.config['SQLALCHEMY_ENGINE_OPTIONS']={
  'pool_timeout': 20,
 }
 app.config['MAX_CONTENT_LENGTH']=120*1024*1024
+app.config['FROTA_FACIL_CADASTRO_PUBLICO']=os.getenv('FROTA_FACIL_CADASTRO_PUBLICO','').strip()=='1'
 db=SQLAlchemy(app); login=LoginManager(app); login.login_view='entrar'
 
 SAO_PAULO_TZ=ZoneInfo('America/Sao_Paulo')
@@ -1368,6 +1369,8 @@ def sobre_a_empresa():
 
 @app.route('/criar-conta',methods=['GET','POST'])
 def criar_conta():
+ if not app.config['FROTA_FACIL_CADASTRO_PUBLICO']:
+  return render_template('criar_conta.html'),403
  if current_user.is_authenticated: return redirect(url_for('dashboard'))
  if request.method=='POST':
   nome=request.form.get('nome','').strip(); empresa=request.form.get('empresa','').strip(); email=request.form.get('email','').strip().lower(); senha=request.form.get('senha','')

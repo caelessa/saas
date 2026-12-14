@@ -1,5 +1,9 @@
 # Changelog
 
+## Pausa no cadastro público de locadoras
+- Os links de cadastro ficam ocultos no login e na página de apresentação. O formulário direto informa que o cadastro está pausado e o servidor recusa a criação de conta.
+- O login das contas existentes continua disponível. Para retomar o cadastro público, defina `FROTA_FACIL_CADASTRO_PUBLICO=1` no Render.
+
 ## Troca de senha e bloqueio de contas de locadoras
 - Em Configurações, cada usuário pode trocar a própria senha após confirmar a atual. Os outros dispositivos precisam entrar novamente.
 - No primeiro deploy desta versão, as sessões antigas de locadoras expiram. Uma conta desativada pela remoção do hash de senha deixa de autenticar e perde suas sessões. O cadastro da conta e os vínculos com seus registros são preservados.
