@@ -408,6 +408,95 @@ class AppTests(Meta):
             ff._driver_activation_serializer().loads(token), dict(tenant_id=other.id, driver_id=d.id)
         )
 
+    def test_mileage_page_submission(self):
+        client = self.client()
+        other = ff.Tenant(nome="Outra")
+        self.db.add(other)
+        self.db.flush()
+        foreign_vehicle = ff.Vehicle(tenant_id=other.id, placa="OUT0001")
+        foreign_driver = ff.Driver(tenant_id=other.id, nome="Condutor de outra locadora")
+        unlinked_vehicle = ff.Vehicle(tenant_id=self.t, placa="SEM0001")
+        self.db.add_all([foreign_vehicle, foreign_driver, unlinked_vehicle])
+        self.db.commit()
+
+        page = client.get("/quilometragens")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('action="/quilometragens/solicitar-km"', page.text)
+        self.assertIn("ABC1234", page.text)
+        self.assertNotIn("OUT0001", page.text)
+        self.assertNotIn(foreign_driver.nome, page.text)
+
+        route = "/quilometragens/solicitar-km"
+        response = client.post(route, data={"vehicle_id": foreign_vehicle.id})
+        self.assertEqual(response.status_code, 404)
+        response = client.post(
+            route, data={"vehicle_id": unlinked_vehicle.id, "driver_id": foreign_driver.id}
+        )
+        self.assertEqual(response.location, "/quilometragens")
+        self.post.assert_not_called()
+
+        response = client.post(route, data={"vehicle_id": self.v.id})
+        self.assertEqual(response.location, "/quilometragens")
+        request = ff.MileageRequest.query.filter_by(tenant_id=self.t, vehicle_id=self.v.id).one()
+        self.check_payload("solicitacao_km", ["Ana", "Carro", "ABC1234", ORIGIN + "/km/" + request.token])
+
+        response = client.post(
+            route, data={"vehicle_id": unlinked_vehicle.id, "driver_id": self.d.id}
+        )
+        self.assertEqual(response.location, "/quilometragens")
+        self.assertEqual(self.post.call_count, 2)
+
+    def test_portal_links_from_contact_lists(self):
+        client = self.client()
+        owner = ff.Investor(tenant_id=self.t, nome="Bruno", telefone="11999990001")
+        driver_access = ff.DriverAccess(
+            tenant_id=self.t, driver_id=self.d.id, email="ana@example.invalid",
+            senha="test-hash", ativo=True,
+        )
+        other = ff.Tenant(nome="Outra")
+        self.db.add_all([owner, driver_access, other])
+        self.db.flush()
+        foreign_owner = ff.Investor(tenant_id=other.id, nome="Outra pessoa", telefone="11999990002")
+        self.db.add(foreign_owner)
+        self.db.commit()
+
+        driver_url = f"/motoristas/{self.d.id}/portal/whatsapp"
+        owner_url = f"/investidores/{owner.id}/acesso/whatsapp"
+        for page_url, action, caption in (
+            ("/motoristas?q=Ana", driver_url, "Reenviar link do portal"),
+            ("/investidores?q=Bruno", owner_url, "Enviar acesso ao portal"),
+        ):
+            page = client.get(page_url)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn(action, page.text)
+            self.assertIn(caption, page.text)
+
+        for send_url, name, number, page_url, template in (
+            (driver_url, "Ana", "5511999990000", "/motoristas", "acesso_portal_motorista"),
+            (owner_url, "Bruno", "5511999990001", "/investidores", "portal_proprietario"),
+        ):
+            sent_before = self.post.call_count
+            confirmation = client.get(send_url, query_string={"q": name})
+            self.assertEqual(confirmation.status_code, 200)
+            self.assertIn(name, confirmation.text)
+            self.assertIn(number, confirmation.text)
+            self.assertEqual(self.post.call_count, sent_before)
+            wrong = client.post(send_url, data={"origem": "lista", "telefone_confirmado": "0", "q": name})
+            self.assertTrue(wrong.location.startswith(send_url))
+            self.assertEqual(self.post.call_count, sent_before)
+            sent = client.post(
+                send_url, data={"origem": "lista", "telefone_confirmado": number, "q": name}
+            )
+            self.assertEqual(sent.location, f"{page_url}?q={name}")
+            payload = self.post.call_args.kwargs["json"]
+            self.assertEqual(payload["to"], number)
+            self.assertEqual(payload["template"]["name"], template)
+            self.assertEqual(self.post.call_count, sent_before + 1)
+
+        self.assertEqual(client.get(f"/investidores/{foreign_owner.id}/acesso/whatsapp").status_code, 404)
+        self.assertEqual(client.post(driver_url).location, "/motoristas/portal-acessos")
+        self.assertEqual(client.post(owner_url).location, f"/investidores/{owner.id}/acesso")
+
     def test_config_pages(self):
         client = self.client()
         self.db.add(
