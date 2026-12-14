@@ -14,9 +14,7 @@ from urllib.parse import quote
 
 import requests
 
-
-class CommunicationError(RuntimeError):
-    pass
+from services.whatsapp_catalog import CommunicationError, central_templates, validate, approved_parameters
 
 
 @dataclass
@@ -50,6 +48,8 @@ class CommunicationService:
     def effective_integration(integration, tenant_id, mode=None):
         # Read-only adapter: never persist a synthetic integration.
         from types import SimpleNamespace
+        if integration is not None and integration.tenant_id != tenant_id:
+            raise CommunicationError("Integração não pertence à locadora.")
         if mode is None and integration is not None:
             return integration
         if mode is None and not CommunicationService.central_enabled(tenant_id):
@@ -64,26 +64,17 @@ class CommunicationService:
         mode = getattr(integration, "central_mode", None)
         return mode == "central" if mode is not None else CommunicationService.central_enabled(integration.tenant_id)
 
-    @staticmethod
-    def central_templates():
-        defaults = {"contract_template_name": "envio_contrato",
-                    "driver_portal_template_name": "acesso_portal_motorista",
-                    "owner_portal_template_name": "portal_proprietario"}
-        keys = ("contract_template_name", "driver_portal_template_name", "owner_portal_template_name",
-                "mileage_template_name", "inspection_template_name", "maintenance_template_name",
-                "maintenance_reminder_template_name", "oil_change_template_name", "payment_template_name",
-                "payment_excess_template_name", "template_language")
-        return {k: os.getenv("FF_WA_" + k.upper(), defaults.get(k, "pt_BR" if k == "template_language" else "")).strip() for k in keys}
+    central_templates = staticmethod(central_templates)
 
     @staticmethod
     def parse_config(integration):
         cfg = CommunicationService.raw_config(integration)
         if integration is not None and getattr(integration, "tipo", None) == "whatsapp" and CommunicationService.is_central(integration):
             # Never copy shared credentials into a tenant configuration.
+            for key in ("access_token", "verify_token", "business_account_id", "phone_number_id", "graph_version"):
+                cfg.pop(key, None)
             cfg.update(provider="business", onboarding_mode="central")
-            for k, v in CommunicationService.central_templates().items():
-                if v and (os.getenv("FF_WA_" + k.upper()) is not None or not cfg.get(k)):
-                    cfg[k] = v
+            cfg.update(central_templates())
         if getattr(integration, "central_mode", None) == "off":
             cfg.update(provider="off", onboarding_mode="off")
         return cfg
@@ -95,7 +86,7 @@ class CommunicationService:
                 "business_account_id": os.getenv("FF_WA_WABA_ID", ""),
                 "graph_version": os.getenv("FF_WA_GRAPH_VERSION", "v23.0")}
 
-    def send_whatsapp(self, *, phone: str, message: str, integration=None,
+    def send_whatsapp(self, *, purpose=None, phone: str, message: str, integration=None,
                       template_name: str | None = None,
                       template_language: str = "pt_BR",
                       template_parameters: list[str] | None = None) -> CommunicationResult:
@@ -103,12 +94,16 @@ class CommunicationService:
         provider = (config.get("provider") or "web").lower()
         if getattr(integration, "central_mode", None) == "off":
             raise CommunicationError("WhatsApp desativado pelo administrador da plataforma.")
+        if provider == "business" and purpose == "troca_oleo" and not template_parameters:
+            raise CommunicationError("troca_oleo: confira a quilometragem atual e a próxima troca.")
         if self.is_central(integration):
             config.update(self.central_credentials())
-            if not template_name:
-                raise CommunicationError("WhatsApp central exige template aprovado.")
+            spec = validate(purpose, template_name, template_language, template_parameters, config, integration.tenant_id)
+            if not config["access_token"].strip() or not config["phone_number_id"].strip():
+                raise CommunicationError("Credenciais centrais incompletas.")
             if not os.getenv("META_APP_SECRET") or not os.getenv("FF_WA_VERIFY_TOKEN"):
                 raise CommunicationError("Webhook central ainda não configurado.")
+            template_parameters = approved_parameters(spec, template_name, template_parameters, config, self.timeout)
         if provider == "business":
             return self._send_business(
                 phone=phone,
@@ -157,23 +152,25 @@ class CommunicationService:
 
         try:
             response = requests.post(
-            f"https://graph.facebook.com/{graph_version}/{phone_number_id}/messages",
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-            json=payload,
-            timeout=self.timeout,
-        )
-        except requests.RequestException as exc:
-            raise CommunicationError("Falha de comunicação com a Meta; confira o histórico antes de reenviar.") from exc
+                f"https://graph.facebook.com/{graph_version}/{phone_number_id}/messages",
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                json=payload,
+                timeout=self.timeout,
+            )
+        except requests.RequestException:
+            raise CommunicationError("Falha de comunicação com a Meta; confira o histórico antes de reenviar.") from None
         try:
             body = response.json()
         except ValueError:
-            body = {"raw": response.text[:2000]}
+            body = {}
         if not response.ok:
-            detail = body.get("error", {}).get("message") if isinstance(body, dict) else None
-            raise CommunicationError(detail or f"Falha no WhatsApp Business Platform (HTTP {response.status_code}).")
-        message_id = None
-        if isinstance(body, dict) and body.get("messages"):
-            message_id = body["messages"][0].get("id")
+            raise CommunicationError(f"Falha no WhatsApp Business Platform (HTTP {response.status_code}).")
+        messages = body.get("messages") if isinstance(body, dict) else None
+        if not isinstance(messages, list) or len(messages) != 1 or not isinstance(messages[0], dict):
+            raise CommunicationError("Resposta Meta sem confirmação. Confira o histórico antes de reenviar.")
+        message_id = messages[0].get("id")
+        if not isinstance(message_id, str) or not message_id.strip() or body.get("error"):
+            raise CommunicationError("Identificador Meta inválido. Confira o histórico antes de reenviar.")
         return CommunicationResult(
             provider="whatsapp_business",
             status="ACEITA_META",
