@@ -547,6 +547,17 @@ class AppTests(Meta):
         self.db.query(ff.SystemSetting).filter(ff.SystemSetting.key.like("public_help_calls:%")).delete()
         self.db.commit()
 
+    def test_vehicle_registration_help_uses_current_labels(self):
+        question = "como cadastro um veiculo"
+        for context in (ff._public_help_context(question), ff._help_context(question)):
+            for label in ("Cadastro automático por CRLV-e", "Extrair dados", "Conferir CRLV-e",
+                          "Confirmar cadastro", "Novo veículo", "Salvar veículo"):
+                self.assertIn(label, context)
+            self.assertNotIn("Criar cadastro", context)
+            self.assertIn("A placa é obrigatória", context)
+            self.assertIn("fica à esquerda e usa leitura por OCR", context)
+            self.assertIn("À direita, a seção Novo veículo", context)
+
     def test_config_pages(self):
         client = self.client()
         self.db.add(
