@@ -164,22 +164,31 @@ situação administrativa ainda em análise.
   ----------------------------------- -----------------------------------
   Onde acessar                        Veículos.
 
-  Antes de começar                    Tenha placa, RENAVAM, chassi,
-                                      marca/modelo, ano, cor,
-                                      quilometragem e proprietário.
+  Antes de começar                    Tenha a placa do veículo. Para
+                                      importar os dados, tenha o CRLV-e.
   -----------------------------------------------------------------------
 
-Cadastrar veículo
+Na tela Veículos, a opção de leitura por OCR fica à esquerda no computador. Os campos do cadastro manual aparecem à direita, na seção Novo veículo.
 
-1. Abra Veículos.
+Cadastrar veículo pelo CRLV-e
 
-2. Crie um novo cadastro.
+1. Em Cadastro automático por CRLV-e, selecione o arquivo do documento.
 
-3. Preencha os dados do veículo e informe a quilometragem atual correta.
+2. Clique em Extrair dados.
 
-4. Vincule o proprietário quando aplicável.
+3. Na tela Conferir CRLV-e, revise os dados extraídos e complete o que faltar.
 
-5. Salve e confira o cadastro.
+4. Se aplicável, selecione o Proprietário vinculado e clique em Confirmar cadastro.
+
+Cadastrar veículo manualmente
+
+1. Na tela Veículos, localize a seção Novo veículo.
+
+2. Preencha a Placa e os dados disponíveis, incluindo o Km atual quando conhecido.
+
+3. Se aplicável, selecione o Proprietário vinculado.
+
+4. Clique em Salvar veículo e confira o cadastro na lista.
 
 O que aparece no histórico
 

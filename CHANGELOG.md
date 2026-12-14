@@ -1,5 +1,8 @@
 # Changelog
 
+## Ajuda para cadastro de veículos
+- A base e o manual em texto descrevem os dois caminhos da tela Veículos: leitura por OCR à esquerda e formulário manual à direita no computador. O assistente usa os nomes reais das seções e dos botões.
+
 ## Correção da cota do assistente público
 - A reserva usa o registro retornado pelo banco para confirmar a chamada. O assistente só informa cota esgotada quando o contador não pode mais avançar no dia.
 

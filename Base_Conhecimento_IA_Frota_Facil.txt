@@ -49,9 +49,11 @@ Resposta canônica: O portal reúne contratos atuais e histórico, pendências d
 Regra: pendência é uma ação necessária naquele momento; não é qualquer situação administrativa em análise.
 
 [VEÍCULOS]
-Intenções: cadastrar veículo, novo carro, histórico veículo, prontuário veículo.
-Onde: Veículos.
-Passos: 1) Abrir Veículos. 2) Criar cadastro. 3) Informar placa, RENAVAM, chassi, marca/modelo, ano, cor e KM atual. 4) Vincular proprietário quando aplicável. 5) Salvar.
+Intenções: cadastrar veículo, cadastro manual, novo carro, importar CRLV-e, histórico veículo, prontuário veículo.
+Onde: Veículos. No computador, a seção Cadastro automático por CRLV-e fica à esquerda e usa leitura por OCR. À direita, a seção Novo veículo já mostra os campos para preenchimento manual. As duas opções estão na mesma tela.
+Pelo CRLV-e: 1) Em Cadastro automático por CRLV-e, selecione o arquivo do documento. 2) Clique em Extrair dados. 3) Na tela Conferir CRLV-e, revise os dados extraídos, complete o que faltar e, se aplicável, selecione o Proprietário vinculado. 4) Clique em Confirmar cadastro.
+Manual: 1) Na seção Novo veículo, preencha a Placa e os dados do veículo que tiver disponíveis, como Marca/modelo e Km atual. 2) Se aplicável, selecione o Proprietário vinculado. 3) Clique em Salvar veículo.
+A placa é obrigatória na tela de cadastro. O vínculo com proprietário é opcional. Os botões Salvar veículo e Confirmar cadastro pertencem a fluxos distintos.
 Histórico: contratos, motoristas, KM, vistorias, eventos, manutenções, custos e documentos.
 Duplicidade: antes de excluir, verificar todos os vínculos. Preferir inativação ou mudança de status quando disponível.
 
