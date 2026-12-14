@@ -558,6 +558,18 @@ class AppTests(Meta):
             self.assertIn("fica à esquerda e usa leitura por OCR", context)
             self.assertIn("À direita, a seção Novo veículo", context)
 
+    def test_public_help_for_importing_a_filled_contract_template(self):
+        question = "como gerar um modelo de contrato a partir de um contrato preenchido"
+        public_context = ff._public_help_context(question)
+        self.assertEqual(public_context.split("\n\n")[1].splitlines()[0], "[MODELOS DE CONTRATO]")
+        for context in (public_context, ff._help_context(question)):
+            for expected in ("Novo modelo / Upload", "DOCX ou PDF", "Arquivo do contrato preenchido",
+                             "Analisar e preparar contrato", "Salvar modelo"):
+                self.assertIn(expected, context)
+        self.assertNotIn("[MODO DE MANUTENÇÃO]", public_context)
+        standard_contract = ff._public_help_context("Como gerar contrato para um motorista e um veículo?")
+        self.assertEqual(standard_contract.split("\n\n")[1].splitlines()[0], "[CONTRATOS]")
+
     def test_config_pages(self):
         client = self.client()
         self.db.add(
