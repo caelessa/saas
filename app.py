@@ -2,6 +2,7 @@ import mimetypes
 import hmac
 import os, uuid, re, json, hashlib, unicodedata, base64, binascii, html, tempfile, subprocess, time
 import requests
+from collections import Counter
 from datetime import datetime, date, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -1396,7 +1397,7 @@ def conhecer_frota_facil():
    try:
     contexto=_public_help_context(pergunta)
     if not contexto:
-     resposta='Não encontrei essa informação na ajuda pública. Veja os recursos e as perguntas frequentes abaixo.'
+     resposta='Não encontrei um assunto claro na ajuda pública. Especifique a tarefa, por exemplo: solicitar KM, importar um CRLV-e ou criar um modelo de contrato.'
     elif not _reserve_public_help(limite):
      erro='O limite de perguntas de hoje foi atingido. Veja as perguntas frequentes abaixo.'
      status=429
@@ -3539,35 +3540,43 @@ def ajuda():
  return render_template('ajuda.html',abertos=abertos,support_admin=False)
 
 _HELP_STOPWORDS={
- 'a','ao','aos','as','com','como','da','das','de','do','dos','e','em','eu','faz','fazer','me','na','nas','no','nos',
- 'o','os','ou','para','por','que','se','sem','um','uma','voce'
+ 'a','ao','aos','as','com','como','da','das','de','do','dos','e','em','eu','me','na','nas','no','nos',
+ 'o','os','ou','para','por','pelo','pela','que','se','sem','um','uma','voce','partir','usar','consigo',
+ 'funciona','fazer','posso','quero','qual','quais',
 }
+_HELP_ACTIONS={
+ 'abrir','alterar','cadastr','criar','editar','envi','gerar','informar','novo','solicit','ver','confer',
+ 'reenvi','confirmar','consultar','importar','registrar','preparar',
+}
+_HELP_STEMS=(
+ 'cadastr','envi','solicit','cobr','quilometr','pag','exced','repass','comprovant','autom','agend',
+ 'vistori','confer','analis','manutenc','visualiz','reenvi',
+)
+_HELP_SYNONYMS={'km':'quilometr','hodometro':'quilometr','mando':'envi','mandar':'envi'}
 
-def _help_normalize(value):
- value=unicodedata.normalize('NFKD',value or '')
- return ''.join(c for c in value if not unicodedata.combining(c)).lower()
 
 def _help_terms(value):
- return {t for t in re.findall(r'[a-z0-9]+',_help_normalize(value)) if len(t)>2 and t not in _HELP_STOPWORDS}
+ normalized=unicodedata.normalize('NFKD',value.lower())
+ words=re.findall(r'[a-z0-9]+',''.join(c for c in normalized if not unicodedata.combining(c)))
+ terms=set()
+ for word in words:
+  if word in _HELP_STOPWORDS or (len(word)<3 and word not in ('km','ia')):
+   continue
+  if word in _HELP_SYNONYMS:
+   terms.add(_HELP_SYNONYMS[word])
+  else:
+   singular=word[:-1] if len(word)>3 and word.endswith('s') else word
+   terms.add(next((stem for stem in _HELP_STEMS if word.startswith(stem)),singular))
+ return terms
+
 
 def _help_read_static(filename):
- path=Path(app.static_folder)/filename
  try:
-  return path.read_text(encoding='utf-8').strip()
+  return (Path(app.static_folder)/filename).read_text(encoding='utf-8').strip()
  except (OSError,UnicodeError) as exc:
-  print('Assistente de ajuda - arquivo indisponivel:',filename,repr(exc))
+  app.logger.warning('Arquivo de ajuda indisponível (%s)',type(exc).__name__)
   return ''
 
-def _help_rank_blocks(text_value,question,limit=6):
- if not text_value: return []
- terms=_help_terms(question)
- blocks=[b.strip() for b in re.split(r'\n\s*\n+',text_value) if b.strip()]
- scored=[]
- for idx,block in enumerate(blocks):
-  overlap=len(terms & _help_terms(block))
-  if overlap: scored.append((overlap,idx,block))
- scored.sort(key=lambda item:(-item[0],item[1]))
- return [block for _,_,block in scored[:limit]]
 
 def _help_sections(knowledge):
  return {
@@ -3575,32 +3584,50 @@ def _help_sections(knowledge):
   re.findall(r'^\[([^\]\r\n]+)\][ \t]*\r?\n([^\r\n]+(?:\r?\n[^\r\n]+)*)',knowledge,flags=re.M)
  }
 
-def _help_mileage_question(question):
- query=_help_normalize(question)
- if re.search(r'\b(cobr\w*|exced\w*|excesso|pagamentos?|comprovantes?|limites?|franquia|aluguel|vistorias?)\b',query):
-  return False
- return bool(
-  re.search(r'\b(km|quilometragem|quilometragens|hodometro)\b',query)
-  and re.search(r'\b(envi\w*|solicit\w*|fotos?|painel|whatsapp|registr\w*|confer\w*|inform\w*|lembret\w*)\b',query)
- )
+
+def _help_topic(question,sections):
+ # Compare os nomes e as intenções dos tópicos. Palavras dos exemplos e
+ # instruções de outros fluxos não participam da escolha do assunto.
+ question_terms=_help_terms(question)
+ metadata={}
+ frequencies=Counter()
+ for name,section in sections.items():
+  title=_help_terms(name)
+  intent_line=section.splitlines()[1].partition(':')[2]
+  aliases=[terms for alias in intent_line.split(',') if (terms:=_help_terms(alias))]
+  vocabulary=title.union(*aliases)
+  metadata[name]=(title,aliases,vocabulary)
+  frequencies.update(vocabulary)
+
+ def weight(term):
+  return .25 if term in _HELP_ACTIONS else 1+1/frequencies[term]
+
+ candidates=[]
+ for name,(title,aliases,vocabulary) in metadata.items():
+  matched=question_terms&vocabulary
+  if not matched-_HELP_ACTIONS:
+   continue
+  alias_score=max((sum(weight(term) for term in matched&alias)
+                  *(1.6 if len(alias)>1 and alias<=matched else 1) for alias in aliases),default=0)
+  score=.7*sum(weight(term) for term in matched&title)+alias_score+.25*sum(weight(term) for term in matched)
+  candidates.append((score,name))
+ candidates.sort(reverse=True)
+ if not candidates or candidates[0][0]<2.2:
+  return None
+ if len(candidates)>1 and candidates[0][0]-candidates[1][0]<.35:
+  return None
+ return candidates[0][1]
+
 
 def _help_context(question):
  knowledge=_help_read_static('Base_Conhecimento_IA_Frota_Facil.txt')
- if not knowledge:
+ sections=_help_sections(knowledge)
+ topic=_help_topic(question,sections)
+ if not topic:
   return ''
  rules=knowledge.split('[ACESSO E NAVEGAÇÃO]',1)[0].strip()
- mileage=_help_sections(knowledge).get('QUILOMETRAGEM') if _help_mileage_question(question) else None
- parts=[rules]
- if mileage:
-  parts.append('TRECHO PRIORITÁRIO DA BASE:\n'+mileage)
- else:
-  manual=_help_read_static('Manual_Frota_Facil_Usuario.txt')
-  knowledge_hits=_help_rank_blocks(knowledge,question,8)
-  manual_hits=_help_rank_blocks(manual,question,4)
-  if knowledge_hits: parts.append('TRECHOS PRIORITÁRIOS DA BASE:\n'+'\n\n'.join(knowledge_hits))
-  if manual_hits: parts.append('TRECHOS COMPLEMENTARES DO MANUAL:\n'+'\n\n'.join(manual_hits))
- parts.append('INSTRUÇÃO FINAL: responda em português do Brasil, em texto simples, sem Markdown. Seja curto e prático. Se os trechos não sustentarem a resposta, encaminhe para Ajuda > Suporte.')
- return '\n\n'.join(parts)
+ return rules+'\n\nTRECHO DA BASE:\n'+sections[topic]
+
 
 def _help_clean_answer(value):
  value=(value or '').replace('\\r\\n','\n').replace('\\n','\n')
@@ -3615,16 +3642,16 @@ def _help_clean_answer(value):
 _PUBLIC_HELP_TOPICS={
  'PORTAL DO MOTORISTA','O QUE O PROPRIETÁRIO VÊ','VEÍCULOS','CONTRATOS','MODELOS DE CONTRATO',
  'COBRANÇAS','COMPROVANTE DE PAGAMENTO','AUTOMAÇÃO DE COBRANÇA','QUILOMETRAGEM',
+ 'MOTORISTAS','CRLV EM LOTE','ACESSO AO PORTAL DO PROPRIETÁRIO','ROI INTELIGENTE',
+ 'REPASSES SEMANAIS E DATAVIZ','APRESENTAÇÃO E AJUDA PÚBLICA',
  'VISTORIA GUIADA','IA NA VISTORIA','MANUTENÇÕES','DOCUMENTOS','WHATSAPP',
 }
 
 def _public_help_context(question):
  knowledge=_help_read_static('Base_Conhecimento_IA_Frota_Facil.txt')
- sections={name:block for name,block in _help_sections(knowledge).items() if name in _PUBLIC_HELP_TOPICS}
- mileage=sections.get('QUILOMETRAGEM') if _help_mileage_question(question) else None
- query=re.sub(r'\bkm\b','quilometragem',question,flags=re.I)
- hits=[mileage] if mileage else _help_rank_blocks('\n\n'.join(sections.values()),query,4)
- if not hits:
+ sections=_help_sections(knowledge)
+ topic=_help_topic(question,sections)
+ if topic not in _PUBLIC_HELP_TOPICS:
   return ''
  return (
   'Você responde a visitantes do Frota Fácil em português do Brasil. Use somente os trechos públicos abaixo '
@@ -3636,7 +3663,7 @@ def _public_help_context(question):
   'Não peça dados pessoais, senhas ou chaves. Não invente preços, condições comerciais ou funções. '
   'Só diga que um recurso não existe quando o texto público indicar essa limitação explicitamente. '
   'Se a documentação não responder à pergunta, diga isso e indique a apresentação ou o acesso à conta.\n\n'
-  +'\n\n'.join(hits)
+  +sections[topic]
  )
 
 def _public_help_limit():
@@ -3692,10 +3719,12 @@ def ajuda_assistente():
    else:
     try:
      base=_help_context(pergunta)
-     if not base: raise RuntimeError('BASE_AJUDA_INDISPONIVEL')
-     model=(os.getenv('FROTA_FACIL_HELP_MODEL') or 'gpt-5.6-luna').strip()
-     resposta=_help_answer(pergunta,base,api_key,model,600,45)
-     if not resposta: erro='Não consegui gerar uma resposta agora. Você pode abrir uma solicitação de suporte.'
+     if base:
+      model=(os.getenv('FROTA_FACIL_HELP_MODEL') or 'gpt-5.6-luna').strip()
+      resposta=_help_answer(pergunta,base,api_key,model,600,45)
+      if not resposta: erro='Não consegui gerar uma resposta agora. Você pode abrir uma solicitação de suporte.'
+     else:
+      resposta='Especifique a tarefa, por exemplo: solicitar KM, confirmar um pagamento ou importar um documento.'
     except Exception as exc:
      print('Assististente de ajuda:',repr(exc)); erro='O assistente está temporariamente indisponível. Você pode abrir uma solicitação de suporte.'
  return render_template('ajuda_assistente.html',pergunta=pergunta,resposta=resposta,erro=erro)

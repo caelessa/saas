@@ -1,5 +1,10 @@
 # Changelog
 
+## Seleção de assuntos na ajuda por IA
+- Os dois assistentes escolhem um tópico pela pergunta antes de enviar o conteúdo à IA. Os procedimentos de outros fluxos não entram na resposta. Perguntas vagas pedem a indicação da tarefa.
+- A ajuda pública oferece orientações revisadas também sobre cadastro de motoristas, CRLV em lote, convite do proprietário, repasses, simulador e demonstração. As rotas de suporte e as ações da conta continuam fora do assistente público.
+- O manual segue disponível em Ajuda. As respostas usam a base revisada para evitar misturar orientações de capítulos diferentes.
+
 ## Ajuda para solicitação de quilometragem
 - Perguntas sobre envio de KM consultam primeiro o fluxo de Quilometragens e ficam livres de instruções de cobrança. Perguntas explícitas sobre KM excedente continuam encontrando a seção Cobranças.
 

@@ -21,7 +21,7 @@ Intenções: começar, configurar locadora, primeira configuração, implantaç�
 Abra Configurações > Dados da locadora e confira identificação, fuso e personalização. Cadastre veículos, motoristas e proprietários quando houver vínculo. Depois crie um contrato. Configure o WhatsApp em Integrações e valide um envio manual antes de ativar as rotinas em Configurações > Automações e mensagens.
 
 [MOTORISTAS]
-Intenções: cadastrar motorista, novo motorista, cadastro pela CNH, OCR, importar CNH.
+Intenções: cadastrar motorista, novo motorista, cadastro pela CNH, leitura da CNH por OCR, importar CNH.
 Na tela Motoristas há dois caminhos. Em Cadastro automático por CNH, selecione o arquivo da CNH e clique em Extrair dados. Na tela Conferir CNH, revise os dados extraídos, complete os campos e clique em Confirmar cadastro.
 Para cadastrar manualmente, use os campos já disponíveis em Novo motorista. Preencha os dados e clique em Salvar motorista.
 Para gerenciar os acessos, abra Gerenciar acessos ao portal na lista de Motoristas.
@@ -59,7 +59,7 @@ O Portal do Proprietário mostra os veículos vinculados, histórico, repasses, 
 Os valores previstos e realizados aparecem separadamente. O proprietário só vê os dados vinculados ao seu acesso.
 
 [CONTRATOS]
-Intenções: criar contrato, gerar contrato, enviar assinatura, PDF assinado, cancelar contrato, alterar status.
+Intenções: criar contrato, gerar contrato, enviar contrato para assinatura, PDF assinado, cancelar contrato, alterar status.
 Abra Contratos. Em Novo contrato, selecione Motorista, Veículo e Modelo, informe datas, periodicidade, vencimento e valores conforme o acordo e clique em Preencher e gerar contrato. Motorista, veículo e modelo ativo devem estar disponíveis.
 Em Contratos gerados, clique em Abrir. Confira o documento e use Enviar por WhatsApp para mandar o link de assinatura. Quando o PDF assinado estiver disponível, a tela exibe Baixar PDF assinado.
 Gerado indica que o documento foi preparado; Assinado indica assinatura confirmada; Ativo indica contrato em operação. Para encerrar ou cancelar, use a seção Alterar status, escolha a opção aplicável e confira a situação do veículo após o encerramento.
@@ -72,7 +72,7 @@ Use Novo contrato para gerar um contrato de locação depois que o modelo estive
 Os marcadores usam chaves duplas, como {{motorista_nome}}, {{veiculo_placa}} e {{valor_locacao}}. Retire dados fixos de terceiros que tenham sobrado no documento importado. Na lista, use Ativar quando necessário e Definir padrão quando aplicável. Alterações no modelo geram nova versão; confira um contrato de teste antes de usar a versão nova.
 
 [COBRANÇAS]
-Intenções: cobrança semanal, enviar lembrete, vencimento, segunda-feira, quarta-feira, aluguel, KM excedente, valor total, semana.
+Intenções: cobrança semanal, vencimento da cobrança semanal, enviar lembrete de pagamento, segunda-feira, quarta-feira, aluguel, KM excedente, valor total, semana.
 Em Cobranças, veja Cobranças dos contratos ativos. Confira vencimento, aluguel, KM do período, limite e total a cobrar. A ação Enviar lembrete faz o envio manual. O acompanhamento das cobranças já registradas fica em Histórico e conferência.
 O vencimento é definido no contrato. O dia do envio automático segue a agenda da locadora e pode anteceder o vencimento. No WhatsApp central, o vencimento da mensagem é calculado na semana da cobrança. Reenviar reaproveita os valores da cobrança pendente; se o dia de vencimento do contrato tiver sido alterado depois, é preciso conferir a data exibida.
 A opção Cobrar KM excedente define se o excesso calculado entra no total cobrado. Quando desligada, o excesso teórico continua na tela para conferência.
@@ -97,14 +97,14 @@ Abra Configurações > Automações e mensagens. Em Cobranças, configure Ativar
 Processar cobranças no Frota Fácil é o controle do módulo. Desligar somente Ativar cobrança automática permite o envio manual quando o módulo permanece habilitado. Uma cobrança baixada como paga deixa de receber lembretes.
 
 [QUILOMETRAGEM]
-Intenções: KM, quilometragem, como funciona o envio de KM por WhatsApp, enviar solicitação de KM, foto do painel, conferir KM.
+Intenções: KM, quilometragem, como funciona o envio de KM por WhatsApp, enviar solicitação de KM, lembrete automático de KM, foto do painel, conferir KM.
 A solicitação de KM é o envio de um link para o motorista registrar a leitura. Ela não envia cobrança nem pede comprovante de pagamento.
 Em Quilometragens > Solicitar KM, selecione o veículo e clique em Enviar pelo WhatsApp. O sistema usa o motorista do contrato. Se o veículo estiver sem motorista vinculado, escolha o motorista manualmente. Na lista de Veículos, também há os canais WhatsApp, Push e Ambos quando disponíveis.
 O motorista abre o link recebido, usa Tirar foto do painel, preenche Quilometragem atual e envia. A locadora consulta a leitura em Quilometragens. Se a conferência estiver habilitada, compare o valor e a foto no item Conferir KM do menu.
 Para enviar automaticamente, configure Solicitação de KM / foto do painel em Configurações > Automações e mensagens. Uma vistoria com painel e KM pode atender à pendência. A automação evita pedir KM separadamente quando a de vistoria está ativa.
 
 [VISTORIA GUIADA]
-Intenções: solicitar vistoria, gerar link, fotos guiadas, 4 lados, painel, vistoria por vídeo.
+Intenções: solicitar vistoria, enviar vistoria ao motorista, gerar link, fotos guiadas, 4 lados, painel, vistoria por vídeo.
 Em Vistorias > Nova vistoria, escolha um veículo com motorista vinculado por contrato vigente, confira Validade do link e clique em Gerar link de vistoria. Em Solicitações, use Copiar link ou WhatsApp para encaminhar o acesso.
 O motorista abre o link, usa Ativar câmera e fotografa frente, lateral direita, traseira, lateral esquerda e painel. Nas laterais, use o celular na horizontal e enquadre o carro inteiro. Informe a quilometragem e finalize com Enviar vistoria. A captura é pela câmera, no momento da vistoria.
 O envio completo conclui a vistoria e encerra a pendência correspondente. O vídeo aparece apenas no histórico das vistorias antigas; a vistoria atual usa fotos guiadas.
@@ -115,7 +115,7 @@ Em Configurações > Automações e mensagens, a opção Ativar triagem assistid
 A IA sinaliza possíveis avarias para revisão. Se houver uma vistoria anterior, a análise pode usar as imagens anteriores; sem referência, não é possível dizer que a avaria é nova. A triagem não aprova nem reprova a vistoria e não impede a conclusão após o envio completo.
 
 [MANUTENÇÕES]
-Intenções: cadastrar manutenção, agendar, concluir, comprovante, nota fiscal, troca de óleo, custo.
+Intenções: cadastrar manutenção, agendar manutenção, concluir manutenção, comprovante, nota fiscal, troca de óleo, custo.
 Em Manutenções, use Registrar manutenção e próxima previsão. Selecione Agendada / futura ou Já realizada / histórico, escolha veículo e serviço e informe data ou KM, custo e outros campos aplicáveis. Clique em Registrar manutenção. Quando for agendamento, confira Próxima data e Horário agendado. Marque Enviar confirmação da manutenção ao motorista por WhatsApp e Enviar lembrete 1 dia antes quando quiser usar cada opção.
 No histórico, abra Concluir manutenção, confira data, KM, custo e oficina. Anexe comprovantes quando disponíveis e use Confirmar conclusão. PDF, JPG, JPEG, PNG e WEBP são aceitos até 15 MB por arquivo. O anexo é opcional.
 Para acrescentar arquivo mais tarde, use Comprovantes de manutenção no menu ou Anexar comprovante na linha da manutenção. Os avisos de troca de óleo dependem do controle de óleo e da quilometragem configurados.
