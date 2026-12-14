@@ -21,6 +21,7 @@ from services.contract_state_service import ContractStateService, ContractStateE
 from services.vehicle_state_service import VehicleStateService, VehicleStateError
 from services.pdf_service import gerar_pdf_contrato
 from services.signature_service import SignatureService, SignatureValidationError
+from services.whatsapp_catalog import CATALOG, public_origin, valid_link, mileage_params, maintenance_params, oil_params
 from services.communication_service import CommunicationService, CommunicationError
 from services.signature_provider_service import SignatureProviderService, SignatureProviderError
 from services.alert_service import sync_operational_alerts, maintenance_indicator
@@ -863,9 +864,36 @@ def motorista_atual_veiculo(vehicle):
   return Driver.query.filter_by(id=vehicle.current_driver_id,tenant_id=vehicle.tenant_id).first()
  # Fallback para bases antigas que ainda não possuem current_driver_id preenchido.
  contrato=Contract.query.filter(Contract.tenant_id==vehicle.tenant_id,Contract.vehicle_id==vehicle.id,Contract.status.in_(['Gerado','Enviado','Visualizado','Assinado','Ativo'])).order_by(Contract.id.desc()).first()
- return contrato.driver if contrato else None
+ return contrato.driver if contrato and contrato.driver and contrato.driver.tenant_id==vehicle.tenant_id else None
 
-def criar_mensagem_whatsapp(*, tenant_id, driver, body, message_type, related_entity, related_entity_id, scheduled_at=None, template_name=None, template_parameters=None):
+def _wa_link(link, cfg):
+ if not link or cfg.get('onboarding_mode')!='central': return link
+ from urllib.parse import urlsplit
+ parts=urlsplit(link)
+ try: origin=public_origin()
+ except CommunicationError: return ''  # validação bloqueia apenas o envio
+ return origin+parts.path+('?' + parts.query if parts.query else '')
+
+@app.context_processor
+def wa_catalog_context():
+ return {'wa_catalog':CATALOG,'wa_diagnostics':_wa_diagnostics}
+
+def _wa_diagnostics():
+ issues=[]
+ if not all(os.getenv(key,'').strip() for key in ('FF_WA_ACCESS_TOKEN','FF_WA_PHONE_NUMBER_ID','FF_WA_VERIFY_TOKEN','META_APP_SECRET')):
+  issues.append('Credenciais ou webhook da plataforma incompletos.')
+ if not os.getenv('FF_WA_WABA_ID','').strip(): issues.append('Conta da plataforma ausente para consulta do catálogo.')
+ try: public_origin()
+ except CommunicationError as exc: issues.append(str(exc))
+ return issues
+
+def _wa_mode(integration):
+ return getattr(integration,'central_mode',None) or ('central' if CommunicationService.is_central(integration) else 'own')
+
+def _wa_same_tenant(item):
+ return all(obj and obj.tenant_id==item.tenant_id for obj in (item.vehicle,item.driver))
+
+def criar_mensagem_whatsapp(*, tenant_id, driver, body, message_type, related_entity, related_entity_id, purpose=None, scheduled_at=None, template_name=None, template_parameters=None):
  telefone=normalize_phone(driver.telefone if driver else None)
  if not telefone:
   return None, None, 'Motorista sem telefone/WhatsApp válido.'
@@ -882,9 +910,10 @@ def criar_mensagem_whatsapp(*, tenant_id, driver, body, message_type, related_en
  )
  db.session.add(fila); db.session.flush()
  if scheduled_at:
+  fila.template_parameters=json.dumps(dict(mode=_wa_mode(integration),driver=driver.id,provider=provider_cfg,language=cfg.get('template_language') or 'pt_BR',params=template_parameters or []),ensure_ascii=False)
   return fila, None, None
  try:
-  result=CommunicationService().send_whatsapp(phone=telefone,message=body,integration=integration,template_name=template_name,template_language=cfg.get('template_language') or 'pt_BR',template_parameters=template_parameters or [])
+  result=CommunicationService().send_whatsapp(purpose=purpose or message_type,phone=telefone,message=body,integration=integration,template_name=template_name,template_language=cfg.get('template_language') or 'pt_BR',template_parameters=template_parameters or [])
   fila.provider=result.provider; fila.status=result.status; fila.external_id=result.external_id; fila.attempts=(fila.attempts or 0)+1
   fila.sent_at=agora_sao_paulo_naive() if result.status=='ENVIADA' else None
   db.session.add(MessageEvent(tenant_id=tenant_id,message_id=fila.id,event=result.status,description='Mensagem processada pelo provedor configurado.',created_at=agora_sao_paulo_naive()))
@@ -894,52 +923,140 @@ def criar_mensagem_whatsapp(*, tenant_id, driver, body, message_type, related_en
   db.session.add(MessageEvent(tenant_id=tenant_id,message_id=fila.id,event='FALHA',description=str(exc),created_at=agora_sao_paulo_naive()))
   return fila, None, str(exc)
 
+class _QueueStop(Exception):
+ def __init__(self,reason,*,invalid=False):
+  super().__init__(reason)
+  self.status='CANCELADA' if invalid else 'AGUARDANDO_MANUAL'
+
+class _QueueBusy(Exception):
+ # A baixa financeira pode já ter bloqueado a auditoria e estar aguardando a fila.
+ pass
+
+def _scheduled_billing(fila,cfg):
+ query=BillingAudit.query.filter_by(tenant_id=fila.tenant_id,id=fila.related_entity_id)
+ audit=query.populate_existing().with_for_update(skip_locked=True).first()
+ if not audit:
+  if query.first(): raise _QueueBusy
+  raise _QueueStop('Cobrança inexistente nesta locadora.',invalid=True)
+ if (audit.payment_status or '').upper()=='PAGO' or audit.paid_at:
+  raise _QueueStop('Cobrança já paga.',invalid=True)
+ if (not _billing_processing_enabled(fila.tenant_id,cfg) or not cfg.get('automation_enabled')
+     or not cfg.get('billing_automation_enabled',cfg.get('automatic_billing_enabled',False))):
+  raise _QueueStop('Automação ou processamento de cobranças desativado.',invalid=True)
+ contract=Contract.query.filter_by(tenant_id=fila.tenant_id,id=audit.contract_id).first()
+ if not contract or not _wa_same_tenant(contract) or contract.status not in ('Ativo','Assinado'):
+  raise _QueueStop('Contrato inativo ou vínculo incompatível com a locadora.',invalid=True)
+ start,end=_periodo_semana_tenant(fila.tenant_id,audit.billing_date)
+ if BillingAudit.query.filter_by(tenant_id=fila.tenant_id,contract_id=contract.id,payment_status='PAGO').filter(
+     BillingAudit.billing_date.between(start,end)).first():
+  raise _QueueStop('Competência já paga.',invalid=True)
+ if audit.payment_status!='PENDENTE' or audit.receipt_key or audit.closed_at:
+  raise _QueueStop('Revise o comprovante ou a situação da cobrança antes de enviar.')
+ if audit.message_id not in (None,fila.id):
+  raise _QueueStop('Outra mensagem vinculada à cobrança. Confira o histórico.')
+ return contract,audit
+
+def _scheduled_dispatch(fila,integration,cfg,now):
+ # Cancelar só quando a invalidade é conhecida. Não adivinhar o modo de filas antigas.
+ tenant=fila.tenant_id
+ purpose=fila.message_type
+ entity=fila.related_entity
+ audit=None
+ if _wa_mode(integration)=='off':
+  raise _QueueStop('WhatsApp desativado pela plataforma.',invalid=True)
+ if fila.channel!='whatsapp' or fila.external_id or fila.sent_at or fila.attempts:
+  raise _QueueStop('Verifique canal e tentativas anteriores antes de reenviar.')
+ try: snapshot=json.loads(fila.template_parameters or 'null')
+ except ValueError: snapshot=None
+ if isinstance(snapshot,dict) and snapshot.get('mode') in ('central','own','off') and snapshot['mode']!=_wa_mode(integration):
+  raise _QueueStop('Modo de envio alterado.',invalid=True)
+ if entity=='Cobranca' and purpose in ('lembrete_pagamento_semanal','cobranca','cobranca_semanal'):
+  contract,audit=_scheduled_billing(fila,cfg)
+  driver=contract.driver
+ elif entity=='Manutencao' and purpose=='lembrete_manutencao':
+  m=Maintenance.query.filter_by(id=fila.related_entity_id,tenant_id=tenant).first()
+  if (not m or not m.vehicle or m.vehicle.tenant_id!=tenant or m.status!='Ativa'
+      or not m.notificar_motorista or not m.lembrete_um_dia or m.notificacao_lembrete_id!=fila.id
+      or reminder_datetime(m)!=fila.scheduled_at):
+   raise _QueueStop('Manutenção inativa ou agendamento alterado.',invalid=True)
+  # reminder_datetime usa o horário local do compromisso menos um dia.
+  if now>=fila.scheduled_at+timedelta(days=1):
+   raise _QueueStop('Horário da manutenção já atingido.',invalid=True)
+  driver=motorista_atual_veiculo(m.vehicle)
+ elif entity=='Veiculo' and purpose=='solicitacao_km':
+  vehicle=Vehicle.query.filter_by(id=fila.related_entity_id,tenant_id=tenant).first()
+  driver=motorista_atual_veiculo(vehicle) if vehicle else None
+  if not cfg.get('automation_enabled') or not cfg.get('km_automation_enabled',cfg.get('automatic_km_enabled',False)):
+   raise _QueueStop('Automação de KM desativada.',invalid=True)
+ else:
+  raise _QueueStop('Finalidade ou entidade sem validação automática. Revise o agendamento.')
+
+ if not isinstance(snapshot,dict) or not all(k in snapshot for k in ('mode','driver','provider','language','params')):
+  raise _QueueStop('Fila histórica ou incompleta. Confirme modo, parâmetros e destinatário.')
+ if snapshot['mode']!=_wa_mode(integration):
+  raise _QueueStop('Modo original desconhecido.')
+ if (not driver or driver.tenant_id!=tenant or driver.id!=snapshot['driver'] or not fila.recipient
+     or normalize_phone(driver.telefone)!=fila.recipient):
+  raise _QueueStop('Vínculo ou destinatário alterado.',invalid=True)
+ if (snapshot['provider']!='business' or (cfg.get('provider') or 'web').lower()!='business'
+     or snapshot['language']!=(cfg.get('template_language') or 'pt_BR')):
+  raise _QueueStop('Provedor ou idioma não permite o envio automático atual.')
+ params=snapshot['params']
+ if not isinstance(params,list) or not fila.template_name:
+  raise _QueueStop('Confira o modelo e os parâmetros do agendamento.')
+ if audit:
+  link=_wa_link(url_comprovante_cobranca(audit),cfg) if audit.receipt_token else None
+  try:
+   purpose,expected,current=_billing_template(contract,audit,cfg,_audit_info(audit),link)
+  except CommunicationError as exc:
+   raise _QueueStop(str(exc)) from exc
+ elif purpose=='solicitacao_km':
+  req=MileageRequest.query.filter_by(tenant_id=tenant,vehicle_id=vehicle.id,driver_id=driver.id,status='Pendente').filter(
+   MileageRequest.expires_at>datetime.utcnow()).order_by(MileageRequest.id.desc()).first()
+  if not req or (req.contract_id and not Contract.query.filter_by(
+      id=req.contract_id,tenant_id=tenant,vehicle_id=vehicle.id,driver_id=driver.id).filter(Contract.status.in_(['Ativo','Assinado'])).first()):
+   raise _QueueStop('Solicitação de KM encerrada ou vínculo alterado.',invalid=True)
+  if cfg.get('inspection_automation_enabled'):
+   raise _QueueStop('Solicitação de KM encerrada ou substituída.',invalid=True)
+  expected=cfg.get('mileage_template_name')
+  current=mileage_params(driver,vehicle,_wa_link(url_for('registrar_quilometragem_publica',token=req.token,_external=True),cfg))
+ else:
+  expected=cfg.get('maintenance_reminder_template_name')
+  current=maintenance_params(driver,m.vehicle,m)
+  if not CommunicationService.is_central(integration):
+   expected=expected or cfg.get('maintenance_template_name')
+   current=[driver.nome,m.vehicle.marca_modelo or 'Veículo',m.vehicle.placa,m.tipo or 'Manutenção',
+            data_br(m.proxima_data),m.proxima_hora or 'a definir']
+ if fila.template_name!=expected or params!=current:
+  raise _QueueStop('O modelo ou os dados atuais divergem do agendamento. Revise antes do envio.')
+ return purpose,params,audit
+
 def processar_mensagens_agendadas(tenant_id=None, limit=100):
  now=agora_sao_paulo_naive()
  q=MessageQueue.query.filter(MessageQueue.status=='AGENDADA',MessageQueue.scheduled_at.isnot(None),MessageQueue.scheduled_at<=now)
  if tenant_id is not None: q=q.filter(MessageQueue.tenant_id==tenant_id)
- items=q.order_by(MessageQueue.scheduled_at.asc()).limit(limit).all()
+ items=q.order_by(MessageQueue.scheduled_at.asc()).limit(limit).with_for_update(skip_locked=True).all()
  processed=0
  for fila in items:
   integration=_effective_whatsapp(fila.tenant_id)
   cfg=CommunicationService.parse_config(integration)
-  # Freio de segurança: uma cobrança agendada nunca pode ser enviada se a
-  # automação de cobranças deste tenant estiver desligada no momento do envio.
-  # Isso também protege contra mensagens que ficaram na fila de um período em
-  # que a automação ainda estava habilitada.
-  eh_cobranca=(
-   (fila.message_type or '').strip().lower() in ('lembrete_pagamento_semanal','cobranca','cobranca_semanal')
-   or (fila.related_entity or '').strip().lower()=='cobranca'
-  )
-  billing_processing_enabled=bool(cfg.get('billing_processing_enabled',True))
-  billing_enabled=bool(cfg.get('billing_automation_enabled',cfg.get('automatic_billing_enabled',False)))
-  if eh_cobranca and fila.related_entity_id:
-   audit_pago=BillingAudit.query.filter_by(id=fila.related_entity_id,tenant_id=fila.tenant_id).first()
-   if audit_pago and (audit_pago.payment_status or 'PENDENTE').upper()=='PAGO':
-    fila.status='CANCELADA'; fila.updated_at=now
-    db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event='CANCELADA',description='Cobrança agendada cancelada porque o pagamento já foi baixado.',created_at=now))
-    processed+=1; continue
-  if eh_cobranca and not billing_processing_enabled:
-   fila.status='CANCELADA'; fila.updated_at=now
-   db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event='CANCELADA',description='Cobrança cancelada porque o processamento de cobranças está desabilitado para esta locadora.',created_at=now))
-   processed+=1; continue
-  if eh_cobranca and not billing_enabled:
-   fila.status='CANCELADA'; fila.updated_at=now
-   db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event='CANCELADA',description='Cobrança automática cancelada porque a automação de cobranças está desabilitada.',created_at=now))
-   processed+=1; continue
-  if (cfg.get('provider') or 'web').lower()!='business':
-   fila.status='AGUARDANDO_MANUAL'; fila.updated_at=now
-   db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event='AGUARDANDO_MANUAL',description='WhatsApp Web não permite envio agendado automático.',created_at=now))
-   processed+=1; continue
+  audit=None
+  now=agora_sao_paulo_naive()
   try:
-   try: params=json.loads(fila.template_parameters or '[]')
-   except Exception: params=[]
-   result=CommunicationService().send_whatsapp(phone=fila.recipient,message=fila.body,integration=integration,template_name=fila.template_name,template_language=cfg.get('template_language') or 'pt_BR',template_parameters=params)
-   fila.provider=result.provider; fila.status=result.status; fila.external_id=result.external_id; fila.attempts=(fila.attempts or 0)+1; fila.sent_at=now; fila.updated_at=now
-   db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event=result.status,description='Mensagem agendada enviada automaticamente.',created_at=now))
+   purpose,params,audit=_scheduled_dispatch(fila,integration,cfg,now)
+   result=CommunicationService().send_whatsapp(purpose=purpose,phone=fila.recipient,message=fila.body,integration=integration,template_name=fila.template_name,template_language=cfg.get('template_language') or 'pt_BR',template_parameters=params)
+   fila.provider=result.provider; fila.status=result.status; fila.external_id=result.external_id; fila.attempts=(fila.attempts or 0)+1; fila.sent_at=now if result.status=='ENVIADA' else None; fila.updated_at=now
+   db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event=result.status,description='Mensagem agendada processada pelo provedor.',created_at=now))
+  except _QueueBusy:
+   continue  # permanece AGENDADA para a próxima execução
+  except _QueueStop as stop:
+   fila.status=stop.status; fila.updated_at=now; fila.error_message=str(stop)
+   db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event=stop.status,description=str(stop),created_at=now))
   except CommunicationError as exc:
    fila.status='FALHA'; fila.error_message=str(exc); fila.attempts=(fila.attempts or 0)+1; fila.updated_at=now
    db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event='FALHA',description=str(exc),created_at=now))
+  if audit:
+   _record_billing_attempt(audit,fila,now)
   processed+=1
  db.session.commit()
  return processed
@@ -1817,7 +1934,7 @@ def investidores():
   if cfg_whatsapp.get('owner_portal_auto_invite_enabled'):
    ok_convite,msg_convite=enviar_acesso_portal_proprietario_whatsapp(x)
    if ok_convite:
-    flash('Convite para ativar o Portal do Proprietário enviado automaticamente pelo WhatsApp.','success')
+    flash('Convite do Portal do Proprietário aceito pela Meta.','success')
    else:
     flash('Proprietário cadastrado, mas o convite automático do portal não foi enviado: '+msg_convite+' Você pode reenviar manualmente em Acesso ao portal.','warning')
   return redirect(url_for('proprietario_financeiro',id=x.id))
@@ -1981,16 +2098,17 @@ def enviar_acesso_portal_motorista_whatsapp(driver):
  else:
   link=gerar_link_ativacao_portal_motorista(driver)
   instrucao='Abra o link para escolher seu e-mail e criar sua senha.'
+ link=_wa_link(link,cfg)
  params=[driver.nome or '',nome_locadora,link]
  body=f'Olá, {driver.nome}. A {nome_locadora} disponibilizou seu Portal do Motorista. {instrucao} Acesse: {link}'
  fila=MessageQueue(tenant_id=driver.tenant_id,channel='whatsapp',provider='whatsapp_business',recipient=telefone,recipient_name=driver.nome,message_type='acesso_portal_motorista',body=body,template_name=template_name,template_parameters=json.dumps(params,ensure_ascii=False),related_entity='Motorista',related_entity_id=driver.id,status='PENDENTE',created_at=agora_sao_paulo_naive(),updated_at=agora_sao_paulo_naive())
  db.session.add(fila); db.session.flush()
  try:
-  result=CommunicationService().send_whatsapp(phone=telefone,message=body,integration=integration,template_name=template_name,template_language=cfg.get('template_language') or 'pt_BR',template_parameters=params)
+  result=CommunicationService().send_whatsapp(purpose=fila.message_type,phone=telefone,message=body,integration=integration,template_name=template_name,template_language=cfg.get('template_language') or 'pt_BR',template_parameters=params)
   fila.provider=result.provider; fila.status=result.status; fila.external_id=result.external_id; fila.attempts=(fila.attempts or 0)+1; fila.sent_at=agora_sao_paulo_naive() if result.status=='ENVIADA' else None
   db.session.add(MessageEvent(tenant_id=driver.tenant_id,message_id=fila.id,event=result.status,description='Acesso ao Portal do Motorista processado pelo WhatsApp.',created_at=agora_sao_paulo_naive()))
   db.session.commit()
-  return (True,'Link do Portal do Motorista enviado pelo WhatsApp.') if result.status=='ENVIADA' else (False,f'O WhatsApp retornou status {result.status}.')
+  return (True,'Convite aceito pela Meta. Confira a entrega no histórico.') if result.status in ('ACEITA_META','ENVIADA') else (False,f'O WhatsApp retornou status {result.status}.')
  except CommunicationError as exc:
   fila.status='FALHA'; fila.error_message=str(exc); fila.attempts=(fila.attempts or 0)+1
   db.session.add(MessageEvent(tenant_id=driver.tenant_id,message_id=fila.id,event='FALHA',description=str(exc),created_at=agora_sao_paulo_naive()))
@@ -2311,6 +2429,7 @@ def enviar_acesso_portal_proprietario_whatsapp(investor):
  else:
   link=gerar_link_ativacao_portal_proprietario(investor)
   instrucao='Abra o link para escolher seu e-mail de acesso e criar sua senha.'
+ link=_wa_link(link,cfg)
  params=[investor.nome or '',nome_locadora,link]
  body=(f'Olá, {investor.nome}. A {nome_locadora} disponibilizou seu Portal do Proprietário. '
        f'{instrucao} Acesse: {link}')
@@ -2323,7 +2442,7 @@ def enviar_acesso_portal_proprietario_whatsapp(investor):
  )
  db.session.add(fila); db.session.flush()
  try:
-  result=CommunicationService().send_whatsapp(
+  result=CommunicationService().send_whatsapp(purpose=fila.message_type,
    phone=telefone,message=body,integration=integration,template_name=template_name,
    template_language=cfg.get('template_language') or 'pt_BR',template_parameters=params,
   )
@@ -2336,8 +2455,8 @@ def enviar_acesso_portal_proprietario_whatsapp(investor):
    created_at=agora_sao_paulo_naive(),
   ))
   db.session.commit()
-  if result.status=='ENVIADA':
-   return True,'Link do Portal do Proprietário enviado pelo WhatsApp.'
+  if result.status in ('ACEITA_META','ENVIADA'):
+   return True,'Convite aceito pela Meta. Confira a entrega no histórico.'
   return False,f'O WhatsApp retornou status {result.status}.'
  except CommunicationError as exc:
   fila.status='FALHA'; fila.error_message=str(exc); fila.attempts=(fila.attempts or 0)+1
@@ -2375,7 +2494,7 @@ def redefinir_acesso_proprietario(id):
  db.session.commit()
  ok,msg=enviar_acesso_portal_proprietario_whatsapp(investor)
  if ok:
-  flash('Acesso anterior invalidado. Novo link de ativação enviado pelo WhatsApp.','success')
+  flash('Acesso anterior invalidado. A Meta aceitou o novo convite.','success')
  else:
   flash('Acesso anterior invalidado, mas o WhatsApp não foi enviado: '+msg,'warning')
  return redirect(url_for('acesso_proprietario',id=id))
@@ -3187,7 +3306,7 @@ def configurar_oleo(id):
 @app.route('/veiculos/<int:id>/solicitar-km',methods=['POST'])
 @login_required
 def solicitar_km(id):
- v=Vehicle.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ v=Vehicle.query.filter_by(id=id,tenant_id=tid()).with_for_update().first_or_404()
  d=motorista_atual_veiculo(v)
  # Seleção manual permanece como fallback para veículos sem contrato vigente.
  if not d and request.form.get('driver_id'):
@@ -3205,41 +3324,35 @@ def solicitar_km(id):
  req=active_request(v.id,d.id)
  if not req:
   req=MileageRequest(tenant_id=tid(),vehicle_id=v.id,driver_id=d.id,contract_id=v.current_contract_id,token=uuid.uuid4().hex+uuid.uuid4().hex,expires_at=datetime.utcnow()+timedelta(days=7),previous_km=v.km_atual)
-  db.session.add(req); db.session.commit()
+  db.session.add(req); db.session.flush()
  if channel in ('push','both'):
+  db.session.commit()
   access=DriverAccess.query.filter_by(tenant_id=tid(),driver_id=d.id,ativo=True).first()
   accepted,failed=send_driver_push(tid(),d.id,access.id,req.id) if access else (0,0)
   flash(f'Push: {accepted} dispositivo(s) aceito(s), {failed} falha(s).' if accepted or failed else 'Nenhum dispositivo push ativo para este motorista.', 'success' if accepted else 'warning')
   if channel=='push': return redirect(url_for('veiculos'))
- link=url_for('registrar_quilometragem_publica',token=req.token,_external=True)
- mensagem=f'Olá, {d.nome}! Precisamos da quilometragem atual do veículo {v.placa}. Abra o link, tire uma foto do painel e informe o km: {link}'
- integration=_effective_whatsapp(tid())
- cfg=CommunicationService.parse_config(integration)
- template_name=(cfg.get('mileage_template_name') or '').strip() or None
- template_params=[d.nome,v.marca_modelo or 'Veículo',v.placa,link]
- provider_cfg=(cfg.get('provider') or 'web').lower()
- fila=MessageQueue(
-  tenant_id=tid(),channel='whatsapp',provider='whatsapp_business' if provider_cfg=='business' else 'whatsapp_web',recipient=telefone,
-  recipient_name=d.nome,message_type='solicitacao_km',body=mensagem,template_name=template_name,template_parameters=json.dumps(template_params,ensure_ascii=False),
-  related_entity='Veiculo',related_entity_id=v.id,status='PENDENTE',
-  created_at=agora_sao_paulo_naive(),updated_at=agora_sao_paulo_naive(),
- )
- db.session.add(fila); db.session.flush()
- try:
-  result=CommunicationService().send_whatsapp(phone=telefone,message=mensagem,integration=integration,template_name=template_name,template_language=cfg.get('template_language') or 'pt_BR',template_parameters=template_params)
-  fila.provider=result.provider; fila.status=result.status; fila.external_id=result.external_id
-  fila.attempts=(fila.attempts or 0)+1; fila.sent_at=agora_sao_paulo_naive() if result.status=='ENVIADA' else None
-  db.session.add(MessageEvent(tenant_id=tid(),message_id=fila.id,event=result.status,description='Solicitação de quilometragem processada pelo provedor configurado.',created_at=agora_sao_paulo_naive()))
-  db.session.commit()
-  if result.redirect_url:
-   return redirect(result.redirect_url)
-  flash('Solicitação de quilometragem enviada automaticamente pela WhatsApp Business Platform.','success')
-  return redirect(url_for('veiculos'))
- except CommunicationError as exc:
-  fila.status='FALHA'; fila.error_message=str(exc); fila.attempts=(fila.attempts or 0)+1
-  db.session.add(MessageEvent(tenant_id=tid(),message_id=fila.id,event='FALHA',description=str(exc),created_at=agora_sao_paulo_naive()))
-  db.session.commit(); flash(str(exc),'danger')
-  return redirect(url_for('veiculos'))
+  Vehicle.query.filter_by(id=v.id,tenant_id=tid()).with_for_update().one()
+ _,cfg=_automation_cfg(tid())
+ fila,redirect_url,err=_send_mileage(req,d,v,cfg)
+ db.session.commit()
+ if redirect_url: return redirect(redirect_url)
+ flash(err or 'Solicitação de KM aceita pela Meta. Confira a entrega no histórico.','warning' if err else 'success')
+ return redirect(url_for('veiculos'))
+
+def _send_mileage(req,d,v,cfg):
+ if (req.driver_id!=d.id or req.vehicle_id!=v.id or req.tenant_id!=v.tenant_id or d.tenant_id!=v.tenant_id):
+  return None,None,'Solicitação de KM incompatível com a locadora.'
+ recent=MessageQueue.query.filter_by(tenant_id=v.tenant_id,message_type='solicitacao_km',
+  related_entity='Veiculo',related_entity_id=v.id,recipient=normalize_phone(d.telefone)).filter(
+  MessageQueue.created_at>=agora_sao_paulo_naive()-timedelta(seconds=30),
+  MessageQueue.status.in_(['PENDENTE','ACEITA_META','ENVIADA','ENTREGUE','LIDA']),
+  MessageQueue.body.contains(req.token)).first()
+ if recent: return None,None,'Solicitação já processada. Confira o histórico.'
+ link=_wa_link(url_for('registrar_quilometragem_publica',token=req.token,_external=True),cfg)
+ body=f'Olá, {d.nome}! Precisamos da quilometragem atual do veículo {v.placa}. Abra o link, tire uma foto do painel e informe o km: {link}'
+ return criar_mensagem_whatsapp(tenant_id=v.tenant_id,driver=d,body=body,message_type='solicitacao_km',
+  related_entity='Veiculo',related_entity_id=v.id,template_name=cfg.get('mileage_template_name') or None,
+  template_parameters=mileage_params(d,v,link))
 
 @app.route('/km/<token>',methods=['GET','POST'])
 def registrar_quilometragem_publica(token):
@@ -3934,7 +4047,7 @@ def configuracoes_automacoes():
   })
   if _central_whatsapp_enabled(tid()) or cfg.get('provider')=='off':
    raw=CommunicationService.raw_config(item)
-   for key in ('provider','onboarding_mode',*CommunicationService.central_templates().keys()):
+   for key in ('provider','onboarding_mode','access_token','verify_token','business_account_id','phone_number_id','graph_version',*CommunicationService.central_templates().keys()):
     if key in raw: cfg[key]=raw[key]
     else: cfg.pop(key,None)
   item.configuracao=json.dumps(cfg,ensure_ascii=False); db.session.commit(); flash('Automações atualizadas.','success'); return redirect(url_for('configuracoes_automacoes'))
@@ -4354,13 +4467,13 @@ def cobranca_whatsapp(id):
  db.session.commit()
  if err: flash('Não foi possível enviar a cobrança: '+err,'danger')
  elif redirect_url: return redirect(redirect_url)
- else: flash('Lembrete de cobrança enviado pelo provedor configurado.','success')
+ else: flash('Lembrete aceito pela Meta. Confira a entrega no histórico.','success')
  return redirect(url_for('cobrancas'))
 
 
 def enviar_contrato_whatsapp_automatico(c, user_id=None):
  """Envia o contrato automaticamente após a geração sem comprometer a criação do contrato."""
- if not c or not c.driver or not c.vehicle or not c.arquivo_pdf:
+ if not c or not _wa_same_tenant(c) or not c.arquivo_pdf:
   return False,'Contrato sem dados suficientes para envio automático.'
 
  ja_enviado=MessageQueue.query.filter(
@@ -4368,7 +4481,7 @@ def enviar_contrato_whatsapp_automatico(c, user_id=None):
   MessageQueue.related_entity=='Contrato',
   MessageQueue.related_entity_id==c.id,
   MessageQueue.message_type=='contrato',
-  MessageQueue.status.in_(['ENVIADA','PENDENTE','AGENDADA'])
+  MessageQueue.status.in_(['ACEITA_META','ENVIADA','ENTREGUE','LIDA','PENDENTE','AGENDADA'])
  ).order_by(MessageQueue.id.desc()).first()
  if ja_enviado:
   return True,'Contrato já possui envio de WhatsApp registrado.'
@@ -4388,7 +4501,7 @@ def enviar_contrato_whatsapp_automatico(c, user_id=None):
   return False,'Contrato gerado, mas o template de contrato do WhatsApp não está configurado.'
 
  codigo_publico=garantir_codigo_publico_contrato(c)
- link=url_for('contrato_publico',codigo=codigo_publico,_external=True)
+ link=_wa_link(url_for('contrato_publico',codigo=codigo_publico,_external=True),cfg)
  mensagem=(f'Olá, {c.driver.nome}! Segue o contrato {c.numero_contrato} referente ao veículo '
            f'{c.vehicle.marca_modelo} - placa {c.vehicle.placa}. Clique no link para visualizar o documento oficial: {link}')
  template_parameters=[
@@ -4410,7 +4523,7 @@ def enviar_contrato_whatsapp_automatico(c, user_id=None):
  db.session.flush()
 
  try:
-  result=CommunicationService().send_whatsapp(
+  result=CommunicationService().send_whatsapp(purpose=fila.message_type,
    phone=telefone,message=mensagem,integration=integration,
    template_name=template_name,
    template_language=cfg.get('template_language') or 'pt_BR',
@@ -4420,7 +4533,7 @@ def enviar_contrato_whatsapp_automatico(c, user_id=None):
   fila.status=result.status
   fila.external_id=result.external_id
   fila.attempts=(fila.attempts or 0)+1
-  fila.sent_at=agora_sao_paulo_naive() if result.status in ('ENVIADA','ACEITA_META') else None
+  fila.sent_at=agora_sao_paulo_naive() if result.status=='ENVIADA' else None
   fila.updated_at=agora_sao_paulo_naive()
   db.session.add(MessageEvent(
    tenant_id=c.tenant_id,message_id=fila.id,event=result.status,
@@ -4552,7 +4665,7 @@ def contratos():
    return redirect(url_for('contratos'))
   enviado_auto,mensagem_auto=enviar_contrato_whatsapp_automatico(c,user_id=current_user.id)
   if enviado_auto:
-   flash(f'Contrato {c.numero_contrato} gerado; veículo {v.placa} reservado e contrato enviado automaticamente pelo WhatsApp.','success')
+   flash(f'Contrato {c.numero_contrato} gerado; veículo {v.placa} reservado e mensagem de contrato aceita pela Meta.','success')
   else:
    flash(f'Contrato {c.numero_contrato} gerado; veículo {v.placa} reservado.','success')
    flash(mensagem_auto,'warning')
@@ -4749,6 +4862,7 @@ def contrato_texto(id):
 @login_required
 def contrato_whatsapp(id):
  c=Contract.query.options(joinedload(Contract.driver),joinedload(Contract.vehicle)).filter_by(id=id,tenant_id=tid()).first_or_404()
+ if not _wa_same_tenant(c): abort(404)
  if not c.arquivo_pdf:
   flash('Gere e armazene o PDF antes de enviá-lo.','warning')
   return redirect(url_for('contrato_detalhe',id=id))
@@ -4756,13 +4870,12 @@ def contrato_whatsapp(id):
  if not telefone:
   flash('O motorista não possui telefone válido cadastrado.','danger')
   return redirect(url_for('contrato_detalhe',id=id))
+ integration,cfg=_automation_cfg(tid())
  codigo_publico=garantir_codigo_publico_contrato(c)
- link=url_for('contrato_publico',codigo=codigo_publico,_external=True)
+ link=_wa_link(url_for('contrato_publico',codigo=codigo_publico,_external=True),cfg)
  mensagem=(f'Olá, {c.driver.nome}! Segue o contrato {c.numero_contrato} referente ao veículo '
            f'{c.vehicle.marca_modelo} - placa {c.vehicle.placa}. Clique no link para visualizar o documento oficial: {link}')
  db.session.commit()  # Preserve public link before external call.
- integration=_effective_whatsapp(tid())
- cfg=CommunicationService.parse_config(integration)
  provider_cfg=(cfg.get('provider') or 'web').lower()
  template_name=(cfg.get('contract_template_name') or '').strip() or None
  template_parameters=[
@@ -4781,7 +4894,7 @@ def contrato_whatsapp(id):
  )
  db.session.add(fila); db.session.flush()
  try:
-  result=CommunicationService().send_whatsapp(
+  result=CommunicationService().send_whatsapp(purpose=fila.message_type,
    phone=telefone,
    message=mensagem,
    integration=integration,
@@ -4946,7 +5059,7 @@ def assinar_contrato_publico(codigo):
   try:
    integration=_effective_whatsapp(c.tenant_id)
    cfg_portal=CommunicationService.parse_config(integration)
-   if c.driver and bool(cfg_portal.get('driver_portal_auto_invite_enabled',False)):
+   if _wa_same_tenant(c) and bool(cfg_portal.get('driver_portal_auto_invite_enabled',False)):
     ok_portal,msg_portal=enviar_acesso_portal_motorista_whatsapp(c.driver)
     if not ok_portal:
      app.logger.warning('Contrato %s assinado, mas convite do Portal do Motorista falhou: %s',c.id,msg_portal)
@@ -5485,7 +5598,7 @@ def manutencoes():
     integration=_effective_whatsapp(tid())
     cfg=CommunicationService.parse_config(integration)
     template_name=(cfg.get('maintenance_template_name') or '').strip() or None
-    params=[d.nome,v.marca_modelo or 'Veículo',v.placa,m.tipo or 'Manutenção',data_br(m.proxima_data) if m.proxima_data else 'a definir',m.proxima_hora or 'a definir']
+    params=maintenance_params(d,v,m) if CommunicationService.is_central(integration) else [d.nome,v.marca_modelo or 'Veículo',v.placa,m.tipo or 'Manutenção',data_br(m.proxima_data) if m.proxima_data else 'a definir',m.proxima_hora or 'a definir']
     body=maintenance_message(driver_name=d.nome,vehicle=v,maintenance=m,reminder=False)
     fila,redirect_whatsapp,err=criar_mensagem_whatsapp(tenant_id=tid(),driver=d,body=body,message_type='manutencao_agendada',related_entity='Manutencao',related_entity_id=m.id,template_name=template_name,template_parameters=params)
     if fila: m.notificacao_agendamento_id=fila.id
@@ -5493,7 +5606,9 @@ def manutencoes():
     if m.lembrete_um_dia and m.proxima_data:
      reminder_at=reminder_datetime(m)
      if reminder_at and reminder_at>agora_sao_paulo_naive():
-      reminder_template=(cfg.get('maintenance_reminder_template_name') or template_name or '').strip() or None
+      reminder_template=cfg.get('maintenance_reminder_template_name') or None
+      if not CommunicationService.is_central(integration):
+       reminder_template=reminder_template or template_name
       reminder_body=maintenance_message(driver_name=d.nome,vehicle=v,maintenance=m,reminder=True)
       rfila,_,_=criar_mensagem_whatsapp(tenant_id=tid(),driver=d,body=reminder_body,message_type='lembrete_manutencao',related_entity='Manutencao',related_entity_id=m.id,scheduled_at=reminder_at,template_name=reminder_template,template_parameters=params)
       if rfila: m.notificacao_lembrete_id=rfila.id
@@ -5714,7 +5829,7 @@ def enviar_vistoria_whatsapp_automatico(item):
  1 motorista, 2 locadora, 3 veículo, 4 placa, 5 link da vistoria, 6 intervalo dos lembretes (horas).
  A criação/regravação da vistoria nunca é desfeita se o WhatsApp falhar.
  """
- if not item or not item.driver or not item.vehicle:
+ if not item or not _wa_same_tenant(item):
   return False,'Vistoria criada, mas faltam dados do motorista ou veículo para o envio.'
  telefone=normalize_phone(item.driver.telefone)
  if not telefone:
@@ -5726,7 +5841,9 @@ def enviar_vistoria_whatsapp_automatico(item):
  template_name=(cfg.get('inspection_template_name') or '').strip() or None
  if not template_name:
   return False,'Vistoria criada, mas o template de vistoria do WhatsApp não está configurado.'
- link=url_for('vistoria_publica',token=item.token,_external=True)
+ if CommunicationService.is_central(integration) and item.tipo_vistoria!='fotos':
+  return False,'Vistoria central disponível somente para fotos guiadas.'
+ link=_wa_link(url_for('vistoria_publica',token=item.token,_external=True),cfg)
  tenant=Tenant.query.filter_by(id=item.tenant_id).first()
  nome_locadora=(
   (((tenant.nome_fantasia if tenant else '') or '').strip())
@@ -5755,7 +5872,7 @@ def enviar_vistoria_whatsapp_automatico(item):
  )
  db.session.add(fila); db.session.flush()
  try:
-  result=CommunicationService().send_whatsapp(
+  result=CommunicationService().send_whatsapp(purpose=fila.message_type,
    phone=telefone,message=mensagem,integration=integration,
    template_name=template_name,
    template_language=cfg.get('template_language') or 'pt_BR',
@@ -5767,12 +5884,12 @@ def enviar_vistoria_whatsapp_automatico(item):
   fila.updated_at=agora_sao_paulo_naive()
   db.session.add(MessageEvent(
    tenant_id=item.tenant_id,message_id=fila.id,event=result.status,
-   description='Link da vistoria enviado automaticamente pelo WhatsApp.',
+   description='Solicitação de vistoria aceita pela Meta.',
    created_at=agora_sao_paulo_naive()
   ))
   db.session.commit()
-  if result.status=='ENVIADA':
-   return True,'Vistoria criada e link enviado automaticamente pelo WhatsApp.'
+  if result.status in ('ACEITA_META','ENVIADA'):
+   return True,'Vistoria criada. Solicitação aceita pela Meta.'
   return False,f'Vistoria criada, mas o WhatsApp retornou status {result.status}.'
  except CommunicationError as exc:
   fila.status='FALHA'; fila.error_message=str(exc); fila.attempts=(fila.attempts or 0)+1; fila.updated_at=agora_sao_paulo_naive()
@@ -6008,7 +6125,7 @@ def rejeitar_vistoria(id):
  db.session.commit()
  ok_envio,msg_envio=enviar_vistoria_whatsapp_automatico(item)
  if ok_envio:
-  flash('Nova vistoria solicitada. O link foi enviado automaticamente pelo WhatsApp.','success')
+  flash('Nova vistoria solicitada. A Meta aceitou a mensagem. Confira a entrega no histórico.','success')
  else:
   flash('Nova vistoria solicitada e novo link gerado. '+msg_envio,'warning')
  return redirect(url_for('vistorias'))
@@ -6261,26 +6378,21 @@ def alerta_whatsapp_motorista(id):
   v=m.vehicle if m else None
  elif a.entidade=='Veículo':
   v=Vehicle.query.filter_by(id=a.entidade_id,tenant_id=tid()).first()
- if not v:
+ if a.resolvido_em or (m and m.status!='Ativa') or not v or v.tenant_id!=tid():
   flash('Este alerta não possui veículo associado.','warning'); return redirect(url_for('alertas'))
  d=motorista_atual_veiculo(v)
  if not d:
   flash('O veículo não possui motorista vinculado a contrato vigente.','warning'); return redirect(url_for('alertas'))
- if m:
-  body=maintenance_message(driver_name=d.nome,vehicle=v,maintenance=m,reminder=False)
-  msg_type='alerta_manutencao'
- else:
-  body=f'Olá, {d.nome}! A locadora identificou um alerta no veículo {v.marca_modelo or "Veículo"} — {v.placa}: {a.titulo}. {a.mensagem}'
-  msg_type='alerta_veiculo'
+ body=_alert_body(a,d,v)
+ msg_type='alerta_manutencao' if m else 'alerta_veiculo'
  integration=_effective_whatsapp(tid())
  cfg=CommunicationService.parse_config(integration)
- template_name=(cfg.get('maintenance_template_name') or '').strip() or None
- params=[d.nome,v.marca_modelo or 'Veículo',v.placa,m.tipo or 'Manutenção',data_br(m.proxima_data) if m and m.proxima_data else 'a definir',m.proxima_hora or 'a definir'] if m else [d.nome,v.marca_modelo or 'Veículo',v.placa,a.titulo or 'Alerta',a.mensagem or '','a definir']
- fila,redirect_url,err=criar_mensagem_whatsapp(tenant_id=tid(),driver=d,body=body,message_type=msg_type,related_entity=a.entidade or 'Alerta',related_entity_id=a.entidade_id or a.id,template_name=template_name,template_parameters=params)
+ purpose,template_name,params=_alert_template(a,m,cfg,d,v)
+ fila,redirect_url,err=criar_mensagem_whatsapp(tenant_id=tid(),driver=d,body=body,message_type=msg_type,related_entity=a.entidade or 'Alerta',related_entity_id=a.entidade_id or a.id,purpose=purpose,template_name=template_name,template_parameters=params)
  db.session.commit()
  if err: flash('Não foi possível enviar o alerta: '+err,'danger')
  elif redirect_url: return redirect(redirect_url)
- else: flash('Alerta enviado ao motorista pelo WhatsApp Business.','success')
+ else: flash('Alerta aceito pela Meta. Confira a entrega no histórico.','success')
  return redirect(url_for('alertas'))
 
 @app.route('/alertas/<int:id>/lido',methods=['POST'])
@@ -6408,14 +6520,19 @@ def cobranca_vence_hoje(contract):
  dia=_normalizar_dia_semana(contract.dia_vencimento)
  return dia is not None and dia==datetime.now(SAO_PAULO).weekday()
 
-def mensagem_cobranca_semanal(contract, info, comprovante_url=None):
+def _billing_due(contract,audit):
+ weekday=_normalizar_dia_semana(contract.dia_vencimento)
+ if weekday is None or not audit.billing_date: return None
+ return audit.billing_date+timedelta(days=weekday-audit.billing_date.weekday())
+
+def mensagem_cobranca_semanal(contract, info, comprovante_url=None, due=None):
  motorista=contract.driver.nome if contract.driver else 'Motorista'
  veiculo=contract.vehicle.placa if contract.vehicle else 'veículo contratado'
  linhas=[
   f'Olá, {motorista}!',
   '',
   f'Lembrete de pagamento semanal do veículo {veiculo}.',
-  f'Vencimento: {"hoje" if cobranca_vence_hoje(contract) else "toda "+str(contract.dia_vencimento or "semana")}.',
+  f'Vencimento: {data_br(due) if due else contract.dia_vencimento or "semanal"}.',
   f'Valor semanal: R$ {moeda_br(info["valor_base"])}.',
  ]
  if info.get('usa_excesso'):
@@ -6430,9 +6547,9 @@ def mensagem_cobranca_semanal(contract, info, comprovante_url=None):
  linhas += ['', 'Obrigado.']
  return '\n'.join(linhas)
 
-def _cobranca_template_params(contract,info,comprovante_url=None,include_link=True):
+def _cobranca_template_params(contract,info,comprovante_url=None,include_link=True,*,due=None):
  d=contract.driver; v=contract.vehicle
- vencimento='hoje' if cobranca_vence_hoje(contract) else str(contract.dia_vencimento or 'semanal')
+ vencimento=due.strftime('%d/%m/%Y') if due else ('hoje' if cobranca_vence_hoje(contract) else str(contract.dia_vencimento or 'semanal'))
  if info.get('usa_excesso'):
   # cobranca_semanal_excesso_com_comprovante (pt_BR)
   # 1 motorista, 2 veículo, 3 placa, 4 aluguel, 5 km período, 6 limite,
@@ -6519,34 +6636,74 @@ def _audit_info(audit):
   'usa_excesso':Decimal(str(audit.excess_amount or 0))>0,
  }
 
+def _billing_template(contract,audit,cfg,info,link):
+ excess=info['usa_excesso']
+ central=cfg.get('onboarding_mode')=='central'
+ purpose='pagamento_excesso' if excess else 'lembrete_pagamento_semanal'
+ due=None
+ if central:
+  due=_billing_due(contract,audit)
+  if not due:
+   raise CommunicationError('Confirme o dia de vencimento semanal do contrato.')
+  if not valid_link(link):
+   link=None
+   if excess and due.weekday()!=0:
+    raise CommunicationError('Excesso sem comprovante exige vencimento na segunda-feira.')
+   purpose='excesso_sem_link' if excess else 'pagamento_sem_link'
+ name=cfg.get(CATALOG[purpose].setting) or None
+ params=_cobranca_template_params(contract,info,link,due=due)
+ if purpose=='excesso_sem_link':
+  params=params[:2]+params[3:9]
+ return purpose,name,params
+
 def _enviar_cobranca_audit(contract,audit,cfg):
+ if not audit or audit.tenant_id!=contract.tenant_id or audit.contract_id!=contract.id or not _wa_same_tenant(contract):
+  return None,None,'Cobrança incompatível com o contrato ou locadora.'
+ _,cfg=_automation_cfg(contract.tenant_id)
  if not _billing_processing_enabled(contract.tenant_id,cfg):
   return None,None,'O processamento de cobranças está desabilitado para esta locadora.'
- if not audit or (audit.payment_status or 'PENDENTE').upper()=='PAGO':
+ if (audit.payment_status or 'PENDENTE').upper()=='PAGO':
   return None,None,'Esta cobrança já está baixada como paga.'
  info=_audit_info(audit)
- comprovante_url=url_comprovante_cobranca(audit)
- body=audit.body or mensagem_cobranca_semanal(contract,info,comprovante_url)
- template_name=((cfg.get('payment_excess_template_name') if info.get('usa_excesso') else cfg.get('payment_template_name')) or '').strip() or audit.template_name
- params=_cobranca_template_params(contract,info,comprovante_url,include_link=True)
- fila,redirect_url,err=criar_mensagem_whatsapp(tenant_id=contract.tenant_id,driver=contract.driver,body=body,message_type='lembrete_pagamento_semanal',related_entity='Cobranca',related_entity_id=audit.id,template_name=template_name,template_parameters=params)
+ if audit.last_reminder_at and agora_sao_paulo_naive()-audit.last_reminder_at<timedelta(seconds=30):
+  return None,None,'Cobrança processada recentemente. Confira o histórico.'
+ link=_wa_link(url_comprovante_cobranca(audit),cfg)
+ body=mensagem_cobranca_semanal(contract,info,link,due=_billing_due(contract,audit))
+ if not audit.body: audit.body=body
+ try:
+  purpose,template_name,params=_billing_template(contract,audit,cfg,info,link)
+ except CommunicationError as exc:
+  audit.status='FALHA'; audit.error_message=str(exc)
+  return None,None,str(exc)
+ fila,redirect_url,err=criar_mensagem_whatsapp(tenant_id=contract.tenant_id,driver=contract.driver,body=body,message_type='lembrete_pagamento_semanal',purpose=purpose,related_entity='Cobranca',related_entity_id=audit.id,template_name=template_name,template_parameters=params)
  now=agora_sao_paulo_naive()
- if fila:
-  audit.message_id=fila.id; audit.provider=fila.provider; audit.status=fila.status; audit.external_id=fila.external_id; audit.error_message=fila.error_message
-  audit.reminder_count=(audit.reminder_count or 0)+1; audit.last_reminder_at=now
+ if fila: _record_billing_attempt(audit,fila,now)
  return fila,redirect_url,err
 
+def _record_billing_attempt(audit,fila,now):
+ audit.template_name=fila.template_name
+ audit.message_id=fila.id
+ audit.provider=fila.provider
+ audit.status=fila.status
+ audit.external_id=fila.external_id
+ audit.error_message=fila.error_message
+ audit.reminder_count=(audit.reminder_count or 0)+1
+ audit.last_reminder_at=now
+
 def gerar_e_enviar_cobranca(contract,automatico=False):
+ if not _wa_same_tenant(contract):
+  return None,None,None,'Contrato incompatível com a locadora.'
+ Contract.query.filter_by(id=contract.id,tenant_id=contract.tenant_id).with_for_update().one()
  integration,cfg=_automation_cfg(contract.tenant_id)
+ if cfg.get('provider')=='off':
+  return None,None,None,'WhatsApp desativado pela plataforma.'
  if not _billing_processing_enabled(contract.tenant_id,cfg):
   return None,None,None,'O processamento de cobranças está desabilitado para esta locadora.'
- info=calcular_cobranca_semanal(contract)
  # Segunda barreira de segurança para chamadas automáticas diretas. O envio
  # manual pelo botão da tela continua permitido mesmo com a automação desligada.
  if automatico and not cfg.get('billing_automation_enabled',cfg.get('automatic_billing_enabled',False)):
   return None,None,None,'Automação de cobranças desabilitada.'
  provider=(cfg.get('provider') or 'web').lower()
- template_name=((cfg.get('payment_excess_template_name') if info.get('usa_excesso') else cfg.get('payment_template_name')) or '').strip() or None
  hoje=datetime.now(_tenant_zone(contract.tenant_id)).date()
  inicio_semana,fim_semana=_periodo_semana_tenant(contract.tenant_id,hoje)
  pago_semana=BillingAudit.query.filter(
@@ -6569,26 +6726,10 @@ def gerar_e_enviar_cobranca(contract,automatico=False):
  ).order_by(BillingAudit.billing_date.desc(),BillingAudit.id.desc()).first()
  if not audit:
   audit=BillingAudit.query.filter_by(tenant_id=contract.tenant_id,contract_id=contract.id,billing_date=hoje).order_by(BillingAudit.id.desc()).first()
- if audit:
-  # Mantém o registro já pago intacto. Para pendentes, atualiza a fotografia da
-  # cobrança antes do reenvio, sem criar uma segunda competência financeira.
-  if (audit.payment_status or 'PENDENTE').upper()!='PAGO':
-   audit.driver_name=contract.driver.nome if contract.driver else None
-   audit.vehicle_label=contract.vehicle.marca_modelo if contract.vehicle else None
-   audit.plate=contract.vehicle.placa if contract.vehicle else None
-   audit.base_amount=info['valor_base']; audit.km_period=info.get('km_periodo'); audit.km_limit=info.get('limite_km')
-   audit.km_excess=info.get('km_excedente') or 0; audit.excess_rate=contract.valor_km_excedente or 0
-   audit.excess_amount=info.get('valor_excesso') or 0; audit.total_amount=info['total']; audit.template_name=template_name
-   audit.provider='whatsapp_business' if provider=='business' else 'whatsapp_web'
-   comprovante_url=url_comprovante_cobranca(audit)
-   audit.body=mensagem_cobranca_semanal(contract,info,comprovante_url)
-  else:
-   return None,audit,None,'Esta cobrança já está baixada como paga.'
- else:
-  audit=BillingAudit(tenant_id=contract.tenant_id,contract_id=contract.id,driver_name=contract.driver.nome if contract.driver else None,vehicle_label=contract.vehicle.marca_modelo if contract.vehicle else None,plate=contract.vehicle.placa if contract.vehicle else None,billing_date=hoje,base_amount=info['valor_base'],km_period=info.get('km_periodo'),km_limit=info.get('limite_km'),km_excess=info.get('km_excedente') or 0,excess_rate=contract.valor_km_excedente or 0,excess_amount=info.get('valor_excesso') or 0,total_amount=info['total'],body='',template_name=template_name,provider='whatsapp_business' if provider=='business' else 'whatsapp_web',status='GERADA',payment_status='PENDENTE',created_at=agora_sao_paulo_naive())
+ if not audit:
+  info=calcular_cobranca_semanal(contract)
+  audit=BillingAudit(tenant_id=contract.tenant_id,contract_id=contract.id,driver_name=contract.driver.nome if contract.driver else None,vehicle_label=contract.vehicle.marca_modelo if contract.vehicle else None,plate=contract.vehicle.placa if contract.vehicle else None,billing_date=hoje,base_amount=info['valor_base'],km_period=info.get('km_periodo'),km_limit=info.get('limite_km'),km_excess=info.get('km_excedente') or 0,excess_rate=contract.valor_km_excedente or 0,excess_amount=info.get('valor_excesso') or 0,total_amount=info['total'],body='',provider='whatsapp_business' if provider=='business' else 'whatsapp_web',status='GERADA',payment_status='PENDENTE',created_at=agora_sao_paulo_naive())
   db.session.add(audit); db.session.flush()
-  comprovante_url=url_comprovante_cobranca(audit)
-  audit.body=mensagem_cobranca_semanal(contract,info,comprovante_url)
  fila,redirect_url,err=_enviar_cobranca_audit(contract,audit,cfg)
  return fila,audit,redirect_url,err
 
@@ -6602,6 +6743,7 @@ def processar_cobrancas_automaticas(tenant_id=None):
   if periodicidade and 'seman' not in periodicidade: continue
   integration,cfg=_automation_cfg(c.tenant_id)
   if not _billing_processing_enabled(c.tenant_id,cfg) or not cfg.get('billing_automation_enabled',cfg.get('automatic_billing_enabled',False)) or not _automation_window_open(cfg,'billing',agora): continue
+  if not Contract.query.filter_by(id=c.id,tenant_id=c.tenant_id).with_for_update(skip_locked=True).first(): continue
   inicio_semana,fim_semana=_periodo_semana_tenant(c.tenant_id,hoje)
   pago_semana=BillingAudit.query.filter(
    BillingAudit.tenant_id==c.tenant_id,
@@ -6622,10 +6764,16 @@ def processar_cobrancas_automaticas(tenant_id=None):
    audit=BillingAudit.query.filter_by(tenant_id=c.tenant_id,contract_id=c.id,billing_date=hoje).order_by(BillingAudit.id.desc()).first()
   if audit and (audit.payment_status or 'PENDENTE')=='PAGO': continue
   if not audit:
-   gerar_e_enviar_cobranca(c,automatico=True); enviados+=1; continue
+   fila,_,_,err=gerar_e_enviar_cobranca(c,automatico=True)
+   if fila and not err: enviados+=1
+   continue
+  # O job processa esta rotina antes da fila. Não contornar um agendamento ou revisão.
+  if MessageQueue.query.filter_by(tenant_id=c.tenant_id,related_entity='Cobranca',related_entity_id=audit.id).filter(
+      MessageQueue.status.in_(['AGENDADA','AGUARDANDO_MANUAL'])).first(): continue
   intervalo=_reminder_interval(cfg,'billing')
   if audit.last_reminder_at and (agora_sao_paulo_naive()-audit.last_reminder_at)<timedelta(hours=intervalo): continue
-  _enviar_cobranca_audit(c,audit,cfg); enviados+=1
+  fila,_,err=_enviar_cobranca_audit(c,audit,cfg)
+  if fila and not err: enviados+=1
  db.session.commit(); return enviados
 
 def processar_km_automatico(tenant_id=None):
@@ -6634,12 +6782,10 @@ def processar_km_automatico(tenant_id=None):
  enviados=0
  for c in q.all():
   agora=datetime.now(_tenant_zone(c.tenant_id))
-  inicio_local=datetime.combine(agora.date(),datetime.min.time(),tzinfo=_tenant_zone(c.tenant_id))
-  inicio=inicio_local.astimezone(timezone.utc).replace(tzinfo=None)
-  if not c.driver or not c.vehicle: continue
+  if not _wa_same_tenant(c): continue
   integration,cfg=_automation_cfg(c.tenant_id)
 
-  # A vistoria já solicita vídeo + foto do painel + KM digitada.
+  # A vistoria já solicita fotos externas, foto do painel e KM digitada.
   # Quando a automação de vistoria está ativa ela é a fonte principal e
   # bloqueia o envio automático redundante do link exclusivo de KM.
   if cfg.get('inspection_automation_enabled',False):
@@ -6658,17 +6804,18 @@ def processar_km_automatico(tenant_id=None):
    if submitted_local.date()==agora.date():
     continue
 
+  if not Vehicle.query.filter_by(id=c.vehicle.id,tenant_id=c.tenant_id).with_for_update(skip_locked=True).first(): continue
   req=MileageRequest.query.filter_by(tenant_id=c.tenant_id,vehicle_id=c.vehicle.id,driver_id=c.driver.id,status='Pendente').filter(MileageRequest.expires_at>datetime.utcnow()).order_by(MileageRequest.id.desc()).first()
   if not req:
    req=MileageRequest(tenant_id=c.tenant_id,vehicle_id=c.vehicle.id,driver_id=c.driver.id,contract_id=c.id,token=uuid.uuid4().hex+uuid.uuid4().hex,expires_at=datetime.utcnow()+timedelta(days=7),previous_km=c.vehicle.km_atual); db.session.add(req); db.session.flush()
-  ultimo=MessageQueue.query.filter_by(tenant_id=c.tenant_id,message_type='solicitacao_km',related_entity='Veiculo',related_entity_id=c.vehicle.id).filter(MessageQueue.created_at>=inicio).order_by(MessageQueue.id.desc()).first()
+  if MessageQueue.query.filter_by(tenant_id=c.tenant_id,message_type='solicitacao_km',
+      related_entity='Veiculo',related_entity_id=c.vehicle.id,recipient=normalize_phone(c.driver.telefone)).filter(
+      MessageQueue.template_parameters.contains(req.token),MessageQueue.status.in_(['AGENDADA','AGUARDANDO_MANUAL'])).first(): continue
+  ultimo=MessageQueue.query.filter_by(tenant_id=c.tenant_id,message_type='solicitacao_km',related_entity='Veiculo',related_entity_id=c.vehicle.id).filter(MessageQueue.recipient==normalize_phone(c.driver.telefone),MessageQueue.body.contains(req.token)).order_by(MessageQueue.id.desc()).first()
   intervalo=_reminder_interval(cfg,'km')
   if ultimo and ultimo.created_at and (agora_sao_paulo_naive()-ultimo.created_at)<timedelta(hours=intervalo): continue
-  link=url_for('registrar_quilometragem_publica',token=req.token,_external=True)
-  body=f'Olá, {c.driver.nome}! Precisamos da quilometragem atual do veículo {c.vehicle.placa}. Abra o link, tire uma foto do painel e informe o km: {link}'
-  template=(cfg.get('mileage_template_name') or '').strip() or None
-  params=[c.driver.nome,c.vehicle.marca_modelo or 'Veículo',c.vehicle.placa,link]
-  criar_mensagem_whatsapp(tenant_id=c.tenant_id,driver=c.driver,body=body,message_type='solicitacao_km',related_entity='Veiculo',related_entity_id=c.vehicle.id,template_name=template,template_parameters=params); enviados+=1
+  fila,_,err=_send_mileage(req,c.driver,c.vehicle,cfg)
+  if fila and not err: enviados+=1
  db.session.commit(); return enviados
 
 def processar_vistorias_automaticas(tenant_id=None):
@@ -6693,7 +6840,7 @@ def processar_vistorias_automaticas(tenant_id=None):
   c=Contract.query.options(joinedload(Contract.driver),joinedload(Contract.vehicle)).filter_by(
    id=contrato_ref.id,tenant_id=contrato_ref.tenant_id
   ).first()
-  if not c or not c.driver or not c.vehicle: continue
+  if not c or not _wa_same_tenant(c): continue
 
   agora_local=datetime.now(_tenant_zone(c.tenant_id))
   integration,cfg=_automation_cfg(c.tenant_id)
@@ -6752,7 +6899,7 @@ def processar_vistorias_automaticas(tenant_id=None):
    )
    db.session.add(item); db.session.flush()
   else:
-   item.driver_id=c.driver.id
+   if item.driver_id!=c.driver.id: continue  # nunca transferir um link emitido
    try: validade=max(24,min(168,int(cfg.get('inspection_expiry_hours',168) or 168)))
    except Exception: validade=168
    if not item.expires_at or item.expires_at<=datetime.utcnow()+timedelta(hours=1):
@@ -6806,17 +6953,27 @@ def processar_vistorias_automaticas(tenant_id=None):
  db.session.commit()
  return enviados
 
+def _alert_body(a,d,v):
+ return f'Olá, {d.nome}! A locadora identificou um alerta no veículo {v.marca_modelo or "Veículo"} — {v.placa}: {a.titulo}. {a.mensagem}'
+
+def _alert_template(a,m,cfg,d,v):
+ if (a.source_key or '').startswith('oil:') or (m and _is_oil_service(m.tipo)):
+  next_km=m.proxima_km if m and m.proxima_km is not None else oil_status(v)['next_km']
+  return 'troca_oleo',cfg.get('oil_change_template_name') or None,oil_params(d,v,next_km)
+ # Um alerta operacional não confirma agendamento.
+ return 'alerta_veiculo',None,[]
+
 def processar_alertas_automaticos(tenant_id=None):
  q=Alert.query.filter(Alert.resolvido_em.is_(None))
  if tenant_id is not None: q=q.filter(Alert.tenant_id==tenant_id)
  enviados=0; hoje=datetime.now(SAO_PAULO).date()
- for a in q.order_by(Alert.criado_em.asc()).limit(200).all():
+ for a in q.order_by(Alert.criado_em.asc()).limit(200).with_for_update(skip_locked=True).all():
   integration=_effective_whatsapp(a.tenant_id); cfg=CommunicationService.parse_config(integration)
   if not cfg.get('automatic_alerts_enabled',False): continue
   v=None; m=None
   if a.entidade=='Manutenção':
    m=Maintenance.query.filter_by(id=a.entidade_id,tenant_id=a.tenant_id).first()
-   if m and (m.status or '').strip()=='Cancelada': continue
+   if m and m.status!='Ativa': continue
    # Quando a locadora escolhe notificar o motorista no agendamento, a própria
    # manutenção já controla a confirmação imediata e o lembrete de um dia antes.
    # Não envie também o alerta operacional genérico para o mesmo compromisso.
@@ -6824,15 +6981,15 @@ def processar_alertas_automaticos(tenant_id=None):
     continue
    v=m.vehicle if m else None
   elif a.entidade=='Veículo': v=Vehicle.query.filter_by(id=a.entidade_id,tenant_id=a.tenant_id).first()
-  if not v: continue
+  if not v or v.tenant_id!=a.tenant_id: continue
   d=motorista_atual_veiculo(v)
   if not d: continue
   existing=MessageQueue.query.filter_by(tenant_id=a.tenant_id,message_type='alerta_automatico',related_entity='Alerta',related_entity_id=a.id).filter(MessageQueue.created_at>=datetime.combine(hoje,datetime.min.time())).first()
   if existing: continue
-  body=maintenance_message(driver_name=d.nome,vehicle=v,maintenance=m,reminder=False) if m else f'Olá, {d.nome}! A locadora identificou um alerta no veículo {v.marca_modelo or "Veículo"} — {v.placa}: {a.titulo}. {a.mensagem}'
-  template_name=(cfg.get('maintenance_template_name') or '').strip() or None
-  params=[d.nome,v.marca_modelo or 'Veículo',v.placa,m.tipo or 'Manutenção',data_br(m.proxima_data) if m and m.proxima_data else 'a definir',m.proxima_hora or 'a definir'] if m else [d.nome,v.marca_modelo or 'Veículo',v.placa,a.titulo or 'Alerta',a.mensagem or '','a definir']
-  criar_mensagem_whatsapp(tenant_id=a.tenant_id,driver=d,body=body,message_type='alerta_automatico',related_entity='Alerta',related_entity_id=a.id,template_name=template_name,template_parameters=params); enviados+=1
+  body=_alert_body(a,d,v)
+  purpose,template_name,params=_alert_template(a,m,cfg,d,v)
+  fila,_,err=criar_mensagem_whatsapp(tenant_id=a.tenant_id,driver=d,body=body,message_type='alerta_automatico',related_entity='Alerta',related_entity_id=a.id,purpose=purpose,template_name=template_name,template_parameters=params)
+  if fila and not err: enviados+=1
  db.session.commit(); return enviados
 
 def _periodo_semana_tenant(tenant_id, referencia=None):
@@ -7039,6 +7196,7 @@ def whatsapp_status_label(status):
  labels={
   'PENDENTE':'Pendente',
   'AGENDADA':'Agendada',
+  'CANCELADA':'Cancelada',
   'PREPARADA':'Preparada no WhatsApp Web',
   'ACEITA_META':'Aceita pela Meta — aguardando entrega',
   'ENVIADA':'Enviada pela Meta — aguardando entrega',
@@ -7068,12 +7226,7 @@ def _meta_error_text(status_payload):
   if not isinstance(err,dict):
    continue
   code=err.get('code')
-  title=err.get('title') or err.get('message')
-  details=((err.get('error_data') or {}).get('details') if isinstance(err.get('error_data'),dict) else None)
-  chunk=' — '.join(str(x) for x in [title,details] if x)
-  if code is not None:
-   chunk=(f'#{code}: '+chunk) if chunk else f'#{code}'
-  if chunk: parts.append(chunk)
+  if str(code).isdigit(): parts.append(f'Erro Meta #{code}')
  return ' | '.join(parts) or None
 
 @app.route('/webhooks/whatsapp',methods=['GET','POST'])
@@ -7096,7 +7249,7 @@ def whatsapp_webhook():
   abort(403)
 
  secret=os.getenv('META_APP_SECRET','')
- if secret or os.getenv('FF_WA_TENANTS','').strip():
+ if secret or os.getenv('FF_WA_TENANTS','').strip() or os.getenv('FF_WA_PHONE_NUMBER_ID'):
   expected='sha256='+hmac.new(secret.encode(),request.get_data(),hashlib.sha256).hexdigest()
   if not secret or not hmac.compare_digest(request.headers.get('X-Hub-Signature-256',''),expected): abort(403)
  payload=request.get_json(silent=True) or {}
@@ -7119,7 +7272,9 @@ def whatsapp_webhook():
       app.logger.warning('Webhook WhatsApp sem mensagem correspondente: %s',external_id)
       continue
      mapping={'sent':'ENVIADA','delivered':'ENTREGUE','read':'LIDA','failed':'FALHA'}
-     new_status=mapping.get(raw_status,raw_status.upper())
+     if raw_status not in mapping: continue
+     if not secret and _central_whatsapp_enabled(fila.tenant_id): continue
+     new_status=mapping[raw_status]
      old_status=fila.status
      # Falha sempre deve prevalecer. Nos demais callbacks, evita regressão (ex.: read seguido de delivered atrasado).
      if new_status=='FALHA' or _whatsapp_status_rank(new_status)>=_whatsapp_status_rank(old_status):
@@ -7136,12 +7291,12 @@ def whatsapp_webhook():
      db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event=new_status,description=event_description,created_at=agora_sao_paulo_naive()))
      if fila.related_entity=='Cobranca' and fila.related_entity_id:
       audit=BillingAudit.query.filter_by(id=fila.related_entity_id,tenant_id=fila.tenant_id).first()
-      if audit:
+      if audit and audit.message_id==fila.id:
        audit.status=fila.status; audit.external_id=fila.external_id; audit.error_message=fila.error_message
   db.session.commit()
  except Exception:
   db.session.rollback()
-  app.logger.exception('Falha ao processar webhook de status do WhatsApp')
+  app.logger.error('Falha ao processar webhook de status do WhatsApp')
   # Retorna 200 para evitar tempestade de retries enquanto o evento fica registrado em log.
  return {'ok':True},200
 
@@ -7163,6 +7318,7 @@ def integracoes():
     'graph_version':request.form.get('graph_version','v23.0').strip() or 'v23.0',
     'contract_template_name':request.form.get('contract_template_name','').strip(),
     'inspection_template_name':request.form.get('inspection_template_name','').strip(),
+    'driver_portal_template_name':request.form.get('driver_portal_template_name',cfg.get('driver_portal_template_name','')).strip(),
     'owner_portal_template_name':request.form.get('owner_portal_template_name',cfg.get('owner_portal_template_name','acesso_portal_proprietario')).strip() or 'acesso_portal_proprietario',
     'mileage_template_name':request.form.get('mileage_template_name','').strip(),
     'maintenance_template_name':request.form.get('maintenance_template_name','').strip(),
@@ -7341,9 +7497,8 @@ def templates_meta_whatsapp():
     templates.extend(payload.get('data') or [])
     url=((payload.get('paging') or {}).get('next'))
     params=None
-  except Exception as exc:
-   app.logger.exception('Falha ao consultar templates WhatsApp da Meta')
-   erro=str(exc)
+  except Exception:
+   erro='Falha ao consultar templates da Meta. Confira permissões e conexão.'
  templates=sorted(templates,key=lambda x:((x.get('name') or '').lower(),x.get('language') or ''))
  return render_template('meta_templates.html',templates=templates,erro=erro,waba_id=waba_id,graph_version=graph_version,config_template=cfg.get('mileage_template_name') or '',config_language=cfg.get('template_language') or '')
 
@@ -7382,7 +7537,7 @@ def testar_whatsapp_business():
  fila=MessageQueue(tenant_id=tid(),channel='whatsapp',provider='whatsapp_business' if provider_cfg=='business' else 'whatsapp_web',recipient=telefone,recipient_name='Teste',message_type='teste',body=mensagem,status='PENDENTE',created_at=agora_sao_paulo_naive(),updated_at=agora_sao_paulo_naive())
  db.session.add(fila); db.session.flush()
  try:
-  result=CommunicationService().send_whatsapp(phone=telefone,message=mensagem,integration=item,template_name=cfg.get('contract_template_name') or None,template_language=cfg.get('template_language') or 'pt_BR')
+  result=CommunicationService().send_whatsapp(purpose=fila.message_type,phone=telefone,message=mensagem,integration=_effective_whatsapp(tid()),template_name=None,template_language=cfg.get('template_language') or 'pt_BR')
   fila.provider=result.provider; fila.status=result.status; fila.external_id=result.external_id; fila.attempts=1; fila.sent_at=agora_sao_paulo_naive() if result.status=='ENVIADA' else None
   db.session.add(MessageEvent(tenant_id=tid(),message_id=fila.id,event=result.status,description='Teste manual de integração.',created_at=agora_sao_paulo_naive()))
   db.session.commit(); flash('Teste processado com sucesso.','success')
