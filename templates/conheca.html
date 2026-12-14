@@ -32,7 +32,7 @@
           <div class="actions">
             {% if demo_url %}
             <a class="button primary" href="{{ demo_url }}">Solicitar demonstração <span aria-hidden="true">↗</span></a>
-            {% else %}
+            {% elif config.FROTA_FACIL_CADASTRO_PUBLICO %}
             <a class="button primary" href="{{ url_for('criar_conta') }}">Criar conta <span aria-hidden="true">↗</span></a>
             {% endif %}
             <a class="button outline" href="#assistente">Tirar uma dúvida</a>
@@ -65,7 +65,7 @@
       <div class="wrap assistant-inner">
         <div>
           <h2>Pergunte ao assistente do Frota Fácil</h2>
-          <p>Quer saber se o sistema atende à sua operação? Tire dúvidas sobre os recursos antes de criar sua conta.</p>
+          <p>Quer saber se o sistema atende à sua operação? Tire dúvidas sobre os recursos.</p>
         </div>
         <div class="assistant-card">
           {% if assistente_disponivel %}
