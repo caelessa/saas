@@ -34,12 +34,23 @@ O responsável confirmou pelas prévias da Meta os textos reconstruídos, o idio
 ## Comportamento e limites
 
 - KM manual e automático reutilizam a solicitação pendente e o link. A vistoria central usa fotos guiadas e o intervalo real. A captura atual não suporta a variante genérica como modalidade distinta. Nenhum vídeo foi reintroduzido.
-- O único agendamento criado pela aplicação é o lembrete de manutenção. A fila guarda modo, provedor, idioma, motorista e parâmetros no JSON existente. Revalida vínculo, telefone, status, autorização, data do lembrete e conteúdo. Uma troca de modo, registro histórico sem contexto ou agendamento vencido cancela a tentativa e conserva um evento. Antes de atualizar, revisar lembretes antigos em aberto. Alertas operacionais genéricos não usam o modelo de agendamento e ficam bloqueados no central.
+- A fila revalida cobranças, pedidos de KM e lembretes de manutenção. Alertas operacionais genéricos não usam o modelo de agendamento e ficam bloqueados no central.
 - Cobranças usam o dia contratual na semana de segunda a domingo de `billing_date`, inclusive nos reenvios. Um reenvio reutiliza a auditoria, os valores e o token, sem recalcular os valores financeiros pendentes. Não há novo campo de vencimento histórico. Se o dia contratual for editado, o cálculo usa o dia disponível no contrato. O corpo aprovado orienta o prefixo monetário. A opção de excesso sem link só vale para segunda-feira.
 - O PostgreSQL serializa a decisão por veículo ou contrato e reserva os itens de fila. A proteção contra cliques repetidos usa 30 segundos em KM e cobrança. Os intervalos das automações continuam valendo. Uma falha entre aceitação externa e confirmação da transação pode exigir conciliação manual. Confira o histórico antes de reenviar após timeout.
 - A resposta precisa incluir identificador. ACEITA_META indica aceitação. ENVIADA, ENTREGUE e LIDA dependem do retorno da Meta. Eventos de uma tentativa antiga não sobrescrevem o estado da cobrança reenviada.
 
+## Correções da revisão do PR 1
+
+O agendamento guarda modo, provedor, idioma, motorista e parâmetros. O processamento verifica locadora, telefone atual, vínculo, modelo e conteúdo. Uma finalidade sem validador, uma lista histórica sem contexto ou uma divergência que exige análise fica em AGUARDANDO_MANUAL. A mensagem original e o motivo ficam no histórico. Revise esses itens antes de um novo envio. Modo desativado ou alterado, destinatário alterado e obrigações comprovadamente encerradas cancelam a tentativa com evento.
+
+- **Cobrança** — exige processamento, automação geral e específica ativos, contrato vigente e auditoria pendente da mesma locadora. Pagamento da competência impede disparo. Comprovante em análise exige revisão. Se a auditoria estiver bloqueada durante uma baixa, a fila permanece agendada até a próxima execução. O envio usa a própria mensagem agendada e registra a tentativa na auditoria original.
+- **KM** — exige automação ativa, solicitação pendente válida, link atual e vínculo com o veículo. O job automático respeita a fila antes de criar outra notificação para a mesma solicitação ou cobrança.
+- **Manutenção** — o lembrete agendado para 24 horas antes tolera atraso até imediatamente antes do horário da manutenção, no horário local de São Paulo. Um lembrete de segunda às 09h para terça às 09h ainda pode sair terça à 01h. Às 09h de terça expira. Uma mudança de dia, por si só, não cancela o lembrete.
+- **Catálogo Meta** — cada tentativa das novas rotinas e dos nomes substituídos exige GET de message_templates. Uma indisponibilidade ou limite de chamadas (HTTP 429) bloqueia a tentativa antes do POST. A consulta acrescenta latência durante o processamento da fila. Mantivemos leitura por tentativa, sem cache ou repetição imediata, para evitar reutilização de aprovação revogada e ampliação do tráfego. Antes de ampliar o volume, medir latência, limites da WABA e taxa de 429. Um futuro cache exigiria isolamento por WABA, versão, idioma e modelo, validade curta e invalidação confiável. Nunca reutilizar resposta expirada após erro.
+
 ## Checklist de validação
+
+- [x] Regressões da revisão em bancos temporários. PostgreSQL com 38 aprovações, SQLite com 34 aprovações e quatro testes de concorrência exclusivos de PostgreSQL. Cobertura dos sete vencimentos na virada do ano e reenvio posterior mantendo a competência. Verificados atraso, expiração, dados históricos, pagamentos, automações, acesso cruzado, dois processadores e bloqueio durante baixa.
 
 - [x] Usar Python 3.11.9 e dependências do projeto. Executar `python -m unittest discover -s tests -v` com SQLite temporário.
 - [x] Repetir com PostgreSQL temporário. Instalar `pgserver==0.1.4` apenas no ambiente de testes e executar `FF_TEST_LOCAL_PG=1 python -m unittest discover -s tests -v`. Se necessário apontar XDG_RUNTIME_DIR para uma pasta privada do usuário. A suíte cria uma instância local e substitui DATABASE_URL antes de importar a aplicação.

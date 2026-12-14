@@ -1,6 +1,7 @@
 # Changelog
 
 ## RC 2.6B.3.2 — WhatsApp central
+- Revisão do PR 1. Fila de cobrança e KM revalidada, itens históricos ambíguos preservados para revisão e lembretes válidos até o horário da manutenção. Testes de atraso, concorrência e vencimentos.
 - Catálogo por finalidade e domínio HTTPS configurável. Diagnósticos em Integrações, Automações e administração.
 - KM manual e automático, vistoria por fotos, agendamento e lembrete de manutenção, alertas de óleo e variantes de cobrança.
 - Proteções de fila, concorrência, histórico e reenvio. Validação de respostas e estados de entrega com Meta simulada.

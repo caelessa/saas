@@ -620,7 +620,8 @@ class AppTests(Meta):
         self.db.add(legacy)
         self.db.commit()
         self.assertEqual(ff.processar_mensagens_agendadas(self.t), 1)
-        self.assertEqual(legacy.status, "CANCELADA")
+        self.assertEqual(legacy.status, "AGUARDANDO_MANUAL")
+        self.assertEqual(legacy.template_parameters, '["antigo"]')
         self.assertEqual(self.post.call_count, 1)
 
     def test_manual_inspection_interval(self):
@@ -695,3 +696,260 @@ class AppTests(Meta):
         self.assertEqual(resp.status_code, 302)
         self.assertIn("/888/messages", self.post.call_args.args[0])
         self.assertEqual(self.post.call_args.kwargs["json"]["type"], "text")
+
+    def scheduled_billing(self, **prefs):
+        settings = dict(
+            automation_enabled=True,
+            billing_automation_enabled=True,
+            billing_automation_weekdays=list(range(7)),
+            billing_start_hour=0,
+            billing_end_hour=23,
+        )
+        settings.update(prefs)
+        self.db.add(ff.Integration(tenant_id=self.t, tipo="whatsapp", configuracao=json.dumps(settings)))
+        audit = ff.BillingAudit(
+            tenant_id=self.t,
+            contract_id=self.c.id,
+            billing_date=date(2026, 12, 11),
+            base_amount=800,
+            total_amount=800,
+            body="registro",
+        )
+        self.db.add(audit)
+        self.db.flush()
+        link = ff._wa_link(ff.url_comprovante_cobranca(audit), ff._automation_cfg(self.t)[1])
+        row, _, _ = ff.criar_mensagem_whatsapp(
+            tenant_id=self.t,
+            driver=self.d,
+            body="cobrança",
+            message_type="lembrete_pagamento_semanal",
+            related_entity="Cobranca",
+            related_entity_id=audit.id,
+            template_name="cobranca_semanal_com_comprovante",
+            template_parameters=["Ana", "Carro", "ABC1234", "800,00", "09/12/2026", link],
+            scheduled_at=ff.agora_sao_paulo_naive() - timedelta(minutes=5),
+        )
+        audit.message_id = row.id
+        self.db.commit()
+        return row, audit
+
+    def test_scheduled_billing_valid(self):
+        row, audit = self.scheduled_billing()
+        self.assertEqual(ff.processar_cobrancas_automaticas(self.t), 0)
+        self.assertEqual(ff.processar_mensagens_agendadas(self.t), 1)
+        self.assertEqual(ff.processar_mensagens_agendadas(self.t), 0)
+        self.assertEqual(row.status, "ACEITA_META")
+        self.assertEqual(audit.external_id, "wamid.test")
+        self.assertEqual(audit.reminder_count, 1)
+        self.assertEqual(audit.billing_date, date(2026, 12, 11))
+        self.check_payload(
+            "cobranca_semanal_com_comprovante",
+            ["Ana", "Carro", "ABC1234", "800,00", "09/12/2026", ORIGIN + "/pagamento/" + audit.receipt_token],
+        )
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_scheduled_billing_paid(self):
+        row, audit = self.scheduled_billing()
+        audit.payment_status = "PAGO"
+        self.db.commit()
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "CANCELADA")
+        self.assertIn("paga", row.events.one().description)
+        self.post.assert_not_called()
+
+    def test_scheduled_billing_disabled(self):
+        row, _ = self.scheduled_billing(billing_automation_enabled=False)
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "CANCELADA")
+        self.assertIn("desativad", row.events.one().description)
+        self.post.assert_not_called()
+
+    def test_scheduled_billing_recipient_changed(self):
+        row, _ = self.scheduled_billing()
+        self.d.telefone = "11999990010"
+        self.db.commit()
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "CANCELADA")
+        self.assertIn("destinatário", row.events.one().description)
+        self.post.assert_not_called()
+
+    def test_legacy_billing_requires_review(self):
+        row, audit = self.scheduled_billing()
+        row.template_parameters = json.dumps(json.loads(row.template_parameters)["params"])
+        self.db.commit()
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "AGUARDANDO_MANUAL")
+        self.assertEqual(audit.reminder_count, 0)
+        self.assertEqual(ff.processar_cobrancas_automaticas(self.t), 0)
+        self.post.assert_not_called()
+
+    def test_due_week_all_days(self):
+        audit = SimpleNamespace(billing_date=date(2027, 1, 1))
+        for index, day in enumerate(
+            [
+                "segunda-feira",
+                "terça-feira",
+                "quarta-feira",
+                "quinta-feira",
+                "sexta-feira",
+                "sábado",
+                "domingo",
+            ]
+        ):
+            self.c.dia_vencimento = day
+            self.assertEqual(ff._billing_due(self.c, audit), date(2026, 12, 28) + timedelta(days=index))
+            self.assertEqual(audit.billing_date, date(2027, 1, 1))
+
+    def test_late_maintenance_before_and_after_appointment(self):
+        day = date(2026, 12, 15)
+        for hour, status in [(1, "ACEITA_META"), (9, "CANCELADA"), (10, "CANCELADA")]:
+            m = ff.Maintenance(
+                tenant_id=self.t,
+                vehicle=self.v,
+                tipo="Revisão",
+                notificar_motorista=True,
+                proxima_data=day.isoformat(),
+                proxima_hora="09:00",
+                lembrete_um_dia=True,
+            )
+            self.db.add(m)
+            self.db.flush()
+            row, _, _ = ff.criar_mensagem_whatsapp(
+                tenant_id=self.t,
+                driver=self.d,
+                body="teste",
+                message_type="lembrete_manutencao",
+                related_entity="Manutencao",
+                related_entity_id=m.id,
+                scheduled_at=ff.reminder_datetime(m),
+                template_name="lembrete_manutencao",
+                template_parameters=ff.maintenance_params(self.d, self.v, m),
+            )
+            m.notificacao_lembrete_id = row.id
+            self.db.commit()
+            with patch.object(ff, "agora_sao_paulo_naive", return_value=ff.datetime(2026, 12, 15, hour)):
+                ff.processar_mensagens_agendadas(self.t)
+            self.assertEqual(row.status, status)
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_scheduled_resend_original_week(self):
+        row, audit = self.scheduled_billing()
+        ff.processar_mensagens_agendadas(self.t)
+        audit.last_reminder_at -= timedelta(hours=3)
+        self.db.commit()
+        with patch.object(ff, "agora_sao_paulo_naive", return_value=ff.datetime(2027, 1, 15, 10)):
+            new, _, error = ff._enviar_cobranca_audit(self.c, audit, {})
+        self.assertIsNone(error)
+        self.assertNotEqual(new.id, row.id)
+        self.assertEqual(json.loads(new.template_parameters)[4], "09/12/2026")
+        self.assertEqual(audit.billing_date, date(2026, 12, 11))
+        self.assertEqual(self.post.call_count, 2)
+
+    def test_scheduled_unknown_preserved(self):
+        row, _, _ = ff.criar_mensagem_whatsapp(
+            tenant_id=self.t,
+            driver=self.d,
+            body="mensagem",
+            message_type="outra",
+            related_entity="Outro",
+            related_entity_id=2,
+            scheduled_at=ff.agora_sao_paulo_naive() - timedelta(hours=3),
+        )
+        self.db.commit()
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "AGUARDANDO_MANUAL")
+        self.assertEqual(row.events.one().event, row.status)
+        self.post.assert_not_called()
+
+    def test_scheduled_km(self):
+        self.db.add(
+            ff.Integration(
+                tenant_id=self.t,
+                tipo="whatsapp",
+                configuracao=json.dumps(
+                    dict(
+                        automation_enabled=True,
+                        km_automation_enabled=True,
+                        km_automation_weekdays=list(range(7)),
+                        km_start_hour=0,
+                        km_end_hour=23,
+                    )
+                ),
+            )
+        )
+        req = ff.MileageRequest(
+            tenant_id=self.t,
+            driver_id=self.d.id,
+            vehicle_id=self.v.id,
+            contract_id=self.c.id,
+            status="Pendente",
+            token="km-scheduled",
+            expires_at=ff.datetime.utcnow() + timedelta(days=1),
+        )
+        self.db.add(req)
+        params = ["Ana", "Carro", "ABC1234", ORIGIN + "/km/km-scheduled"]
+        row, _, _ = ff.criar_mensagem_whatsapp(
+            tenant_id=self.t,
+            driver=self.d,
+            body="pedido " + params[-1],
+            message_type="solicitacao_km",
+            related_entity="Veiculo",
+            related_entity_id=self.v.id,
+            template_name="solicitacao_km",
+            template_parameters=params,
+            scheduled_at=ff.agora_sao_paulo_naive() - timedelta(minutes=5),
+        )
+        self.db.commit()
+        self.assertEqual(ff.processar_km_automatico(self.t), 0)
+        self.assertEqual(ff.processar_mensagens_agendadas(self.t), 1)
+        self.assertEqual(row.status, "ACEITA_META")
+        self.check_payload("solicitacao_km", params)
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_concurrent_scheduled_billing(self):
+        if not self.pg:
+            self.skipTest("Requer PostgreSQL")
+        self.scheduled_billing()
+        barrier = Barrier(2)
+
+        def run():
+            with ff.app.test_request_context("/"):
+                barrier.wait(timeout=5)
+                return ff.processar_mensagens_agendadas(self.t)
+
+        with ThreadPoolExecutor(2) as pool:
+            jobs = [pool.submit(run) for _ in range(2)]
+            self.assertEqual(sum(job.result() for job in jobs), 1)
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_scheduled_cross_tenant(self):
+        row, audit = self.scheduled_billing()
+        other = ff.Tenant(nome="Outra")
+        self.db.add(other)
+        self.db.flush()
+        audit.tenant_id = other.id
+        self.db.commit()
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "CANCELADA")
+        self.assertEqual(audit.reminder_count, 0)
+        self.post.assert_not_called()
+
+    def test_scheduled_billing_locked(self):
+        if not self.pg:
+            self.skipTest("Requer PostgreSQL")
+        row, audit = self.scheduled_billing()
+        ff.BillingAudit.query.filter_by(id=audit.id).with_for_update().one()
+
+        def worker():
+            with ff.app.test_request_context("/"):
+                return ff.processar_mensagens_agendadas(self.t)
+
+        with ThreadPoolExecutor(1) as pool:
+            self.assertEqual(pool.submit(worker).result(timeout=5), 0)
+        audit.payment_status = "PAGO"
+        self.db.commit()
+        self.assertEqual(row.status, "AGENDADA")
+        self.assertEqual(worker(), 1)
+        self.db.expire_all()
+        self.assertEqual(row.status, "CANCELADA")
+        self.post.assert_not_called()

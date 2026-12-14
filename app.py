@@ -923,6 +923,114 @@ def criar_mensagem_whatsapp(*, tenant_id, driver, body, message_type, related_en
   db.session.add(MessageEvent(tenant_id=tenant_id,message_id=fila.id,event='FALHA',description=str(exc),created_at=agora_sao_paulo_naive()))
   return fila, None, str(exc)
 
+class _QueueStop(Exception):
+ def __init__(self,reason,*,invalid=False):
+  super().__init__(reason)
+  self.status='CANCELADA' if invalid else 'AGUARDANDO_MANUAL'
+
+class _QueueBusy(Exception):
+ # A baixa financeira pode já ter bloqueado a auditoria e estar aguardando a fila.
+ pass
+
+def _scheduled_billing(fila,cfg):
+ query=BillingAudit.query.filter_by(tenant_id=fila.tenant_id,id=fila.related_entity_id)
+ audit=query.populate_existing().with_for_update(skip_locked=True).first()
+ if not audit:
+  if query.first(): raise _QueueBusy
+  raise _QueueStop('Cobrança inexistente nesta locadora.',invalid=True)
+ if (audit.payment_status or '').upper()=='PAGO' or audit.paid_at:
+  raise _QueueStop('Cobrança já paga.',invalid=True)
+ if (not _billing_processing_enabled(fila.tenant_id,cfg) or not cfg.get('automation_enabled')
+     or not cfg.get('billing_automation_enabled',cfg.get('automatic_billing_enabled',False))):
+  raise _QueueStop('Automação ou processamento de cobranças desativado.',invalid=True)
+ contract=Contract.query.filter_by(tenant_id=fila.tenant_id,id=audit.contract_id).first()
+ if not contract or not _wa_same_tenant(contract) or contract.status not in ('Ativo','Assinado'):
+  raise _QueueStop('Contrato inativo ou vínculo incompatível com a locadora.',invalid=True)
+ start,end=_periodo_semana_tenant(fila.tenant_id,audit.billing_date)
+ if BillingAudit.query.filter_by(tenant_id=fila.tenant_id,contract_id=contract.id,payment_status='PAGO').filter(
+     BillingAudit.billing_date.between(start,end)).first():
+  raise _QueueStop('Competência já paga.',invalid=True)
+ if audit.payment_status!='PENDENTE' or audit.receipt_key or audit.closed_at:
+  raise _QueueStop('Revise o comprovante ou a situação da cobrança antes de enviar.')
+ if audit.message_id not in (None,fila.id):
+  raise _QueueStop('Outra mensagem vinculada à cobrança. Confira o histórico.')
+ return contract,audit
+
+def _scheduled_dispatch(fila,integration,cfg,now):
+ # Cancelar só quando a invalidade é conhecida. Não adivinhar o modo de filas antigas.
+ tenant=fila.tenant_id
+ purpose=fila.message_type
+ entity=fila.related_entity
+ audit=None
+ if _wa_mode(integration)=='off':
+  raise _QueueStop('WhatsApp desativado pela plataforma.',invalid=True)
+ if fila.channel!='whatsapp' or fila.external_id or fila.sent_at or fila.attempts:
+  raise _QueueStop('Verifique canal e tentativas anteriores antes de reenviar.')
+ try: snapshot=json.loads(fila.template_parameters or 'null')
+ except ValueError: snapshot=None
+ if isinstance(snapshot,dict) and snapshot.get('mode') in ('central','own','off') and snapshot['mode']!=_wa_mode(integration):
+  raise _QueueStop('Modo de envio alterado.',invalid=True)
+ if entity=='Cobranca' and purpose in ('lembrete_pagamento_semanal','cobranca','cobranca_semanal'):
+  contract,audit=_scheduled_billing(fila,cfg)
+  driver=contract.driver
+ elif entity=='Manutencao' and purpose=='lembrete_manutencao':
+  m=Maintenance.query.filter_by(id=fila.related_entity_id,tenant_id=tenant).first()
+  if (not m or not m.vehicle or m.vehicle.tenant_id!=tenant or m.status!='Ativa'
+      or not m.notificar_motorista or not m.lembrete_um_dia or m.notificacao_lembrete_id!=fila.id
+      or reminder_datetime(m)!=fila.scheduled_at):
+   raise _QueueStop('Manutenção inativa ou agendamento alterado.',invalid=True)
+  # reminder_datetime usa o horário local do compromisso menos um dia.
+  if now>=fila.scheduled_at+timedelta(days=1):
+   raise _QueueStop('Horário da manutenção já atingido.',invalid=True)
+  driver=motorista_atual_veiculo(m.vehicle)
+ elif entity=='Veiculo' and purpose=='solicitacao_km':
+  vehicle=Vehicle.query.filter_by(id=fila.related_entity_id,tenant_id=tenant).first()
+  driver=motorista_atual_veiculo(vehicle) if vehicle else None
+  if not cfg.get('automation_enabled') or not cfg.get('km_automation_enabled',cfg.get('automatic_km_enabled',False)):
+   raise _QueueStop('Automação de KM desativada.',invalid=True)
+ else:
+  raise _QueueStop('Finalidade ou entidade sem validação automática. Revise o agendamento.')
+
+ if not isinstance(snapshot,dict) or not all(k in snapshot for k in ('mode','driver','provider','language','params')):
+  raise _QueueStop('Fila histórica ou incompleta. Confirme modo, parâmetros e destinatário.')
+ if snapshot['mode']!=_wa_mode(integration):
+  raise _QueueStop('Modo original desconhecido.')
+ if (not driver or driver.tenant_id!=tenant or driver.id!=snapshot['driver'] or not fila.recipient
+     or normalize_phone(driver.telefone)!=fila.recipient):
+  raise _QueueStop('Vínculo ou destinatário alterado.',invalid=True)
+ if (snapshot['provider']!='business' or (cfg.get('provider') or 'web').lower()!='business'
+     or snapshot['language']!=(cfg.get('template_language') or 'pt_BR')):
+  raise _QueueStop('Provedor ou idioma não permite o envio automático atual.')
+ params=snapshot['params']
+ if not isinstance(params,list) or not fila.template_name:
+  raise _QueueStop('Confira o modelo e os parâmetros do agendamento.')
+ if audit:
+  link=_wa_link(url_comprovante_cobranca(audit),cfg) if audit.receipt_token else None
+  try:
+   purpose,expected,current=_billing_template(contract,audit,cfg,_audit_info(audit),link)
+  except CommunicationError as exc:
+   raise _QueueStop(str(exc)) from exc
+ elif purpose=='solicitacao_km':
+  req=MileageRequest.query.filter_by(tenant_id=tenant,vehicle_id=vehicle.id,driver_id=driver.id,status='Pendente').filter(
+   MileageRequest.expires_at>datetime.utcnow()).order_by(MileageRequest.id.desc()).first()
+  if not req or (req.contract_id and not Contract.query.filter_by(
+      id=req.contract_id,tenant_id=tenant,vehicle_id=vehicle.id,driver_id=driver.id).filter(Contract.status.in_(['Ativo','Assinado'])).first()):
+   raise _QueueStop('Solicitação de KM encerrada ou vínculo alterado.',invalid=True)
+  if cfg.get('inspection_automation_enabled'):
+   raise _QueueStop('Solicitação de KM encerrada ou substituída.',invalid=True)
+  expected=cfg.get('mileage_template_name')
+  current=mileage_params(driver,vehicle,_wa_link(url_for('registrar_quilometragem_publica',token=req.token,_external=True),cfg))
+ else:
+  expected=cfg.get('maintenance_reminder_template_name')
+  current=maintenance_params(driver,m.vehicle,m)
+  if not CommunicationService.is_central(integration):
+   expected=expected or cfg.get('maintenance_template_name')
+   current=[driver.nome,m.vehicle.marca_modelo or 'Veículo',m.vehicle.placa,m.tipo or 'Manutenção',
+            data_br(m.proxima_data),m.proxima_hora or 'a definir']
+ if fila.template_name!=expected or params!=current:
+  raise _QueueStop('O modelo ou os dados atuais divergem do agendamento. Revise antes do envio.')
+ return purpose,params,audit
+
 def processar_mensagens_agendadas(tenant_id=None, limit=100):
  now=agora_sao_paulo_naive()
  q=MessageQueue.query.filter(MessageQueue.status=='AGENDADA',MessageQueue.scheduled_at.isnot(None),MessageQueue.scheduled_at<=now)
@@ -932,48 +1040,23 @@ def processar_mensagens_agendadas(tenant_id=None, limit=100):
  for fila in items:
   integration=_effective_whatsapp(fila.tenant_id)
   cfg=CommunicationService.parse_config(integration)
-  try: snapshot=json.loads(fila.template_parameters or 'null')
-  except ValueError: snapshot=None
-  reason=None
-  if not isinstance(snapshot,dict) or snapshot.get('mode')!=_wa_mode(integration) or _wa_mode(integration)=='off':
-   reason='Modo alterado, desativado ou fila histórica sem identificação do modo.'
-  elif (snapshot.get('provider')!=(cfg.get('provider') or 'web').lower()
-        or snapshot.get('language')!=(cfg.get('template_language') or 'pt_BR')):
-   reason='Provedor ou idioma do agendamento alterado.'
-  elif fila.message_type!='lembrete_manutencao' or fila.related_entity!='Manutencao':
-   reason='Agendamento incompatível. Revise a finalidade antes de reenviar.'
-  else:
-   m=Maintenance.query.filter_by(id=fila.related_entity_id,tenant_id=fila.tenant_id).first()
-   driver=motorista_atual_veiculo(m.vehicle) if m and m.vehicle and m.vehicle.tenant_id==fila.tenant_id else None
-   if (not m or m.status!='Ativa' or not m.notificar_motorista or not m.lembrete_um_dia
-       or fila.scheduled_at.date()!=now.date() or m.notificacao_lembrete_id!=fila.id or reminder_datetime(m)!=fila.scheduled_at
-       or not driver or driver.tenant_id!=fila.tenant_id or driver.id!=snapshot.get('driver')
-       or normalize_phone(driver.telefone)!=fila.recipient):
-    reason='Manutenção inativa, agendamento ou destinatário alterado.'
-  if reason:
-   fila.status='CANCELADA'; fila.updated_at=now; fila.error_message=reason
-   db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event='CANCELADA',description=reason,created_at=now))
-   processed+=1; continue
-  if (cfg.get('provider') or 'web').lower()!='business':
-   fila.status='AGUARDANDO_MANUAL'; fila.updated_at=now
-   db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event='AGUARDANDO_MANUAL',description='WhatsApp Web não permite envio agendado automático.',created_at=now))
-   processed+=1; continue
+  audit=None
+  now=agora_sao_paulo_naive()
   try:
-   params=snapshot.get('params')
-   expected=cfg.get('maintenance_reminder_template_name')
-   if CommunicationService.is_central(integration):
-    if params!=maintenance_params(driver,m.vehicle,m):
-     raise CommunicationError('Dados da manutenção alterados após o agendamento.')
-   else:
-    expected=expected or cfg.get('maintenance_template_name')
-   if not isinstance(params,list) or fila.template_name!=(expected or None):
-    raise CommunicationError('Parâmetros ou mapeamento do lembrete incompatíveis.')
-   result=CommunicationService().send_whatsapp(purpose=fila.message_type,phone=fila.recipient,message=fila.body,integration=integration,template_name=fila.template_name,template_language=cfg.get('template_language') or 'pt_BR',template_parameters=params)
+   purpose,params,audit=_scheduled_dispatch(fila,integration,cfg,now)
+   result=CommunicationService().send_whatsapp(purpose=purpose,phone=fila.recipient,message=fila.body,integration=integration,template_name=fila.template_name,template_language=cfg.get('template_language') or 'pt_BR',template_parameters=params)
    fila.provider=result.provider; fila.status=result.status; fila.external_id=result.external_id; fila.attempts=(fila.attempts or 0)+1; fila.sent_at=now if result.status=='ENVIADA' else None; fila.updated_at=now
    db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event=result.status,description='Mensagem agendada processada pelo provedor.',created_at=now))
+  except _QueueBusy:
+   continue  # permanece AGENDADA para a próxima execução
+  except _QueueStop as stop:
+   fila.status=stop.status; fila.updated_at=now; fila.error_message=str(stop)
+   db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event=stop.status,description=str(stop),created_at=now))
   except CommunicationError as exc:
    fila.status='FALHA'; fila.error_message=str(exc); fila.attempts=(fila.attempts or 0)+1; fila.updated_at=now
    db.session.add(MessageEvent(tenant_id=fila.tenant_id,message_id=fila.id,event='FALHA',description=str(exc),created_at=now))
+  if audit:
+   _record_billing_attempt(audit,fila,now)
   processed+=1
  db.session.commit()
  return processed
@@ -6594,10 +6677,18 @@ def _enviar_cobranca_audit(contract,audit,cfg):
   return None,None,str(exc)
  fila,redirect_url,err=criar_mensagem_whatsapp(tenant_id=contract.tenant_id,driver=contract.driver,body=body,message_type='lembrete_pagamento_semanal',purpose=purpose,related_entity='Cobranca',related_entity_id=audit.id,template_name=template_name,template_parameters=params)
  now=agora_sao_paulo_naive()
- if fila:
-  audit.template_name=template_name; audit.message_id=fila.id; audit.provider=fila.provider; audit.status=fila.status; audit.external_id=fila.external_id; audit.error_message=fila.error_message
-  audit.reminder_count=(audit.reminder_count or 0)+1; audit.last_reminder_at=now
+ if fila: _record_billing_attempt(audit,fila,now)
  return fila,redirect_url,err
+
+def _record_billing_attempt(audit,fila,now):
+ audit.template_name=fila.template_name
+ audit.message_id=fila.id
+ audit.provider=fila.provider
+ audit.status=fila.status
+ audit.external_id=fila.external_id
+ audit.error_message=fila.error_message
+ audit.reminder_count=(audit.reminder_count or 0)+1
+ audit.last_reminder_at=now
 
 def gerar_e_enviar_cobranca(contract,automatico=False):
  if not _wa_same_tenant(contract):
@@ -6676,6 +6767,9 @@ def processar_cobrancas_automaticas(tenant_id=None):
    fila,_,_,err=gerar_e_enviar_cobranca(c,automatico=True)
    if fila and not err: enviados+=1
    continue
+  # O job processa esta rotina antes da fila. Não contornar um agendamento ou revisão.
+  if MessageQueue.query.filter_by(tenant_id=c.tenant_id,related_entity='Cobranca',related_entity_id=audit.id).filter(
+      MessageQueue.status.in_(['AGENDADA','AGUARDANDO_MANUAL'])).first(): continue
   intervalo=_reminder_interval(cfg,'billing')
   if audit.last_reminder_at and (agora_sao_paulo_naive()-audit.last_reminder_at)<timedelta(hours=intervalo): continue
   fila,_,err=_enviar_cobranca_audit(c,audit,cfg)
@@ -6714,6 +6808,9 @@ def processar_km_automatico(tenant_id=None):
   req=MileageRequest.query.filter_by(tenant_id=c.tenant_id,vehicle_id=c.vehicle.id,driver_id=c.driver.id,status='Pendente').filter(MileageRequest.expires_at>datetime.utcnow()).order_by(MileageRequest.id.desc()).first()
   if not req:
    req=MileageRequest(tenant_id=c.tenant_id,vehicle_id=c.vehicle.id,driver_id=c.driver.id,contract_id=c.id,token=uuid.uuid4().hex+uuid.uuid4().hex,expires_at=datetime.utcnow()+timedelta(days=7),previous_km=c.vehicle.km_atual); db.session.add(req); db.session.flush()
+  if MessageQueue.query.filter_by(tenant_id=c.tenant_id,message_type='solicitacao_km',
+      related_entity='Veiculo',related_entity_id=c.vehicle.id,recipient=normalize_phone(c.driver.telefone)).filter(
+      MessageQueue.template_parameters.contains(req.token),MessageQueue.status.in_(['AGENDADA','AGUARDANDO_MANUAL'])).first(): continue
   ultimo=MessageQueue.query.filter_by(tenant_id=c.tenant_id,message_type='solicitacao_km',related_entity='Veiculo',related_entity_id=c.vehicle.id).filter(MessageQueue.recipient==normalize_phone(c.driver.telefone),MessageQueue.body.contains(req.token)).order_by(MessageQueue.id.desc()).first()
   intervalo=_reminder_interval(cfg,'km')
   if ultimo and ultimo.created_at and (agora_sao_paulo_naive()-ultimo.created_at)<timedelta(hours=intervalo): continue
