@@ -1,0 +1,15 @@
+<details class="auto-card">
+  <summary>Templates centrais · {{ cfg.get('template_language') or 'idioma ausente' }}</summary>
+  <p>A autorização não ativa automações. A Meta precisa aprovar cada modelo em pt_BR. Aceitação não confirma entrega.</p>
+  {% for issue in wa_diagnostics() %}<p class="warning-note">{{ issue }}</p>{% endfor %}
+  <dl>
+    {% for purpose, spec in wa_catalog.items() %}
+    <dt>{{ purpose.replace('_',' ') }}</dt>
+    <dd>{{ cfg.get(spec.setting) or 'Sem template configurado' }}
+      {% if cfg.get('template_language')!='pt_BR' %} · Idioma incompatível
+      {% else %} · {{ spec.count }} variáveis{% endif %}
+    </dd>
+    {% endfor %}
+  </dl>
+  <p>Alertas genéricos não usam o modelo de agendamento. Vistoria central disponível por fotos.</p>
+</details>

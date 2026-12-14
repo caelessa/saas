@@ -309,3 +309,8 @@ RC Push 2.1: Em Veículos, solicite foto do painel por WhatsApp, Push ou Ambos. 
 
 WHATSAPP CENTRAL — RC 2.6B.3.1
 Se a locadora estiver autorizada para o WhatsApp oficial do Frota Fácil, não precisa informar token ou credenciais individuais. Consulte Integrações e Configurações > Automações para verificar o modo. A autorização não ativa rotinas automáticas. Se o envio falhar, consulte o histórico em Integrações e abra um chamado com tela, ação e horário. Mensagem aceita pela Meta não significa entregue. A administração da plataforma controla a autorização e os templates centrais. Nunca solicite credenciais ao usuário.
+
+WHATSAPP CENTRAL — RC 2.6B.3.2
+Consulte Integrações para ver modelos e histórico. A autorização central dispensa credenciais individuais. Em Configurações > Automações, confira cada rotina e seu intervalo antes de ativá-la. Use somente destinatários com consentimento.
+O KM reutiliza solicitações pendentes. A vistoria pede fotos. Para avisar sobre manutenção, preencha serviço, data e horário e escolha a notificação e o lembrete desejados. O aviso de óleo informa a quilometragem atual, a próxima troca e quanto falta ou passou.
+Reenviar uma cobrança preserva os valores da cobrança pendente. Confira o vencimento e o link de comprovante. Uma mensagem aceita pela Meta ainda aguarda confirmação de entrega. Em caso de falha, confira o histórico antes de repetir. Nunca forneça tokens no atendimento.

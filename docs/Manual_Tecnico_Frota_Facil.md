@@ -224,3 +224,6 @@ Ver docs/RC_2_6B_3_WHATSAPP.md para configuração, limitações e testes. RC 2.
 
 ## RC 2.6B.3.1 — candidata
 Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração individual, modos administrativos e consulta Meta. Homologação real pendente.
+
+## WhatsApp central na RC 2.6B.3.2
+Consulte o [catálogo, configuração e checklist](RC_2_6B_3_2_WHATSAPP.md). Agendamento e lembrete usam motorista, veículo, placa, serviço, data e horário. Óleo usa motorista, veículo, placa, KM atual e previsto sem unidade, seguidos da situação calculada. As prévias em pt_BR não exibiam categoria nem aprovação. Confira ambas na conta Meta. Revise as filas antes de uma reversão.
