@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Conheça o Frota Fácil, sistema de gestão para locadoras de veículos com contratos, cobranças, vistorias e WhatsApp.">
+  <title>Frota Fácil | Gestão para locadoras de veículos</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='conheca.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="{{ url_for('conhecer_frota_facil') }}">
+        <img src="{{ url_for('static', filename='frota_facil_logo.png') }}" width="40" height="40" alt="">
+        <span>Frota Fácil</span>
+      </a>
+      <nav aria-label="Navegação principal">
+        <a href="#recursos">Recursos</a>
+        <a href="#assistente">Assistente</a>
+        <a class="login-link" href="{{ url_for('entrar') }}">Entrar</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <section class="hero">
+      <div class="wrap hero-inner">
+        <div>
+          <h1>O dia a dia da sua locadora em um só lugar</h1>
+          <p>Gerencie veículos, motoristas e contratos. Solicite quilometragem e vistorias pelo WhatsApp e acompanhe cobranças e manutenções no mesmo sistema.</p>
+          <div class="actions">
+            {% if demo_url %}
+            <a class="button primary" href="{{ demo_url }}">Solicitar demonstração <span aria-hidden="true">↗</span></a>
+            {% else %}
+            <a class="button primary" href="{{ url_for('criar_conta') }}">Criar conta <span aria-hidden="true">↗</span></a>
+            {% endif %}
+            <a class="button outline" href="#assistente">Tirar uma dúvida</a>
+          </div>
+        </div>
+        <div class="preview">
+          <div class="preview-heading"><span>Rotina da locadora</span><span class="preview-label">Exemplo</span></div>
+          <ul>
+            <li><span class="step-icon" aria-hidden="true">01</span><span><strong>Entregar o veículo</strong><small>Contrato e vistoria de saída</small></span></li>
+            <li><span class="step-icon" aria-hidden="true">02</span><span><strong>Acompanhar a locação</strong><small>KM, manutenção e cobranças</small></span></li>
+            <li><span class="step-icon" aria-hidden="true">03</span><span><strong>Conferir os pagamentos</strong><small>Comprovantes e repasses</small></span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="recursos" class="wrap section">
+      <h2>Recursos para a operação da locadora</h2>
+      <div class="features">
+        <article><h3>Frota e contratos</h3><p>Cadastre veículos e motoristas, organize documentos e acompanhe seus contratos da geração à assinatura.</p></article>
+        <article><h3>KM e vistorias</h3><p>Envie links pelo WhatsApp para o motorista registrar a quilometragem e capturar as fotos pelo celular.</p></article>
+        <article><h3>Cobranças semanais</h3><p>Confira valores, KM excedente e comprovantes. Registre baixas e acompanhe os pagamentos pendentes.</p></article>
+        <article><h3>Manutenções</h3><p>Programe serviços por data ou quilometragem e acompanhe custos, alertas e comprovantes.</p></article>
+        <article><h3>Portal do motorista</h3><p>O motorista consulta contratos, pendências e documentos disponibilizados pela locadora.</p></article>
+        <article><h3>Portal do proprietário</h3><p>O proprietário acompanha seus veículos vinculados, repasses e indicadores de rentabilidade.</p></article>
+      </div>
+    </section>
+
+    <section id="assistente" class="assistant-section">
+      <div class="wrap assistant-inner">
+        <div>
+          <h2>Pergunte ao assistente do Frota Fácil</h2>
+          <p>Quer saber se o sistema atende à sua operação? Tire dúvidas sobre os recursos antes de criar sua conta.</p>
+        </div>
+        <div class="assistant-card">
+          {% if assistente_disponivel %}
+          <form action="{{ url_for('conhecer_frota_facil') }}#assistente" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <label for="pergunta">Sua pergunta</label>
+            <textarea id="pergunta" name="pergunta" maxlength="500" rows="3" required aria-describedby="orientacao" placeholder="Como funciona o envio de KM pelo WhatsApp?">{{ pergunta }}</textarea>
+            <p id="orientacao" class="hint">Não inclua dados pessoais, senhas ou informações de clientes.</p>
+            <button class="button primary" type="submit">Perguntar</button>
+          </form>
+          {% else %}
+          <p>O assistente está indisponível agora. Você pode consultar as <a href="#perguntas">perguntas frequentes</a>.</p>
+          {% endif %}
+          {% if erro %}<p class="notice" role="alert">{{ erro }}</p>{% endif %}
+          {% if resposta %}<div class="answer" role="status"><h3>Resposta</h3><p>{{ resposta }}</p></div>{% endif %}
+        </div>
+      </div>
+    </section>
+
+    <section id="perguntas" class="wrap section faq">
+      <h2>Perguntas frequentes</h2>
+      <details>
+        <summary>Por onde começo?</summary>
+        <p>Cadastre os veículos e os motoristas da sua locadora. Depois, crie um contrato e confira os canais de comunicação antes de ativar as automações.</p>
+      </details>
+      <details>
+        <summary>O motorista precisa instalar um aplicativo para informar o KM?</summary>
+        <p>Ele pode abrir o link recebido diretamente no navegador do celular, tirar a foto do painel e informar a quilometragem.</p>
+      </details>
+      <details>
+        <summary>O proprietário pode acompanhar seus repasses?</summary>
+        <p>Sim. Com acesso ao portal, ele pode consultar os veículos vinculados e os repasses e indicadores disponibilizados pela locadora.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <strong>Frota Fácil</strong>
+      <div class="footer-links">
+        {% if demo_url %}<a href="{{ demo_url }}">Solicitar demonstração</a>{% endif %}
+        <a href="{{ url_for('entrar') }}">Entrar no sistema</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
