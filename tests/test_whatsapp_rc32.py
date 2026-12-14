@@ -570,6 +570,23 @@ class AppTests(Meta):
         standard_contract = ff._public_help_context("Como gerar contrato para um motorista e um veículo?")
         self.assertEqual(standard_contract.split("\n\n")[1].splitlines()[0], "[CONTRATOS]")
 
+    def test_help_distinguishes_mileage_request_and_excess_billing(self):
+        for context_for in (ff._public_help_context, ff._help_context):
+            for question in (
+                "como funciona o envio de km por whatsapp",
+                "Como solicitar quilometragem ao motorista?",
+                "Como automatizar o envio de lembrete de KM?",
+            ):
+                context = context_for(question)
+                self.assertIn("[QUILOMETRAGEM]", context)
+                self.assertIn("Quilometragens > Solicitar KM", context)
+                self.assertIn("Tirar foto do painel", context)
+                self.assertNotIn("[COBRANÇAS]", context)
+                self.assertNotIn("Enviar lembrete", context)
+            billing = context_for("Como enviar cobrança de KM excedente pelo WhatsApp?")
+            self.assertIn("[COBRANÇAS]", billing)
+            self.assertIn("Cobrar KM excedente", billing)
+
     def test_config_pages(self):
         client = self.client()
         self.db.add(
