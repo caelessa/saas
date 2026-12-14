@@ -1,5 +1,12 @@
 # Changelog
 
+## Apresentação e assistente público
+- A página de apresentação fica em `/conheca`, acessível da tela de login. A navegação da locadora continua em `/entrar`.
+- O assistente público usa seções selecionadas da base de conhecimento e a chave `OPENAI_API_KEY`. Por padrão usa `gpt-4.1-mini`. Para escolher outro modelo, configure `FF_PUBLIC_HELP_MODEL`.
+- O limite global é de 40 chamadas por dia no horário de São Paulo, ajustável por `FF_PUBLIC_HELP_DAILY_LIMIT`. O valor 0 desativa o assistente público. O contador reutiliza SystemSetting e não guarda perguntas.
+- Configure `FF_DEMO_WHATSAPP` com o número comercial para mostrar Solicitar demonstração. A página oferece Criar conta enquanto o contato não estiver configurado.
+- Checklist de homologação: acessar sem login, abrir Entrar, perguntar sobre KM, conferir o botão de demonstração e verificar a apresentação no celular.
+
 ## Envio de links dos portais pelas listas
 - Motoristas e Proprietários permitem enviar ou reenviar o link do portal pela linha do cadastro. A confirmação mostra nome e WhatsApp, e o retorno preserva a busca.
 - Checklist de homologação: enviar os dois convites para números de teste, confirmar o recebimento e abrir os links. Conferir o reenvio depois da ativação sem redefinir a senha.
