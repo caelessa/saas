@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block title %}Calendário de repasses · Frota Fácil{% endblock %}
+{% block heading %}Calendário de repasses{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Apuração e pagamento</h2>
+  <p>O primeiro dia define quais recebimentos entram no período. O pagamento fica previsto para a primeira ocorrência do dia escolhido após o fim da apuração.</p>
+  <p>Hoje, os períodos começam na {{ weekdays[current.start_weekday if current else 0]|lower }}.
+    {% if current and current.payment_weekday is not none %}O pagamento é previsto para {{ weekdays[current.payment_weekday]|lower }}.
+    {% else %}O pagamento está sem dia fixo.{% endif %}
+  </p>
+  {% set settings = pending or current %}
+  {% if pending %}
+  <p><strong>Alteração programada para {{ pending.effective_on.strftime('%d/%m/%Y') }}.</strong></p>
+  {% endif %}
+  <form method="post" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Início do período de apuração
+      <select name="start_weekday" required>
+        {% for day in weekdays %}<option value="{{ loop.index0 }}" {% if loop.index0==(settings.start_weekday if settings else 0) %}selected{% endif %}>{{ day }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Dia previsto para pagar o repasse
+      <select name="payment_weekday">
+        <option value="" {% if not settings or settings.payment_weekday is none %}selected{% endif %}>Sem dia fixo</option>
+        {% for day in weekdays %}<option value="{{ loop.index0 }}" {% if settings and loop.index0==settings.payment_weekday %}selected{% endif %}>{{ day }}</option>{% endfor %}
+      </select>
+    </label>
+    <div><button type="submit">Salvar calendário</button></div>
+  </form>
+  <p>As alterações valem a partir de {{ effective_on.strftime('%d/%m/%Y') }}. Se mudar o início da semana, o primeiro período pode ser mais curto para incluir todos os recebimentos. Registre os pagamentos depois da transferência.</p>
+  <a class="button secondary" href="{{ url_for('owner_settlements') }}">Voltar aos repasses</a>
+</section>
+{% endblock %}
