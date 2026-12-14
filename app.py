@@ -1440,7 +1440,8 @@ def motoristas():
  if q:
   like=f'%{q}%'
   query=query.filter(or_(Driver.nome.ilike(like),Driver.cpf.ilike(like),Driver.rg.ilike(like),Driver.numero_cnh.ilike(like),Driver.telefone.ilike(like)))
- return render_template('motoristas.html',items=query.order_by(Driver.nome).all(),q=q)
+ acessos_ativos={id for id, in db.session.query(DriverAccess.driver_id).filter_by(tenant_id=tid(),ativo=True)}
+ return render_template('motoristas.html',items=query.order_by(Driver.nome).all(),q=q,acessos_ativos=acessos_ativos)
 
 @app.route('/motoristas/<int:id>/editar',methods=['GET','POST'])
 @login_required
@@ -1943,7 +1944,8 @@ def investidores():
   like=f'%{q}%'; query=query.filter(or_(Investor.nome.ilike(like),Investor.cpf_cnpj.ilike(like),Investor.telefone.ilike(like),Investor.email.ilike(like)))
  items=query.order_by(Investor.nome).all()
  resumos={x.id:resumo_financeiro_proprietario(x.id) for x in items}
- return render_template('investidores.html',items=items,resumos=resumos,q=q)
+ acessos_ativos={id for id, in db.session.query(InvestorAccess.investor_id).filter_by(tenant_id=tid(),ativo=True)}
+ return render_template('investidores.html',items=items,resumos=resumos,q=q,acessos_ativos=acessos_ativos)
 
 @app.route('/investidores/<int:id>/editar',methods=['GET','POST'])
 @login_required
@@ -2121,10 +2123,27 @@ def acessos_portal_motorista():
  access_map={a.driver_id:a for a in DriverAccess.query.filter_by(tenant_id=tid()).all()}
  return render_template('motorista_acessos.html',drivers=drivers,access_map=access_map)
 
-@app.route('/motoristas/<int:id>/portal/whatsapp',methods=['POST'])
+def _envio_portal_pela_lista(pessoa,portal,lista,editar,enviar):
+ filtro=request.values.get('q','')
+ voltar=url_for(lista,**({'q':filtro} if filtro else {}))
+ telefone=normalize_phone(pessoa.telefone)
+ if request.method=='GET':
+  return render_template('confirmar_envio_portal.html',pessoa=pessoa,portal=portal,telefone=telefone,
+   voltar=voltar,editar=url_for(editar,id=pessoa.id),filtro=filtro)
+ if not telefone or telefone!=request.form.get('telefone_confirmado'):
+  flash('O WhatsApp cadastrado mudou. Confira o número antes de enviar o link.','warning')
+  return redirect(url_for(request.endpoint,id=pessoa.id,q=filtro))
+ ok,msg=enviar(pessoa)
+ flash(msg,'success' if ok else 'warning')
+ return redirect(voltar)
+
+@app.route('/motoristas/<int:id>/portal/whatsapp',methods=['GET','POST'])
 @login_required
 def enviar_acesso_motorista_whatsapp(id):
  driver=Driver.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ if request.method=='GET' or request.form.get('origem')=='lista':
+  return _envio_portal_pela_lista(driver,'Portal do Motorista','motoristas','editar_motorista',
+   enviar_acesso_portal_motorista_whatsapp)
  ok,msg=enviar_acesso_portal_motorista_whatsapp(driver); flash(msg,'success' if ok else 'warning')
  return redirect(url_for('acessos_portal_motorista'))
 
@@ -2467,11 +2486,13 @@ def enviar_acesso_portal_proprietario_whatsapp(investor):
   db.session.commit()
   return False,str(exc)
 
-@app.route('/investidores/<int:id>/acesso/whatsapp',methods=['POST'])
+@app.route('/investidores/<int:id>/acesso/whatsapp',methods=['GET','POST'])
 @login_required
 def enviar_acesso_proprietario_whatsapp(id):
  investor=Investor.query.filter_by(id=id,tenant_id=tid()).first_or_404()
- access=InvestorAccess.query.filter_by(tenant_id=tid(),investor_id=investor.id,ativo=True).first()
+ if request.method=='GET' or request.form.get('origem')=='lista':
+  return _envio_portal_pela_lista(investor,'Portal do Proprietário','investidores','editar_investidor',
+   enviar_acesso_portal_proprietario_whatsapp)
  ok,msg=enviar_acesso_portal_proprietario_whatsapp(investor)
  flash(msg,'success' if ok else 'warning')
  return redirect(url_for('acesso_proprietario',id=id))
@@ -3304,23 +3325,35 @@ def configurar_oleo(id):
  db.session.commit(); flash('Plano de troca de óleo atualizado.','success'); return redirect(url_for('veiculos'))
 
 @app.route('/veiculos/<int:id>/solicitar-km',methods=['POST'])
+@app.route('/quilometragens/solicitar-km',methods=['POST'])
 @login_required
-def solicitar_km(id):
+def solicitar_km(id=None):
+ pagina_retorno='veiculos'
+ if id is None:
+  pagina_retorno='quilometragens'
+  id=request.form.get('vehicle_id',type=int)
+  if not id:
+   flash('Selecione um veículo para solicitar KM.','warning')
+   return redirect(url_for(pagina_retorno))
  v=Vehicle.query.filter_by(id=id,tenant_id=tid()).with_for_update().first_or_404()
  d=motorista_atual_veiculo(v)
+ motorista_manual_id=request.form.get('driver_id',type=int)
+ if pagina_retorno=='quilometragens' and d and motorista_manual_id and motorista_manual_id!=d.id:
+  flash('O veículo tem motorista vinculado ao contrato. Use a opção Motorista do contrato.','warning')
+  return redirect(url_for(pagina_retorno))
  # Seleção manual permanece como fallback para veículos sem contrato vigente.
- if not d and request.form.get('driver_id'):
-  d=Driver.query.filter_by(id=request.form.get('driver_id',type=int),tenant_id=tid()).first()
+ if not d and motorista_manual_id:
+  d=Driver.query.filter_by(id=motorista_manual_id,tenant_id=tid()).first()
  if not d:
   flash('Não encontrei motorista vinculado a contrato vigente deste veículo. Selecione um motorista manualmente.','warning')
-  return redirect(url_for('veiculos'))
+  return redirect(url_for(pagina_retorno))
  channel=request.form.get('channel','whatsapp')
  if channel not in ('whatsapp','push','both'): abort(400)
  if channel!='whatsapp' and not _push_km_contract(tid(),d.id,v.id):
-  flash('Push exige contrato ativo do motorista.','warning'); return redirect(url_for('veiculos'))
+  flash('Push exige contrato ativo do motorista.','warning'); return redirect(url_for(pagina_retorno))
  telefone=normalize_phone(d.telefone)
  if not telefone and channel!='push':
-  flash('Cadastre um telefone/WhatsApp válido para o motorista.','danger'); return redirect(url_for('veiculos'))
+  flash('Cadastre um telefone/WhatsApp válido para o motorista.','danger'); return redirect(url_for(pagina_retorno))
  req=active_request(v.id,d.id)
  if not req:
   req=MileageRequest(tenant_id=tid(),vehicle_id=v.id,driver_id=d.id,contract_id=v.current_contract_id,token=uuid.uuid4().hex+uuid.uuid4().hex,expires_at=datetime.utcnow()+timedelta(days=7),previous_km=v.km_atual)
@@ -3330,14 +3363,14 @@ def solicitar_km(id):
   access=DriverAccess.query.filter_by(tenant_id=tid(),driver_id=d.id,ativo=True).first()
   accepted,failed=send_driver_push(tid(),d.id,access.id,req.id) if access else (0,0)
   flash(f'Push: {accepted} dispositivo(s) aceito(s), {failed} falha(s).' if accepted or failed else 'Nenhum dispositivo push ativo para este motorista.', 'success' if accepted else 'warning')
-  if channel=='push': return redirect(url_for('veiculos'))
+  if channel=='push': return redirect(url_for(pagina_retorno))
   Vehicle.query.filter_by(id=v.id,tenant_id=tid()).with_for_update().one()
  _,cfg=_automation_cfg(tid())
  fila,redirect_url,err=_send_mileage(req,d,v,cfg)
  db.session.commit()
  if redirect_url: return redirect(redirect_url)
  flash(err or 'Solicitação de KM aceita pela Meta. Confira a entrega no histórico.','warning' if err else 'success')
- return redirect(url_for('veiculos'))
+ return redirect(url_for(pagina_retorno))
 
 def _send_mileage(req,d,v,cfg):
  if (req.driver_id!=d.id or req.vehicle_id!=v.id or req.tenant_id!=v.tenant_id or d.tenant_id!=v.tenant_id):
@@ -4141,7 +4174,9 @@ def ocr_painel_teste():
 @login_required
 def quilometragens():
  items=MileageRequest.query.options(joinedload(MileageRequest.vehicle),joinedload(MileageRequest.driver)).filter_by(tenant_id=tid()).order_by(MileageRequest.id.desc()).all()
- return render_template('quilometragens.html',items=items)
+ veiculos=Vehicle.query.filter_by(tenant_id=tid()).order_by(Vehicle.placa,Vehicle.id).all()
+ motoristas=Driver.query.filter_by(tenant_id=tid()).order_by(Driver.nome,Driver.id).all()
+ return render_template('quilometragens.html',items=items,veiculos=veiculos,motoristas=motoristas)
 
 @app.route('/quilometragens/<int:id>/foto')
 @login_required

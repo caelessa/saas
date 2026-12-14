@@ -1,5 +1,13 @@
 # Changelog
 
+## Envio de links dos portais pelas listas
+- Motoristas e Proprietários permitem enviar ou reenviar o link do portal pela linha do cadastro. A confirmação mostra nome e WhatsApp, e o retorno preserva a busca.
+- Checklist de homologação: enviar os dois convites para números de teste, confirmar o recebimento e abrir os links. Conferir o reenvio depois da ativação sem redefinir a senha.
+
+## Solicitação de KM pela tela de Quilometragens
+- A tela de Quilometragens permite escolher o veículo e enviar a solicitação de KM por WhatsApp. Usa o motorista do contrato ou permite seleção manual quando não houver vínculo.
+- Checklist de homologação: enviar a um motorista de teste, abrir o link e conferir a leitura e a foto no histórico. Conferir também o envio pela tela de Veículos.
+
 ## RC 2.6B.3.2 — WhatsApp central
 - Revisão do PR 1. Fila de cobrança e KM revalidada, itens históricos ambíguos preservados para revisão e lembretes válidos até o horário da manutenção. Testes de atraso, concorrência e vencimentos.
 - Catálogo por finalidade e domínio HTTPS configurável. Diagnósticos em Integrações, Automações e administração.
