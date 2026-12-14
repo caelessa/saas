@@ -1,0 +1,955 @@
+"""Sem acesso à rede ou a uma DATABASE_URL externa, mesmo com FF_WA_TENANTS definido."""
+
+import hashlib
+import hmac
+import json
+import os
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+from threading import Barrier
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import requests
+from services.communication_service import CommunicationError, CommunicationService
+from services.whatsapp_catalog import CATALOG
+
+ORIGIN = "https://app.frotafaciltech.com.br"
+ENV = dict(
+    FF_WA_ACCESS_TOKEN="fake",
+    FF_WA_PHONE_NUMBER_ID="123",
+    FF_WA_WABA_ID="456",
+    META_APP_SECRET="fake",
+    FF_WA_VERIFY_TOKEN="fake",
+)
+
+
+def catalog_response(url, params, **kwargs):
+    name = params["name"]
+    spec = next(t for t in CATALOG.values() if t.name == name)
+    body = " ".join(("R$ " if i in spec.money else "") + "{{%d}}" % i for i in range(1, spec.count + 1))
+    result = Mock()
+    result.json.return_value = {
+        "data": [
+            dict(
+                name=name,
+                language="pt_BR",
+                category="UTILITY",
+                status="APPROVED",
+                components=[{"type": "BODY", "text": body}],
+            )
+        ]
+    }
+    return result
+
+
+class Meta(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, ENV, clear=True))
+        self.get = self.enterContext(patch("requests.get", side_effect=catalog_response))
+        self.post = self.enterContext(patch("requests.post"))
+        self.post.return_value.json.return_value = {"messages": [{"id": "wamid.test"}]}
+        self.central = CommunicationService.effective_integration(None, 2, "central")
+
+    def send(self, purpose, values, **options):
+        options.setdefault("template_name", CATALOG[purpose].name)
+        return CommunicationService().send_whatsapp(
+            phone="5511999990000",
+            message="teste",
+            integration=self.central,
+            purpose=purpose,
+            template_parameters=values,
+            **options,
+        )
+
+    def check_payload(self, name, values):
+        self.assertEqual(
+            self.post.call_args.kwargs["json"]["template"],
+            dict(
+                name=name,
+                language={"code": "pt_BR"},
+                components=[dict(type="body", parameters=[dict(type="text", text=str(v)) for v in values])],
+            ),
+        )
+
+
+class CatalogTests(Meta):
+    def test_block_invalid(self):
+        for purpose in ("manutencao_agendada", "lembrete_manutencao"):
+            with self.assertRaisesRegex(CommunicationError, "horário"):
+                self.send(purpose, ["x"] * 6)
+        km = ["Nome", "Modelo", "Placa", ORIGIN + "/km/token"]
+        for values, kw in [
+            (km[:-1], {}),
+            (km, dict(template_language="en_US")),
+            (km, dict(template_name="envio_contrato")),
+            (km[:3] + ["https://outro.test/x"], {}),
+            (km[:3] + ["http://app.frotafaciltech.com.br/km/x"], {}),
+        ]:
+            with self.assertRaises(CommunicationError):
+                self.send("solicitacao_km", values, **kw)
+        self.post.assert_not_called()
+        self.get.assert_not_called()
+
+    def test_catalog_and_transport_errors(self):
+        values = ["Nome", "Modelo", "Placa", ORIGIN + "/km/token"]
+        self.get.side_effect = requests.Timeout()
+        with self.assertRaises(CommunicationError):
+            self.send("solicitacao_km", values)
+        self.post.assert_not_called()
+        self.get.side_effect = catalog_response
+        for body in ({}, {"messages": [{}]}, {"messages": [None]}, {"messages": [{"id": " "}]}, None):
+            self.post.return_value.json.return_value = body
+            with self.assertRaises(CommunicationError):
+                self.send("solicitacao_km", values)
+        self.post.return_value.ok = False
+        self.post.return_value.status_code = 400
+        with self.assertRaisesRegex(CommunicationError, "400"):
+            self.send("solicitacao_km", values)
+        self.post.side_effect = requests.Timeout()
+        with self.assertRaises(CommunicationError):
+            self.send("solicitacao_km", values)
+
+    def test_metadata_and_currency(self):
+        values = ["Nome", "Veículo", "Placa", "800,00", "01/01/2026"]
+        result = catalog_response("", {"name": "lembrete_pagamento_semanal"})
+        self.get.side_effect = None
+        self.get.return_value = result
+        meta = result.json.return_value["data"][0]
+        for field, value in [
+            ("language", "en_US"),
+            ("status", "PAUSED"),
+            ("category", "AUTHENTICATION"),
+            ("components", [dict(type="BODY", text="{{2}} {{1}}")]),
+        ]:
+            with patch.dict(meta, {field: value}), self.assertRaises(CommunicationError):
+                self.send("pagamento_sem_link", values)
+        self.post.assert_not_called()
+        meta["components"][0]["text"] = "{{1}} {{2}} {{3}} {{4}} {{5}}"
+        self.send("pagamento_sem_link", values)
+        self.check_payload(meta["name"], values[:3] + ["R$ 800,00", values[4]])
+
+    def test_mode_isolation(self):
+        raw = SimpleNamespace(
+            tenant_id=2,
+            ativo=True,
+            tipo="whatsapp",
+            configuracao=json.dumps(
+                dict(
+                    provider="business",
+                    mileage_template_name="legado",
+                    phone_number_id="999",
+                    access_token="own",
+                )
+            ),
+        )
+        os.environ["FF_WA_TENANTS"] = "2"
+        service = CommunicationService()
+        self.assertEqual(service.parse_config(raw)["mileage_template_name"], "solicitacao_km")
+        own = service.effective_integration(raw, 2, "own")
+        service.send_whatsapp(integration=own, phone="55", message="test")
+        self.assertIn("/999/messages", self.post.call_args.args[0])
+        self.assertEqual(self.post.call_args.kwargs["json"]["type"], "text")
+        with self.assertRaises(CommunicationError):
+            service.send_whatsapp(
+                integration=service.effective_integration(raw, 2, "off"), phone="55", message="test"
+            )
+        self.assertEqual(self.post.call_count, 1)
+
+
+class AppTests(Meta):
+    @classmethod
+    def setUpClass(cls):
+        global ff
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.pg = os.getenv("FF_TEST_LOCAL_PG") == "1"
+        uri = "sqlite:///" + tmp.name + "/wa.db"
+        if cls.pg:
+            import pgserver
+
+            pg = pgserver.get_server(tmp.name, cleanup_mode="stop")
+            cls.addClassCleanup(pg.cleanup)
+            uri = pg.get_uri()
+        with patch.dict(os.environ, dict(DATABASE_URL=uri, SECRET_KEY="test"), clear=True):
+            import app as ff
+        assert ff.app.config["SQLALCHEMY_DATABASE_URI"] == uri
+        ff.app.testing = True
+        with ff.app.app_context():
+            cls.addClassCleanup(ff.db.engine.dispose)
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(ff.app.test_request_context("/", base_url="http://host.invalid"))
+        self.db = ff.db.session
+        tenant = ff.Tenant(nome="Locadora")
+        self.db.add(tenant)
+        self.db.flush()
+        t = self.t = tenant.id
+        self.d = ff.Driver(tenant_id=t, nome="Ana", telefone="11999990000")
+        self.v = ff.Vehicle(tenant_id=t, placa="ABC1234", marca_modelo="Carro")
+        self.c = ff.Contract(
+            tenant_id=t,
+            driver=self.d,
+            vehicle=self.v,
+            status="Ativo",
+            valor_locacao=800,
+            numero_contrato="C" + str(t),
+            dia_vencimento="quarta-feira",
+            arquivo_pdf="test.pdf",
+        )
+        self.db.add_all([self.d, self.v, self.c])
+        self.db.commit()
+        os.environ["FF_WA_TENANTS"] = str(t)
+
+    def test_portals_contract_inspection(self):
+        owner = ff.Investor(tenant_id=self.t, nome="Bruno", telefone="11999990001")
+        item = ff.Inspection(
+            tenant_id=self.t, driver=self.d, vehicle=self.v, tipo_vistoria="fotos", token="fotos"
+        )
+        self.db.add_all([owner, item])
+        self.db.commit()
+        for func, obj, name, args in [
+            (
+                ff.enviar_acesso_portal_motorista_whatsapp,
+                self.d,
+                "acesso_portal_motorista",
+                ["Ana", "Locadora"],
+            ),
+            (
+                ff.enviar_acesso_portal_proprietario_whatsapp,
+                owner,
+                "portal_proprietario",
+                ["Bruno", "Locadora"],
+            ),
+            (
+                ff.enviar_contrato_whatsapp_automatico,
+                self.c,
+                "envio_contrato",
+                ["Ana", self.c.numero_contrato, "Carro", "ABC1234"],
+            ),
+            (
+                ff.enviar_vistoria_whatsapp_automatico,
+                item,
+                "solicitacao_vistoria_fotos",
+                ["Ana", "Locadora", "Carro", "ABC1234"],
+            ),
+        ]:
+            ok, msg = func(obj)
+            self.assertTrue(ok, msg)
+            row = (
+                ff.MessageQueue.query.filter_by(tenant_id=self.t).order_by(ff.MessageQueue.id.desc()).first()
+            )
+            link = json.loads(row.template_parameters)[len(args)]
+            self.assertTrue(link.startswith(ORIGIN + "/"))
+            self.check_payload(name, args + [link] + (["1"] if obj is item else []))
+            self.assertIsNone(row.sent_at)
+        self.assertFalse(ff.Integration.query.filter_by(tenant_id=self.t).first())
+
+    def test_billing_variants(self):
+        audit = SimpleNamespace(billing_date=date(2026, 12, 11))
+        cfg = ff._automation_cfg(self.t)[1]
+        info = dict(
+            usa_excesso=False,
+            valor_base=800,
+            km_periodo=1100,
+            limite_km=1000,
+            km_excedente=100,
+            valor_excesso=150,
+            total=950,
+        )
+        link = ORIGIN + "/pagamento/test"
+        base = ["Ana", "Carro", "ABC1234", "800,00"]
+        extra = ["1100", "1000", "100", "150,00", "950,00"]
+        for excess, url, name, expected in [
+            (False, link, "cobranca_semanal_com_comprovante", base + ["09/12/2026", link]),
+            (False, None, "lembrete_pagamento_semanal", base + ["09/12/2026"]),
+            (True, link, "cobranca_semanal_excesso_com_comprovante", base + extra + ["09/12/2026", link]),
+            (True, None, "cobranca_semanal_com_excesso", ["Ana", "Carro", "800,00"] + extra),
+        ]:
+            info["usa_excesso"] = excess
+            if excess and not url:
+                with self.assertRaises(CommunicationError):
+                    ff._billing_template(self.c, audit, cfg, info, url)
+                self.c.dia_vencimento = "segunda-feira"
+            purpose, template, values = ff._billing_template(self.c, audit, cfg, info, url)
+            self.send(purpose, values, template_name=template)
+            self.check_payload(name, expected)
+
+    def test_resend(self):
+        row, audit, _, err = ff.gerar_e_enviar_cobranca(self.c)
+        self.assertIsNone(err)
+        self.db.commit()
+        self.assertEqual(row.status, "ACEITA_META")
+        self.assertIsNotNone(ff.gerar_e_enviar_cobranca(self.c)[3])
+        audit.last_reminder_at -= timedelta(hours=1)
+        self.c.valor_locacao = 900
+        self.db.commit()
+        new, same, _, err = ff.gerar_e_enviar_cobranca(self.c)
+        self.assertIsNone(err)
+        self.assertEqual(same.id, audit.id)
+        self.assertEqual(same.base_amount, 800)
+        self.assertEqual(new.template_parameters, row.template_parameters)
+        self.assertEqual(self.post.call_count, 2)
+
+    def test_km_and_webhook(self):
+        self.db.add(
+            ff.Integration(
+                tenant_id=self.t,
+                tipo="whatsapp",
+                configuracao=json.dumps(
+                    dict(
+                        automation_enabled=True,
+                        km_automation_enabled=True,
+                        km_automation_weekdays=list(range(7)),
+                        km_start_hour=0,
+                        km_end_hour=23,
+                    )
+                ),
+            )
+        )
+        self.db.commit()
+        self.assertEqual(ff.processar_km_automatico(self.t), 1)
+        self.assertEqual(ff.processar_km_automatico(self.t), 0)
+        req = ff.MileageRequest.query.filter_by(tenant_id=self.t).one()
+        self.check_payload("solicitacao_km", ["Ana", "Carro", "ABC1234", ORIGIN + "/km/" + req.token])
+        row = ff.MessageQueue.query.filter_by(tenant_id=self.t).one()
+        row.external_id = "wamid.km"
+        self.db.commit()
+        for state, expected in [("delivered", "ENTREGUE"), ("read", "LIDA"), ("delivered", "LIDA")]:
+            body = json.dumps(
+                dict(entry=[dict(changes=[dict(value=dict(statuses=[dict(id="wamid.km", status=state)]))])])
+            ).encode()
+            sig = hmac.new(b"fake", body, hashlib.sha256).hexdigest()
+            response = ff.app.test_client().post(
+                "/webhooks/whatsapp",
+                data=body,
+                content_type="application/json",
+                headers={"X-Hub-Signature-256": "sha256=" + sig},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(row.status, expected)
+
+    def test_queue_mode_change(self):
+        row, _, _ = ff.criar_mensagem_whatsapp(
+            tenant_id=self.t,
+            driver=self.d,
+            body="teste",
+            message_type="lembrete_manutencao",
+            related_entity="Manutencao",
+            related_entity_id=1,
+            scheduled_at=ff.agora_sao_paulo_naive() - timedelta(minutes=1),
+        )
+        self.db.add(
+            ff.Integration(tenant_id=self.t, tipo="whatsapp_platform_mode", configuracao='{"mode":"own"}')
+        )
+        self.db.commit()
+        self.assertEqual(ff.processar_mensagens_agendadas(self.t), 1)
+        self.assertEqual(row.status, "CANCELADA")
+        self.assertEqual(ff.processar_mensagens_agendadas(self.t), 0)
+        self.post.assert_not_called()
+
+    def test_concurrent_billing(self):
+        if not self.pg:
+            self.skipTest("Requer FF_TEST_LOCAL_PG=1 e pgserver")
+        barrier = Barrier(2)
+        cid = self.c.id
+
+        def run():
+            with ff.app.test_request_context("/"):
+                contract = ff.db.session.get(ff.Contract, cid)
+                barrier.wait(timeout=5)
+                ff.gerar_e_enviar_cobranca(contract)
+                ff.db.session.commit()
+
+        with ThreadPoolExecutor(2) as pool:
+            jobs = [pool.submit(run) for _ in range(2)]
+            for job in jobs:
+                job.result()
+        self.assertEqual(ff.BillingAudit.query.filter_by(tenant_id=self.t).count(), 1)
+        self.assertEqual(self.post.call_count, 1)
+
+    def client(self):
+        user = ff.User(tenant_id=self.t, email=f"t{self.t}@example.invalid", nome="Teste")
+        self.db.add(user)
+        self.db.commit()
+        client = ff.app.test_client()
+        with client.session_transaction() as session:
+            session["_user_id"] = str(user.id)
+            session["_fresh"] = True
+        return client
+
+    def test_manual_km_and_tenant_isolation(self):
+        client = self.client()
+        other = ff.Tenant(nome="Outra")
+        self.db.add(other)
+        self.db.flush()
+        v = ff.Vehicle(tenant_id=other.id, placa="OUT0001")
+        d = ff.Driver(tenant_id=other.id, nome="Outro", telefone="11999990002")
+        self.db.add_all([v, d])
+        self.db.commit()
+        os.environ["FF_WA_TENANTS"] += f",{other.id}"
+        self.assertEqual(client.post(f"/veiculos/{v.id}/solicitar-km").status_code, 404)
+        for _ in range(2):
+            self.assertEqual(client.post(f"/veiculos/{self.v.id}/solicitar-km").status_code, 302)
+        req = ff.MileageRequest.query.filter_by(tenant_id=self.t).one()
+        self.assertEqual(ff._push_km_latest(self.t, self.d.id), req.id)
+        self.assertIsNone(ff._push_km_latest(other.id, self.d.id))
+        self.assertEqual(ff.MessageQueue.query.filter_by(tenant_id=other.id).count(), 0)
+        self.assertEqual(self.post.call_count, 1)
+        self.check_payload("solicitacao_km", ["Ana", "Carro", "ABC1234", ORIGIN + "/km/" + req.token])
+        self.assertTrue(ff.enviar_acesso_portal_motorista_whatsapp(d)[0])
+        self.assertEqual(self.post.call_args.kwargs["json"]["to"], "5511999990002")
+        row = ff.MessageQueue.query.filter_by(tenant_id=other.id).one()
+        token = json.loads(row.template_parameters)[2].split("/")[-1]
+        self.assertEqual(
+            ff._driver_activation_serializer().loads(token), dict(tenant_id=other.id, driver_id=d.id)
+        )
+
+    def test_config_pages(self):
+        client = self.client()
+        self.db.add(
+            ff.Integration(
+                tenant_id=self.t,
+                tipo="whatsapp",
+                configuracao=json.dumps(
+                    dict(
+                        access_token="never-render",
+                        verify_token="never-render",
+                        inspection_template_name="incompativel",
+                    )
+                ),
+            )
+        )
+        self.db.commit()
+        for path in ("/integracoes", "/configuracoes/automacoes"):
+            resp = client.get(path)
+            self.assertEqual(resp.status_code, 200)
+            self.assertNotIn("never-render", resp.text)
+            self.assertIn("solicitacao_vistoria_fotos", resp.text)
+        self.assertFalse(ff._automation_cfg(self.t)[1].get("automation_enabled"))
+
+    def test_schedule_maintenance(self):
+        client = self.client()
+        day = ff.agora_sao_paulo_naive().date() + timedelta(days=4)
+        response = client.post(
+            "/manutencoes",
+            data=dict(
+                vehicle_id=self.v.id,
+                tipo="Freios",
+                proxima_data=day.isoformat(),
+                proxima_hora="13:20",
+                notificar_motorista="1",
+                lembrete_um_dia="1",
+            ),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.check_payload(
+            "manutencao_agendada", ["Ana", "Carro", "ABC1234", "Freios", day.strftime("%d/%m/%Y"), "13:20"]
+        )
+        row = ff.MessageQueue.query.filter_by(tenant_id=self.t, status="AGENDADA").one()
+        self.assertEqual(row.template_name, "lembrete_manutencao")
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_queue_inactive_and_active(self):
+        tomorrow = ff.agora_sao_paulo_naive().date() + timedelta(days=1)
+        for status in ("Cancelada", "Concluída", "Ativa"):
+            m = ff.Maintenance(
+                tenant_id=self.t,
+                vehicle=self.v,
+                status=status,
+                tipo="Revisão",
+                notificar_motorista=True,
+                proxima_data=tomorrow.isoformat(),
+                proxima_hora="00:00",
+                lembrete_um_dia=True,
+            )
+            self.db.add(m)
+            self.db.flush()
+            row, _, _ = ff.criar_mensagem_whatsapp(
+                tenant_id=self.t,
+                driver=self.d,
+                body="teste",
+                message_type="lembrete_manutencao",
+                related_entity="Manutencao",
+                related_entity_id=m.id,
+                scheduled_at=ff.reminder_datetime(m),
+                template_name="lembrete_manutencao",
+                template_parameters=ff.maintenance_params(self.d, self.v, m),
+            )
+            m.notificacao_lembrete_id = row.id
+            self.db.commit()
+            self.assertEqual(ff.processar_mensagens_agendadas(self.t), 1)
+            self.assertEqual(row.status, "ACEITA_META" if status == "Ativa" else "CANCELADA")
+        self.assertEqual(self.post.call_count, 1)
+        self.check_payload(
+            "lembrete_manutencao",
+            ["Ana", "Carro", "ABC1234", "Revisão", tomorrow.strftime("%d/%m/%Y"), "00:00"],
+        )
+
+    def set_oil(self):
+        self.v.controlar_oleo = True
+        self.v.ultima_troca_oleo_km = 140100
+        self.v.intervalo_oleo_km = 10000
+        self.v.km_atual = 150000
+
+    def test_manual_oil(self):
+        self.set_oil()
+        alert = ff.Alert(
+            tenant_id=self.t,
+            entidade="Veículo",
+            entidade_id=self.v.id,
+            source_key=f"oil:{self.v.id}",
+            titulo="Troca de óleo",
+            mensagem="Alerta",
+        )
+        self.db.add(alert)
+        self.db.commit()
+        client = self.client()
+        for current, situation in [
+            (150000, "faltam apenas 100 km"),
+            (150100, "quilometragem prevista atingida"),
+            (150125, "quilometragem prevista excedida em 25 km"),
+        ]:
+            self.v.km_atual = current
+            self.db.commit()
+            self.assertEqual(client.post(f"/alertas/{alert.id}/whatsapp-motorista").status_code, 302)
+            self.check_payload("troca_oleo", ["Ana", "Carro", "ABC1234", str(current), "150100", situation])
+        self.assertEqual(self.post.call_count, 3)
+
+    def test_oil_and_generic_alert(self):
+        self.set_oil()
+        self.db.add(
+            ff.Integration(
+                tenant_id=self.t, tipo="whatsapp", configuracao='{"automatic_alerts_enabled":true}'
+            )
+        )
+        for key in ("oil:", "other:"):
+            self.db.add(
+                ff.Alert(
+                    tenant_id=self.t,
+                    entidade="Veículo",
+                    entidade_id=self.v.id,
+                    source_key=key + str(self.v.id),
+                    titulo="Teste",
+                    mensagem="Alerta",
+                )
+            )
+        self.db.commit()
+        self.assertEqual(ff.processar_alertas_automaticos(self.t), 1)
+        self.assertEqual(ff.processar_alertas_automaticos(self.t), 0)
+        rows = ff.MessageQueue.query.filter_by(tenant_id=self.t).all()
+        self.assertCountEqual([r.template_name for r in rows], ["troca_oleo", None])
+        self.assertEqual(
+            {r.template_name: r.status for r in rows}, {"troca_oleo": "ACEITA_META", None: "FALHA"}
+        )
+        self.check_payload(
+            "troca_oleo", ["Ana", "Carro", "ABC1234", "150000", "150100", "faltam apenas 100 km"]
+        )
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_concurrent_km(self):
+        if not self.pg:
+            self.skipTest("Requer FF_TEST_LOCAL_PG=1 e pgserver")
+        self.db.add(
+            ff.Integration(
+                tenant_id=self.t,
+                tipo="whatsapp",
+                configuracao=json.dumps(
+                    dict(
+                        automation_enabled=True,
+                        km_automation_enabled=True,
+                        km_automation_weekdays=list(range(7)),
+                        km_start_hour=0,
+                        km_end_hour=23,
+                    )
+                ),
+            )
+        )
+        self.db.commit()
+        barrier = Barrier(2)
+
+        def run():
+            with ff.app.test_request_context("/"):
+                barrier.wait(timeout=5)
+                return ff.processar_km_automatico(self.t)
+
+        with ThreadPoolExecutor(2) as pool:
+            jobs = [pool.submit(run) for _ in range(2)]
+            self.assertEqual(sum(job.result() for job in jobs), 1)
+        self.assertEqual(ff.MileageRequest.query.filter_by(tenant_id=self.t).count(), 1)
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_signed_consent_and_paid_receipt(self):
+        signature = ff.SignatureService(None)
+        with self.assertRaises(ff.SignatureValidationError):
+            signature.validate_identity(driver=self.d, nome="Ana Teste", cpf="", aceite=False)
+        signature.validate_identity(driver=self.d, nome="Ana Teste", cpf="", aceite=True)
+        row, audit, _, err = ff.gerar_e_enviar_cobranca(self.c)
+        self.assertIsNone(err)
+        self.db.commit()
+        url = json.loads(row.template_parameters)[-1]
+        self.assertEqual(url, ORIGIN + "/pagamento/" + audit.receipt_token)
+        self.assertEqual(ff.app.test_client().get(url).status_code, 200)
+        audit.payment_status = "PAGO"
+        self.db.commit()
+        self.assertIsNotNone(ff.gerar_e_enviar_cobranca(self.c)[3])
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_contract_http_failure_and_old_queue(self):
+        self.c.status = "Gerado"
+        self.db.commit()
+        self.post.return_value.ok = False
+        self.post.return_value.status_code = 400
+        self.assertFalse(ff.enviar_contrato_whatsapp_automatico(self.c)[0])
+        self.assertEqual(self.c.status, "Gerado")
+        failed = ff.MessageQueue.query.filter_by(tenant_id=self.t).one()
+        self.assertEqual(failed.status, "FALHA")
+        self.assertIsNone(failed.sent_at)
+        legacy = ff.MessageQueue(
+            tenant_id=self.t,
+            recipient="5511999990000",
+            body="histórico",
+            message_type="lembrete_manutencao",
+            template_parameters='["antigo"]',
+            status="AGENDADA",
+            scheduled_at=ff.agora_sao_paulo_naive() - timedelta(hours=1),
+        )
+        self.db.add(legacy)
+        self.db.commit()
+        self.assertEqual(ff.processar_mensagens_agendadas(self.t), 1)
+        self.assertEqual(legacy.status, "AGUARDANDO_MANUAL")
+        self.assertEqual(legacy.template_parameters, '["antigo"]')
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_manual_inspection_interval(self):
+        self.db.add(
+            ff.Integration(
+                tenant_id=self.t, tipo="whatsapp", configuracao='{"inspection_reminder_interval_hours":4}'
+            )
+        )
+        self.db.commit()
+        response = self.client().post("/vistorias", data={"vehicle_id": self.v.id})
+        self.assertEqual(response.status_code, 302)
+        item = ff.Inspection.query.filter_by(tenant_id=self.t).one()
+        url = ORIGIN + "/vistoria/" + item.token
+        self.check_payload("solicitacao_vistoria_fotos", ["Ana", "Locadora", "Carro", "ABC1234", url, "4"])
+        page = ff.app.test_client().get(url)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("ABC1234", page.text)
+
+    def test_billing_automatic_and_off(self):
+        self.assertEqual(ff.processar_cobrancas_automaticas(self.t), 0)
+        self.db.add(
+            ff.Integration(
+                tenant_id=self.t,
+                tipo="whatsapp",
+                configuracao=json.dumps(
+                    dict(
+                        automation_enabled=True,
+                        billing_automation_enabled=True,
+                        billing_automation_weekdays=list(range(7)),
+                        billing_start_hour=0,
+                        billing_end_hour=23,
+                    )
+                ),
+            )
+        )
+        self.db.commit()
+        self.assertEqual(ff.processar_cobrancas_automaticas(self.t), 1)
+        self.assertEqual(ff.processar_cobrancas_automaticas(self.t), 0)
+        row = ff.BillingAudit.query.filter_by(tenant_id=self.t).one()
+        self.assertEqual(row.template_name, "cobranca_semanal_com_comprovante")
+        self.assertIn(ff.data_br(ff._billing_due(self.c, row)), row.body)
+        self.db.add(
+            ff.Integration(tenant_id=self.t, tipo="whatsapp_platform_mode", configuracao='{"mode":"off"}')
+        )
+        self.db.commit()
+        self.assertIn("desativado", ff.gerar_e_enviar_cobranca(self.c)[3])
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_own_manual_test(self):
+        self.db.add(
+            ff.Integration(
+                tenant_id=self.t,
+                tipo="whatsapp",
+                ativo=True,
+                configuracao=json.dumps(
+                    dict(
+                        provider="business",
+                        phone_number_id="888",
+                        access_token="own-test",
+                        contract_template_name="contrato",
+                    )
+                ),
+            )
+        )
+        self.db.add(
+            ff.Integration(tenant_id=self.t, tipo="whatsapp_platform_mode", configuracao='{"mode":"own"}')
+        )
+        self.db.commit()
+        client = self.client()
+        self.assertNotIn("own-test", client.get("/integracoes").text)
+        resp = client.post("/integracoes/whatsapp/testar", data={"telefone": "11999990000"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn("/888/messages", self.post.call_args.args[0])
+        self.assertEqual(self.post.call_args.kwargs["json"]["type"], "text")
+
+    def scheduled_billing(self, **prefs):
+        settings = dict(
+            automation_enabled=True,
+            billing_automation_enabled=True,
+            billing_automation_weekdays=list(range(7)),
+            billing_start_hour=0,
+            billing_end_hour=23,
+        )
+        settings.update(prefs)
+        self.db.add(ff.Integration(tenant_id=self.t, tipo="whatsapp", configuracao=json.dumps(settings)))
+        audit = ff.BillingAudit(
+            tenant_id=self.t,
+            contract_id=self.c.id,
+            billing_date=date(2026, 12, 11),
+            base_amount=800,
+            total_amount=800,
+            body="registro",
+        )
+        self.db.add(audit)
+        self.db.flush()
+        link = ff._wa_link(ff.url_comprovante_cobranca(audit), ff._automation_cfg(self.t)[1])
+        row, _, _ = ff.criar_mensagem_whatsapp(
+            tenant_id=self.t,
+            driver=self.d,
+            body="cobrança",
+            message_type="lembrete_pagamento_semanal",
+            related_entity="Cobranca",
+            related_entity_id=audit.id,
+            template_name="cobranca_semanal_com_comprovante",
+            template_parameters=["Ana", "Carro", "ABC1234", "800,00", "09/12/2026", link],
+            scheduled_at=ff.agora_sao_paulo_naive() - timedelta(minutes=5),
+        )
+        audit.message_id = row.id
+        self.db.commit()
+        return row, audit
+
+    def test_scheduled_billing_valid(self):
+        row, audit = self.scheduled_billing()
+        self.assertEqual(ff.processar_cobrancas_automaticas(self.t), 0)
+        self.assertEqual(ff.processar_mensagens_agendadas(self.t), 1)
+        self.assertEqual(ff.processar_mensagens_agendadas(self.t), 0)
+        self.assertEqual(row.status, "ACEITA_META")
+        self.assertEqual(audit.external_id, "wamid.test")
+        self.assertEqual(audit.reminder_count, 1)
+        self.assertEqual(audit.billing_date, date(2026, 12, 11))
+        self.check_payload(
+            "cobranca_semanal_com_comprovante",
+            ["Ana", "Carro", "ABC1234", "800,00", "09/12/2026", ORIGIN + "/pagamento/" + audit.receipt_token],
+        )
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_scheduled_billing_paid(self):
+        row, audit = self.scheduled_billing()
+        audit.payment_status = "PAGO"
+        self.db.commit()
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "CANCELADA")
+        self.assertIn("paga", row.events.one().description)
+        self.post.assert_not_called()
+
+    def test_scheduled_billing_disabled(self):
+        row, _ = self.scheduled_billing(billing_automation_enabled=False)
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "CANCELADA")
+        self.assertIn("desativad", row.events.one().description)
+        self.post.assert_not_called()
+
+    def test_scheduled_billing_recipient_changed(self):
+        row, _ = self.scheduled_billing()
+        self.d.telefone = "11999990010"
+        self.db.commit()
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "CANCELADA")
+        self.assertIn("destinatário", row.events.one().description)
+        self.post.assert_not_called()
+
+    def test_legacy_billing_requires_review(self):
+        row, audit = self.scheduled_billing()
+        row.template_parameters = json.dumps(json.loads(row.template_parameters)["params"])
+        self.db.commit()
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "AGUARDANDO_MANUAL")
+        self.assertEqual(audit.reminder_count, 0)
+        self.assertEqual(ff.processar_cobrancas_automaticas(self.t), 0)
+        self.post.assert_not_called()
+
+    def test_due_week_all_days(self):
+        audit = SimpleNamespace(billing_date=date(2027, 1, 1))
+        for index, day in enumerate(
+            [
+                "segunda-feira",
+                "terça-feira",
+                "quarta-feira",
+                "quinta-feira",
+                "sexta-feira",
+                "sábado",
+                "domingo",
+            ]
+        ):
+            self.c.dia_vencimento = day
+            self.assertEqual(ff._billing_due(self.c, audit), date(2026, 12, 28) + timedelta(days=index))
+            self.assertEqual(audit.billing_date, date(2027, 1, 1))
+
+    def test_late_maintenance_before_and_after_appointment(self):
+        day = date(2026, 12, 15)
+        for hour, status in [(1, "ACEITA_META"), (9, "CANCELADA"), (10, "CANCELADA")]:
+            m = ff.Maintenance(
+                tenant_id=self.t,
+                vehicle=self.v,
+                tipo="Revisão",
+                notificar_motorista=True,
+                proxima_data=day.isoformat(),
+                proxima_hora="09:00",
+                lembrete_um_dia=True,
+            )
+            self.db.add(m)
+            self.db.flush()
+            row, _, _ = ff.criar_mensagem_whatsapp(
+                tenant_id=self.t,
+                driver=self.d,
+                body="teste",
+                message_type="lembrete_manutencao",
+                related_entity="Manutencao",
+                related_entity_id=m.id,
+                scheduled_at=ff.reminder_datetime(m),
+                template_name="lembrete_manutencao",
+                template_parameters=ff.maintenance_params(self.d, self.v, m),
+            )
+            m.notificacao_lembrete_id = row.id
+            self.db.commit()
+            with patch.object(ff, "agora_sao_paulo_naive", return_value=ff.datetime(2026, 12, 15, hour)):
+                ff.processar_mensagens_agendadas(self.t)
+            self.assertEqual(row.status, status)
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_scheduled_resend_original_week(self):
+        row, audit = self.scheduled_billing()
+        ff.processar_mensagens_agendadas(self.t)
+        audit.last_reminder_at -= timedelta(hours=3)
+        self.db.commit()
+        with patch.object(ff, "agora_sao_paulo_naive", return_value=ff.datetime(2027, 1, 15, 10)):
+            new, _, error = ff._enviar_cobranca_audit(self.c, audit, {})
+        self.assertIsNone(error)
+        self.assertNotEqual(new.id, row.id)
+        self.assertEqual(json.loads(new.template_parameters)[4], "09/12/2026")
+        self.assertEqual(audit.billing_date, date(2026, 12, 11))
+        self.assertEqual(self.post.call_count, 2)
+
+    def test_scheduled_unknown_preserved(self):
+        row, _, _ = ff.criar_mensagem_whatsapp(
+            tenant_id=self.t,
+            driver=self.d,
+            body="mensagem",
+            message_type="outra",
+            related_entity="Outro",
+            related_entity_id=2,
+            scheduled_at=ff.agora_sao_paulo_naive() - timedelta(hours=3),
+        )
+        self.db.commit()
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "AGUARDANDO_MANUAL")
+        self.assertEqual(row.events.one().event, row.status)
+        self.post.assert_not_called()
+
+    def test_scheduled_km(self):
+        self.db.add(
+            ff.Integration(
+                tenant_id=self.t,
+                tipo="whatsapp",
+                configuracao=json.dumps(
+                    dict(
+                        automation_enabled=True,
+                        km_automation_enabled=True,
+                        km_automation_weekdays=list(range(7)),
+                        km_start_hour=0,
+                        km_end_hour=23,
+                    )
+                ),
+            )
+        )
+        req = ff.MileageRequest(
+            tenant_id=self.t,
+            driver_id=self.d.id,
+            vehicle_id=self.v.id,
+            contract_id=self.c.id,
+            status="Pendente",
+            token="km-scheduled",
+            expires_at=ff.datetime.utcnow() + timedelta(days=1),
+        )
+        self.db.add(req)
+        params = ["Ana", "Carro", "ABC1234", ORIGIN + "/km/km-scheduled"]
+        row, _, _ = ff.criar_mensagem_whatsapp(
+            tenant_id=self.t,
+            driver=self.d,
+            body="pedido " + params[-1],
+            message_type="solicitacao_km",
+            related_entity="Veiculo",
+            related_entity_id=self.v.id,
+            template_name="solicitacao_km",
+            template_parameters=params,
+            scheduled_at=ff.agora_sao_paulo_naive() - timedelta(minutes=5),
+        )
+        self.db.commit()
+        self.assertEqual(ff.processar_km_automatico(self.t), 0)
+        self.assertEqual(ff.processar_mensagens_agendadas(self.t), 1)
+        self.assertEqual(row.status, "ACEITA_META")
+        self.check_payload("solicitacao_km", params)
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_concurrent_scheduled_billing(self):
+        if not self.pg:
+            self.skipTest("Requer PostgreSQL")
+        self.scheduled_billing()
+        barrier = Barrier(2)
+
+        def run():
+            with ff.app.test_request_context("/"):
+                barrier.wait(timeout=5)
+                return ff.processar_mensagens_agendadas(self.t)
+
+        with ThreadPoolExecutor(2) as pool:
+            jobs = [pool.submit(run) for _ in range(2)]
+            self.assertEqual(sum(job.result() for job in jobs), 1)
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_scheduled_cross_tenant(self):
+        row, audit = self.scheduled_billing()
+        other = ff.Tenant(nome="Outra")
+        self.db.add(other)
+        self.db.flush()
+        audit.tenant_id = other.id
+        self.db.commit()
+        ff.processar_mensagens_agendadas(self.t)
+        self.assertEqual(row.status, "CANCELADA")
+        self.assertEqual(audit.reminder_count, 0)
+        self.post.assert_not_called()
+
+    def test_scheduled_billing_locked(self):
+        if not self.pg:
+            self.skipTest("Requer PostgreSQL")
+        row, audit = self.scheduled_billing()
+        ff.BillingAudit.query.filter_by(id=audit.id).with_for_update().one()
+
+        def worker():
+            with ff.app.test_request_context("/"):
+                return ff.processar_mensagens_agendadas(self.t)
+
+        with ThreadPoolExecutor(1) as pool:
+            self.assertEqual(pool.submit(worker).result(timeout=5), 0)
+        audit.payment_status = "PAGO"
+        self.db.commit()
+        self.assertEqual(row.status, "AGENDADA")
+        self.assertEqual(worker(), 1)
+        self.db.expire_all()
+        self.assertEqual(row.status, "CANCELADA")
+        self.post.assert_not_called()

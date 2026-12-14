@@ -11,7 +11,7 @@ class CentralTests(unittest.TestCase):
             for tenant in (2,3):
                 integration=SimpleNamespace(tenant_id=tenant,tipo='whatsapp',configuracao='{"provider":"web"}')
                 self.assertNotIn('access_token',CommunicationService.parse_config(integration))
-                result=CommunicationService().send_whatsapp(phone='5511999999999',message='test',integration=integration,template_name='approved',template_parameters=[str(tenant)])
+                result=CommunicationService().send_whatsapp(phone='5511999999999',message='test',integration=integration,purpose='acesso_portal_motorista',template_name='acesso_portal_motorista',template_parameters=[str(tenant),'Locadora','https://app.frotafaciltech.com.br/portal-motorista/ativar/test'])
                 self.assertEqual(result.status,'ACEITA_META')
                 self.assertIn('/123/messages',post.call_args.args[0]); self.assertEqual(post.call_args.kwargs['json']['template']['components'][0]['parameters'][0]['text'],str(tenant))
                 with self.assertRaises(CommunicationError): CommunicationService().send_whatsapp(phone='55',message='test',integration=integration)
@@ -29,7 +29,7 @@ class CentralTests(unittest.TestCase):
                 self.assertEqual(cfg['provider'],'business')
                 self.assertEqual(cfg['contract_template_name'],'envio_contrato')
                 self.assertNotIn('access_token',cfg)
-                result=CommunicationService().send_whatsapp(phone='5511999999999',message='test',integration=effective,template_name=cfg['contract_template_name'],template_parameters=['nome','ctr','carro','placa','https://example.org/test'])
+                result=CommunicationService().send_whatsapp(phone='5511999999999',message='test',integration=effective,purpose='contrato',template_name=cfg['contract_template_name'],template_parameters=['nome','ctr','carro','placa','https://app.frotafaciltech.com.br/contrato-publico/test'])
                 self.assertEqual(result.status,'ACEITA_META')
             off=CommunicationService.effective_integration(None,7,'off')
             with self.assertRaises(CommunicationError):
