@@ -56,6 +56,8 @@ A inicialização `seed()` executa `db.create_all()`, `migrate_schema()` e ajust
 
 `tid()` usa `current_user.tenant_id`. Toda consulta de locadora, inclusive documentos, deve validar tenant e entidade. Portais usam sessões e acessos próprios (`InvestorAccess`, `DriverAccess`); proprietário só pode ver veículos autorizados. Administração global (`FrotaAdmin`) é separada. Testar acesso cruzado com duas locadoras e dois proprietários. Verificar CSRF, autorização de POST, expiração/revogação de tokens, limites de upload e proteção de logs; este manual não certifica esses controles.
 
+As sessões das locadoras usam um identificador derivado do hash de senha atual. O primeiro deploy encerra as sessões criadas no formato anterior. Em Configurações, a troca da própria senha mantém a sessão usada para fazê-la e encerra as demais. Para desativar uma conta individual, confirme o ID do usuário e o ID da locadora no banco correto e defina o campo de hash `public."user".senha` como `NULL` apenas nessa linha. Preserve o cadastro e seus vínculos. Confirme o acesso administrativo legítimo antes da alteração.
+
 ### Mapa de entidades
 
 | Modelos | Relação funcional |
@@ -139,6 +141,7 @@ Recomendação inicial (não política já configurada): backup diário de banco
 ## 11. Checklist de regressão antes de publicar
 
 - [ ] Health, login, logout, recuperação de acesso e modo manutenção.
+- [ ] Em homologação, trocar a senha de uma locadora e verificar revogação no segundo navegador. Bloquear uma conta de teste e confirmar que outra locadora segue acessível.
 - [ ] Dois tenants: tentar acesso cruzado por URL, ID e download; deve ser negado.
 - [ ] Motorista, veículo, contrato, assinatura, encerramento/cancelamento.
 - [ ] KM e cobrança semanal, excedente, baixa, reabertura, lembretes e duplicidade.
