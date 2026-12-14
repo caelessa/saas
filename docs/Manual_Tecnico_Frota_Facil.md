@@ -47,6 +47,7 @@ Registrar em cofre de senhas, fora do GitHub: acessos administrativos, MFA e có
 | `FROTA_FACIL_ADMIN_EMAIL`, `FROTA_FACIL_ADMIN_PASSWORD`, `FROTA_FACIL_ADMIN_NAME` | Criação inicial do administrador global |
 | `OPENAI_API_KEY`, `FROTA_FACIL_HELP_MODEL`, `FROTA_FACIL_VISION_MODEL` | Assistente e análise de imagens |
 | `FROTA_FACIL_VERSION`, `RENDER_GIT_COMMIT` | Identificação da versão |
+| `FROTA_FACIL_CADASTRO_PUBLICO` | Use `1` para permitir novos cadastros públicos. O cadastro fica pausado por padrão. |
 
 A ausência de DATABASE_URL ativa SQLite; a ausência de configuração completa de R2 ativa disco local temporário. SECRET_KEY tem fallback de desenvolvimento inseguro: exigir valor forte em produção. A inicialização de banco vazio cria locadora e usuário de demonstração com credenciais previsíveis: remover ou proteger antes de expor ambiente. Variáveis de administrador não são mecanismo automático de troca de senha de conta existente.
 
@@ -141,6 +142,7 @@ Recomendação inicial (não política já configurada): backup diário de banco
 ## 11. Checklist de regressão antes de publicar
 
 - [ ] Health, login, logout, recuperação de acesso e modo manutenção.
+- [ ] Com o cadastro público pausado, conferir os links no login e na apresentação. Testar acesso direto e envio a `/criar-conta` e confirmar que nenhuma locadora é criada.
 - [ ] Em homologação, trocar a senha de uma locadora e verificar revogação no segundo navegador. Bloquear uma conta de teste e confirmar que outra locadora segue acessível.
 - [ ] Dois tenants: tentar acesso cruzado por URL, ID e download; deve ser negado.
 - [ ] Motorista, veículo, contrato, assinatura, encerramento/cancelamento.
