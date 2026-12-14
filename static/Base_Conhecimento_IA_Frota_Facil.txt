@@ -97,10 +97,11 @@ Abra Configurações > Automações e mensagens. Em Cobranças, configure Ativar
 Processar cobranças no Frota Fácil é o controle do módulo. Desligar somente Ativar cobrança automática permite o envio manual quando o módulo permanece habilitado. Uma cobrança baixada como paga deixa de receber lembretes.
 
 [QUILOMETRAGEM]
-Intenções: KM, quilometragem, enviar solicitação de KM, foto do painel, conferir KM.
+Intenções: KM, quilometragem, como funciona o envio de KM por WhatsApp, enviar solicitação de KM, foto do painel, conferir KM.
+A solicitação de KM é o envio de um link para o motorista registrar a leitura. Ela não envia cobrança nem pede comprovante de pagamento.
 Em Quilometragens > Solicitar KM, selecione o veículo e clique em Enviar pelo WhatsApp. O sistema usa o motorista do contrato. Se o veículo estiver sem motorista vinculado, escolha o motorista manualmente. Na lista de Veículos, também há os canais WhatsApp, Push e Ambos quando disponíveis.
 O motorista abre o link recebido, usa Tirar foto do painel, preenche Quilometragem atual e envia. A locadora consulta a leitura em Quilometragens. Se a conferência estiver habilitada, compare o valor e a foto no item Conferir KM do menu.
-Uma vistoria com foto de painel e KM pode atender à pendência de quilometragem. A automação evita pedir KM separadamente quando a de vistoria já está ativa.
+Para enviar automaticamente, configure Solicitação de KM / foto do painel em Configurações > Automações e mensagens. Uma vistoria com painel e KM pode atender à pendência. A automação evita pedir KM separadamente quando a de vistoria está ativa.
 
 [VISTORIA GUIADA]
 Intenções: solicitar vistoria, gerar link, fotos guiadas, 4 lados, painel, vistoria por vídeo.
