@@ -1,5 +1,9 @@
 # Changelog
 
+## Central de Ajuda unificada
+- O botão no topo abre a página com tutoriais rápidos, manual, assistente de IA e suporte. O atalho duplicado do menu lateral foi retirado.
+- O botão Como usar continua trazendo orientação sobre a tela aberta. Os tutoriais de quilometragem e vistoria foram atualizados para os fluxos atuais.
+
 ## Pausa no cadastro público de locadoras
 - Os links de cadastro ficam ocultos no login e na página de apresentação. O formulário direto informa que o cadastro está pausado e o servidor recusa a criação de conta.
 - O login das contas existentes continua disponível. Para retomar o cadastro público, defina `FROTA_FACIL_CADASTRO_PUBLICO=1` no Render.
