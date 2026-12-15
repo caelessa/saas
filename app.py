@@ -8219,7 +8219,7 @@ def owner_settlements():
   received=sum((Decimal(r['received']) for r in rows),Decimal('0'))
   groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(selectable) and period.end<=today,selectable=selectable))
  totals={k:sum((g[k] for g in groups),Decimal('0')) for k in ('received','total','paid','balance')}
- return render_template('owner_settlements.html',groups=groups,week=week,period=period,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals,future=future)
+ return render_template('owner_settlements.html',groups=groups,week=week,reference=reference,period=period,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals,future=future)
 
 @app.route('/portal-proprietario/repasses')
 @owner_portal_required

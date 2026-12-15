@@ -1,5 +1,8 @@
 # Changelog
 
+## Data da consulta de repasses
+- Repasses mantém a data escolhida no campo de consulta. Ao editar os filtros, a apuração anterior fica oculta até consultar novamente, evitando fechar ou exportar outro período por engano.
+
 ## Repasses por veículo
 - Após o fim do período, selecione os veículos com cobranças baixadas e feche apenas os marcados. Veículos elegíveis deixados de fora podem entrar em um fechamento complementar do mesmo período.
 - O pagamento pode ser associado a uma placa do fechamento ou registrado no saldo geral. Os fechamentos e pagamentos existentes são preservados.
