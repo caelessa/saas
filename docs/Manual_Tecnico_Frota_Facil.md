@@ -87,6 +87,12 @@ O apêndice `Inventario_Codigo_Frota_Facil.md` contém colunas e rotas extraída
 - Manutenções `/manutencoes`, conclusão, comprovantes e histórico; preservar custo e vínculo documental.
 - Proprietário `/portal-proprietario`: `resumo_portal_proprietario` calcula previsão por contrato e participação vigente, realizado com auditorias PAGO e custos de manutenção. Filtra estruturalmente `BillingAudit → Contract → Vehicle`; deduplica por contrato/data priorizando PAGO e registro mais recente. O realizado atual é filtrado por `billing_date`, não `paid_at`. A participação padrão no portal sem regra é 100%; outras funções financeiras usam defaults diferentes: não generalizar. ROI e histórico de investimento devem ser conferidos com exemplos reais.
 
+### Financeiro da locadora
+
+Finanças (`/financeiro-locadora`) usa `BillingAudit.paid_at` para recebimentos de locação e `OwnerSettlementPayment.paid_at` para transferências aos proprietários, conforme já registrados nesses fluxos. Para cada contrato e data de competência, seleciona a auditoria paga de maior ID antes do filtro de data, evitando duplicar baixas. Pagamentos sem data não entram no caixa. Os custos de manutenção concluída atribuída à locadora usam a data do serviço e aparecem em separado, pois a manutenção não registra data bancária do pagamento. O saldo apresentado é recebimentos de locação menos repasses pagos, antes das demais despesas. A análise por competência permanece disponível pelo link na tela.
+
+O quadro Valores a receber considera cobranças registradas de contratos assinados, ativos ou encerrados. A posição atual cobre todas as datas. Cobranças semanais agrupam por contrato e semana. As demais usam contrato e data da auditoria. Uma baixa paga prevalece sobre comprovantes e pendências da mesma competência. A classificação usa o vencimento semanal do contrato aplicado à semana da auditoria. Cobranças com comprovante seguem em aberto até a baixa. O valor a receber permanece separado do caixa e da previsão contratual.
+
 ### Repasses semanais — planejado, não implementado nesta base
 
 Bruno repassa somente valores recebidos. A futura RC deverá selecionar `paid_at` (horário local São Paulo), registrar apuração separada da transferência ao proprietário, detalhar por veículo e congelar valores confirmados. A baixa atual não tem campo de valor parcial recebido; não presumir que total da cobrança equivale a recebimento parcial. Caução não será automatizada até definir regra operacional. Definir tratamento de manutenção, mudança de proprietário, estorno, duplicidade semanal e regra ausente antes de liberar. Pagamento parcial ao proprietário é diferente de recebimento parcial do motorista.
@@ -142,7 +148,9 @@ Recomendação inicial (não política já configurada): backup diário de banco
 ## 11. Checklist de regressão antes de publicar
 
 - [ ] Health, login, logout, recuperação de acesso e modo manutenção.
+- [ ] Em Finanças, testar uma cobrança paga em mês diferente do vencimento, duplicidade de auditoria, repasse parcial registrado, manutenção concluída e duas locadoras isoladas.
 - [ ] Conferir o Dashboard com frota vazia e preenchida. Verificar os totais por status, os atalhos e o isolamento entre duas locadoras. Conferir a disposição dos cartões no celular.
+- [ ] Comparar os recebimentos mensais do Dashboard com Finanças no mesmo intervalo. Cobrir mês sem baixa, virada de ano e valor isolado por locadora. Conferir os seis meses zerados quando não houver baixa em todo o intervalo.
 - [ ] Pelo botão Central de Ajuda no cabeçalho, abrir `/ajuda`, expandir um tutorial e conferir os links do manual, assistente e suporte. Testar Como usar em um módulo e fechar com Esc.
 - [ ] Com o cadastro público pausado, conferir os links no login e na apresentação. Testar acesso direto e envio a `/criar-conta` e confirmar que nenhuma locadora é criada.
 - [ ] Em homologação, trocar a senha de uma locadora e verificar revogação no segundo navegador. Bloquear uma conta de teste e confirmar que outra locadora segue acessível.
