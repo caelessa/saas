@@ -459,6 +459,78 @@ class AppTests(Meta):
             self.assertEqual(history.status_code, 200)
             self.assertIn("Financeiro por competência", history.get_data(as_text=True))
 
+        with ff.app.app_context(), patch.object(ff, "agora_sao_paulo_naive", return_value=datetime(2026, 6, 15)):
+            dashboard = client.get("/")
+            self.assertEqual(dashboard.status_code, 200)
+            html = dashboard.get_data(as_text=True)
+            self.assertIn("Receitas recebidas de locação", html)
+            self.assertIn('href="#ffReceita"', html)
+            self.assertEqual(html.count('class="ff-receita-linha"'), 6)
+            self.assertIn("<dt>06/2026</dt>", html)
+            self.assertIn("<strong>R$ 120,00</strong>", html)
+            self.assertNotIn("<strong>R$ 900,00</strong>", html)
+            self.assertIn("/financeiro-locadora?inicio=2026-01-01&amp;fim=2026-06-15", html)
+
+        with ff.app.app_context(), patch.object(ff, "agora_sao_paulo_naive", return_value=datetime(2027, 1, 10)):
+            empty = client.get("/").get_data(as_text=True)
+            self.assertIn("Nenhum recebimento de locação", empty)
+            self.assertEqual(empty.count('class="ff-receita-linha"'), 6)
+            self.assertEqual(empty.count("<strong>R$ 0,00</strong>"), 6)
+            self.assertIn('<dt>08/2026</dt>', empty)
+            self.assertIn('<dt>01/2027</dt>', empty)
+            self.assertIn("/financeiro-locadora?inicio=2026-08-01&amp;fim=2027-01-10", empty)
+
+    def test_financeiro_a_receber_separates_due_dates_and_deduplicates(self):
+        other = ff.Tenant(nome="Outra locadora")
+        self.db.add(other)
+        self.db.flush()
+        other_vehicle = ff.Vehicle(tenant_id=other.id, placa="OUT0456")
+        other_contract = ff.Contract(
+            tenant_id=other.id, status="Ativo", vehicle=other_vehicle, dia_vencimento="sexta-feira",
+        )
+        canceled = ff.Contract(tenant_id=self.t, status="Cancelado", vehicle=self.v)
+        without_due = ff.Contract(tenant_id=self.t, status="Encerrado", vehicle=self.v)
+        monthly = ff.Contract(
+            tenant_id=self.t, status="Ativo", vehicle=self.v, periodicidade="Mensal",
+        )
+        self.db.add_all([other_vehicle, other_contract, canceled, without_due, monthly])
+        self.db.flush()
+
+        def audit(contract, day, amount, status="PENDENTE"):
+            self.db.add(ff.BillingAudit(
+                tenant_id=contract.tenant_id, contract_id=contract.id,
+                billing_date=date(2026, 6, day), total_amount=amount,
+                payment_status=status, body="teste",
+            ))
+
+        audit(self.c, 1, 400, "PAGO")
+        audit(self.c, 3, 400)  # A baixa da mesma semana prevalece.
+        audit(self.c, 8, 75)
+        audit(self.c, 10, 80, "COMPROVANTE_RECEBIDO")
+        audit(self.c, 12, 90)  # O comprovante da competência prevalece.
+        audit(self.c, 15, 120)  # Quarta de vencimento = 17 de junho.
+        audit(self.c, 22, 100)
+        audit(self.c, 24, 110)  # Duplicata pendente mais recente.
+        audit(other_contract, 15, 1000)
+        audit(canceled, 15, 888)
+        audit(without_due, 15, 15)
+        audit(monthly, 15, 10)
+        audit(monthly, 30, 25)
+        self.db.commit()
+
+        position = ff._valores_a_receber_locadora(self.t, date(2026, 6, 17))
+        self.assertEqual(position, {
+            "total": 360, "vencido": 90, "a_vencer": 255, "sem_vencimento": 15, "em_analise": 80,
+        })
+        self.assertEqual(ff._valores_a_receber_locadora(other.id, date(2026, 6, 17))["total"], 1000)
+        client = self.client()
+        with ff.app.app_context():
+            body = client.get("/financeiro-locadora?inicio=2026-05-01&fim=2026-05-31").get_data(as_text=True)
+            self.assertIn("Valores a receber", body)
+            self.assertIn("R$ 360,00", body)
+            self.assertIn("R$ 80,00 têm comprovante", body)
+            self.assertNotIn("R$ 1.000,00", body)
+
     def test_public_signup_can_be_paused_and_reopened(self):
         visitor = ff.app.test_client()
         signup = {
