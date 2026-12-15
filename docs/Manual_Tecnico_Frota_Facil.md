@@ -142,6 +142,7 @@ Recomendação inicial (não política já configurada): backup diário de banco
 ## 11. Checklist de regressão antes de publicar
 
 - [ ] Health, login, logout, recuperação de acesso e modo manutenção.
+- [ ] Pelo botão Central de Ajuda no cabeçalho, abrir `/ajuda`, expandir um tutorial e conferir os links do manual, assistente e suporte. Testar Como usar em um módulo e fechar com Esc.
 - [ ] Com o cadastro público pausado, conferir os links no login e na apresentação. Testar acesso direto e envio a `/criar-conta` e confirmar que nenhuma locadora é criada.
 - [ ] Em homologação, trocar a senha de uma locadora e verificar revogação no segundo navegador. Bloquear uma conta de teste e confirmar que outra locadora segue acessível.
 - [ ] Dois tenants: tentar acesso cruzado por URL, ID e download; deve ser negado.
