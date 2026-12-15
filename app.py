@@ -1901,6 +1901,16 @@ def regra_repasse_locadora_portal(tenant_id, vehicle, data_ref):
  return pct_loc,pct_prop
 
 
+def _ids_cobrancas_pagas_por_competencia(tenant_id):
+ # Resolve duplicatas antes de qualquer filtro por data de recebimento.
+ return db.session.query(func.max(BillingAudit.id)).join(
+  Contract,Contract.id==BillingAudit.contract_id
+ ).join(Vehicle,Vehicle.id==Contract.vehicle_id).filter(
+  BillingAudit.tenant_id==tenant_id,Contract.tenant_id==tenant_id,
+  Vehicle.tenant_id==tenant_id,BillingAudit.payment_status=='PAGO'
+ ).group_by(BillingAudit.contract_id,BillingAudit.billing_date)
+
+
 def resumo_financeiro_locadora(tenant_id, inicio, fim):
  """Dashboard financeiro da locadora com visão teórica e realizada separadas."""
  vehicles=Vehicle.query.filter_by(tenant_id=tenant_id).order_by(Vehicle.placa).all()
@@ -1963,7 +1973,10 @@ def resumo_financeiro_locadora(tenant_id, inicio, fim):
    b=bucket(ref); b['receita_teorica']+=base; b['repasse_teorico']+=rep; b['locadora_teorica']+=loc
 
  # 2) REAL: cobranças efetivamente pagas. Excesso de KM entra aqui pelo total cobrado.
- audits=BillingAudit.query.filter(BillingAudit.tenant_id==tenant_id,BillingAudit.contract_id.in_(list(contract_map.keys()) or [-1]),BillingAudit.billing_date>=inicio,BillingAudit.billing_date<=fim).order_by(BillingAudit.billing_date).all()
+ audits=BillingAudit.query.filter(
+  BillingAudit.id.in_(_ids_cobrancas_pagas_por_competencia(tenant_id)),
+  BillingAudit.billing_date.between(inicio,fim)
+ ).order_by(BillingAudit.billing_date).all()
  for a in audits:
   c=contract_map.get(a.contract_id); v=vehicle_map.get(c.vehicle_id) if c else None
   if not v or (a.payment_status or '').upper()!='PAGO': continue
@@ -1995,17 +2008,76 @@ def resumo_financeiro_locadora(tenant_id, inicio, fim):
  return {'vehicles':vehicle_rows,'months':months,'totals':totals,'sem_regra':len(sem_regra)}
 
 
+def resumo_caixa_locadora(tenant_id, inicio, fim):
+ """Apura baixas e transferências pela data registrada em cada movimento."""
+ zero=Decimal('0')
+ primeiro=datetime.combine(inicio,datetime.min.time())
+ ultimo=datetime.combine(fim,datetime.max.time())
+
+ pagos=_ids_cobrancas_pagas_por_competencia(tenant_id)
+ recebimentos=BillingAudit.query.with_entities(BillingAudit.paid_at,BillingAudit.total_amount).filter(
+  BillingAudit.id.in_(pagos),BillingAudit.paid_at.between(primeiro,ultimo)
+ ).all()
+ sem_data=BillingAudit.query.filter(
+  BillingAudit.id.in_(pagos),BillingAudit.paid_at.is_(None),
+  BillingAudit.billing_date.between(inicio,fim)
+ ).count()
+
+ pagamentos=db.session.query(OwnerSettlementPayment.paid_at,OwnerSettlementPayment.amount).join(
+  OwnerSettlement,OwnerSettlement.id==OwnerSettlementPayment.settlement_id
+ ).filter(
+  OwnerSettlementPayment.tenant_id==tenant_id,OwnerSettlement.tenant_id==tenant_id,
+  OwnerSettlementPayment.paid_at.between(primeiro,ultimo)
+ ).all()
+ custo_manutencao=db.session.query(func.coalesce(func.sum(Maintenance.custo),0)).join(
+  Vehicle,Vehicle.id==Maintenance.vehicle_id
+ ).filter(
+  Maintenance.tenant_id==tenant_id,Vehicle.tenant_id==tenant_id,
+  Maintenance.responsabilidade_financeira=='locadora',Maintenance.status=='Concluída',
+  Maintenance.data.between(inicio.isoformat(),fim.isoformat())
+ ).scalar()
+
+ mensal={}
+ cursor=inicio.replace(day=1)
+ while cursor<=fim:
+  mensal[cursor.replace(day=1)]={'label':cursor.strftime('%m/%Y'),'entradas':zero,'repasses':zero}
+  if (cursor.year,cursor.month)==(fim.year,fim.month):
+   break
+  cursor=date(cursor.year+(cursor.month==12),cursor.month%12+1,1)
+
+ for coluna, movimentos in (('entradas',recebimentos),('repasses',pagamentos)):
+  for instante, valor in movimentos:
+   mensal[instante.date().replace(day=1)][coluna]+=valor or zero
+
+ meses=list(mensal.values())
+ entradas=sum((item['entradas'] for item in meses),zero)
+ repasses=sum((item['repasses'] for item in meses),zero)
+ maior=max((max(item['entradas'],item['repasses']) for item in meses),default=zero)
+ return {
+  'entradas':entradas,'repasses':repasses,'saldo':entradas-repasses,
+  'manutencao':custo_manutencao,'sem_data':sem_data,'meses':meses,'maior':maior,
+ }
+
+
 @app.route('/financeiro-locadora')
 @login_required
 def financeiro_locadora():
- today=date.today()
- try: inicio=datetime.strptime(request.args.get('inicio') or f'{today.year}-01-01','%Y-%m-%d').date()
- except Exception: inicio=date(today.year,1,1)
- try: fim=datetime.strptime(request.args.get('fim') or today.isoformat(),'%Y-%m-%d').date()
- except Exception: fim=today
+ today=agora_sao_paulo_naive().date()
+ visao='competencia' if request.args.get('visao')=='competencia' else 'caixa'
+ inicio_padrao=date(today.year,1,1) if visao=='competencia' else today.replace(day=1)
+ try: inicio=date.fromisoformat(request.args.get('inicio') or inicio_padrao.isoformat())
+ except ValueError: inicio=inicio_padrao
+ try: fim=date.fromisoformat(request.args.get('fim') or today.isoformat())
+ except ValueError: fim=today
  if inicio>fim: inicio,fim=fim,inicio
- data=resumo_financeiro_locadora(tid(),inicio,fim)
- return render_template('financeiro_locadora.html',inicio=inicio.isoformat(),fim=fim.isoformat(),**data)
+ if (fim-inicio).days>366*5 or fim.year==date.max.year:
+  flash('Escolha um intervalo de até cinco anos, com uma data final válida.','warning')
+  inicio,fim=inicio_padrao,today
+ if visao=='competencia':
+  data=resumo_financeiro_locadora(tid(),inicio,fim)
+  return render_template('financeiro_locadora.html',inicio=inicio.isoformat(),fim=fim.isoformat(),**data)
+ caixa=resumo_caixa_locadora(tid(),inicio,fim)
+ return render_template('financeiro_locadora_caixa.html',inicio=inicio.isoformat(),fim=fim.isoformat(),caixa=caixa)
 
 
 @app.route('/investidores',methods=['GET','POST'])
