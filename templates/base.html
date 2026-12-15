@@ -194,7 +194,6 @@
       </details>
       <a href="{{url_for('alertas')}}">🚨 Alertas</a>
       <a href="{{url_for('administracao_armazenamento')}}">🛡️ Armazenamento</a>
-      <a href="{{url_for('ajuda')}}">❓ Ajuda</a>
     </nav>
 
     <div class="user">
@@ -210,10 +209,12 @@
         <h1>{% block heading %}{% endblock %}</h1>
         <p>{% block subheading %}{% endblock %}</p>
       </div>
+      {% if request.endpoint != 'ajuda' %}
       <div class="help-actions">
         <button type="button" class="help-button" onclick="openFFHelp()">? Como usar</button>
-        <button type="button" class="help-button secondary" onclick="openFFHelpCenter()">Central de Ajuda</button>
+        <a class="button help-button secondary" href="{{ url_for('ajuda') }}">Central de Ajuda</a>
       </div>
+      {% endif %}
     </header>
 
     {% with msgs=get_flashed_messages(with_categories=true) %}
@@ -231,16 +232,8 @@
     <button onclick="closeFFHelp()">Entendi</button>
   </div>
 </div>
-<div id="ffHelpCenter" class="help-modal" onclick="if(event.target===this)closeFFHelpCenter()">
-  <div class="help-dialog help-center">
-    <button class="help-close" onclick="closeFFHelpCenter()">×</button>
-    <h2>Central de Ajuda</h2>
-    <p class="muted">Tutoriais rápidos dos módulos do Frota Fácil.</p>
-    <div id="ffHelpCenterList"></div>
-  </div>
-</div>
 
-<script src="{{url_for('static',filename='help.js')}}"></script>
+<script src="{{ url_for('static', filename='help.js', v='central-ajuda') }}"></script>
 <script>
 (function(){
   const input = document.getElementById('ffNavSearch');

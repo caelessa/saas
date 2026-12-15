@@ -1,15 +1,25 @@
 {% extends 'base.html' %}
-{% block title %}Ajuda e Suporte · Frota Fácil{% endblock %}
-{% block heading %}Ajuda e Suporte{% endblock %}
-{% block subheading %}Encontre instruções de uso ou abra uma solicitação sem sair do Frota Fácil.{% endblock %}
+{% block title %}Central de Ajuda · Frota Fácil{% endblock %}
+{% block heading %}Central de Ajuda{% endblock %}
+{% block subheading %}Consulte os tutoriais e o manual, tire dúvidas com o assistente ou fale com o suporte.{% endblock %}
 {% block content %}
 <style>
-.ff-help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px;margin-top:18px}.ff-help-card{display:block;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px;text-decoration:none;color:#0f172a;box-shadow:0 4px 14px rgba(15,23,42,.05)}.ff-help-card:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(15,23,42,.09)}.ff-help-icon{font-size:30px}.ff-help-card h3{margin:10px 0 6px}.ff-help-card p{color:#64748b;margin:0;line-height:1.45}.ff-help-badge{display:inline-block;margin-top:12px;background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700}
+.ff-help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px;margin-top:18px}.ff-help-card{display:block;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px;text-decoration:none;color:#0f172a;box-shadow:0 4px 14px rgba(15,23,42,.05)}.ff-help-card:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(15,23,42,.09)}.ff-help-icon{font-size:30px}.ff-help-card h2{margin:10px 0 6px}.ff-help-card p{color:#64748b;margin:0;line-height:1.45}.ff-help-badge{display:inline-block;margin-top:12px;background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700}
+.ff-help-tutorials{margin:18px 0;scroll-margin-top:16px}
+.ff-help-tutorials h2{margin-bottom:12px}
+.ff-help-tutorials .help-item{margin-top:0}
+.ff-help-tutorials summary{cursor:pointer;font-weight:700}
 </style>
 <div class="ff-help-grid">
- <a class="ff-help-card" href="{{url_for('ajuda_assistente')}}"><div class="ff-help-icon">🤖</div><h3>Pergunte ao Frota Fácil</h3><p>Tire dúvidas sobre o uso do sistema com o assistente da Central de Ajuda.</p><span class="ff-help-badge">Assistente IA</span></a>
- <div class="ff-help-card"><div class="ff-help-icon">📘</div><h3>Manual do Frota Fácil</h3><p>Passo a passo dos principais módulos, com pesquisa rápida por assunto e versão completa para download.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="ff-help-badge" href="{{url_for('manual_usuario')}}">Abrir manual</a><a class="ff-help-badge" href="{{url_for('manual_usuario_download_pdf')}}">⬇ Baixar PDF</a></div></div>
- <a class="ff-help-card" href="{{url_for('suporte')}}"><div class="ff-help-icon">🛟</div><h3>Suporte</h3><p>Reporte um problema, faça uma pergunta ou envie uma sugestão. Acompanhe tudo pelo próprio sistema.</p><span class="ff-help-badge">{{abertos}} solicitação(ões) em andamento</span></a>
- {% if support_admin %}<a class="ff-help-card" href="{{url_for('suporte_central')}}"><div class="ff-help-icon">🎧</div><h3>Central de suporte</h3><p>Visualize solicitações das locadoras, responda e acompanhe o status dos atendimentos.</p><span class="ff-help-badge">Acesso administrativo</span></a>{% endif %}
+ <a class="ff-help-card" href="#tutoriais"><div class="ff-help-icon" aria-hidden="true">▶</div><h2>Tutoriais rápidos</h2><p>Encontre instruções por módulo para as tarefas do dia a dia.</p></a>
+ <a class="ff-help-card" href="{{url_for('ajuda_assistente')}}"><div class="ff-help-icon">🤖</div><h2>Pergunte ao Frota Fácil</h2><p>Tire dúvidas sobre o uso do sistema com o assistente de IA.</p></a>
+ <div class="ff-help-card"><div class="ff-help-icon">📘</div><h2>Manual do Frota Fácil</h2><p>Passo a passo dos principais módulos, com pesquisa rápida por assunto e versão completa para download.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><a class="ff-help-badge" href="{{url_for('manual_usuario')}}">Abrir manual</a><a class="ff-help-badge" href="{{url_for('manual_usuario_download_pdf')}}">⬇ Baixar PDF</a></div></div>
+ <a class="ff-help-card" href="{{url_for('suporte')}}"><div class="ff-help-icon">🛟</div><h2>Suporte</h2><p>Reporte um problema, faça uma pergunta ou envie uma sugestão. Acompanhe tudo pelo próprio sistema.</p><span class="ff-help-badge">{{abertos}} solicitação(ões) em andamento</span></a>
+ {% if support_admin %}<a class="ff-help-card" href="{{url_for('suporte_central')}}"><div class="ff-help-icon">🎧</div><h2>Central de suporte</h2><p>Visualize solicitações das locadoras, responda e acompanhe o status dos atendimentos.</p></a>{% endif %}
 </div>
+<section id="tutoriais" class="card ff-help-tutorials" aria-labelledby="ffTutorialsHeading">
+ <h2 id="ffTutorialsHeading">Tutoriais rápidos</h2>
+ <div id="ffHelpTutorials"></div>
+ <noscript><p>Você também pode consultar o <a href="{{ url_for('manual_usuario') }}">manual do Frota Fácil</a>.</p></noscript>
+</section>
 {% endblock %}
