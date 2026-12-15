@@ -386,6 +386,79 @@ class AppTests(Meta):
             session["_fresh"] = True
         return client
 
+    def test_financeiro_locadora_uses_payment_dates_and_isolates_tenants(self):
+        other = ff.Tenant(nome="Outra locadora")
+        self.db.add(other)
+        self.db.flush()
+        own_contract = self.c
+        other_vehicle = ff.Vehicle(tenant_id=other.id, placa="OUT0123")
+        other_contract = ff.Contract(tenant_id=other.id, vehicle=other_vehicle)
+        settlement = ff.OwnerSettlement(
+            tenant_id=self.t, investor_id=1, week=date(2026, 5, 25),
+            snapshot="[]", total=180, created_at=datetime(2026, 6, 1), created_by=1,
+        )
+        self.db.add_all([other_vehicle, other_contract, settlement])
+        self.db.flush()
+
+        def payment(contract, due, amount, received, status="PAGO"):
+            self.db.add(ff.BillingAudit(
+                tenant_id=contract.tenant_id, contract_id=contract.id,
+                billing_date=due, paid_at=received, payment_status=status,
+                total_amount=amount, body="teste",
+            ))
+
+        due = date(2026, 5, 29)
+        payment(own_contract, due, 100, datetime(2026, 5, 30))
+        payment(own_contract, due, 120, datetime(2026, 6, 1))
+        payment(own_contract, date(2026, 6, 5), 45, None)
+        payment(own_contract, date(2026, 6, 12), 500, None, "PENDENTE")
+        payment(other_contract, due, 900, datetime(2026, 6, 1))
+        self.db.add_all([
+            ff.OwnerSettlementPayment(
+                tenant_id=self.t, settlement_id=settlement.id, amount=30,
+                paid_at=datetime(2026, 6, 1), created_by=1, nonce="repasse-teste",
+            ),
+            ff.OwnerSettlementPayment(
+                tenant_id=other.id, settlement_id=settlement.id, amount=300,
+                paid_at=datetime(2026, 6, 1), created_by=1, nonce="repasse-inconsistente",
+            ),
+            ff.Maintenance(
+                tenant_id=self.t, vehicle_id=self.v.id, data="2026-06-01",
+                custo=20, status="Concluída", responsabilidade_financeira="locadora",
+            ),
+            ff.Maintenance(
+                tenant_id=self.t, vehicle_id=self.v.id, data="2026-06-01",
+                custo=60, status="Ativa", responsabilidade_financeira="locadora",
+            ),
+            ff.Maintenance(
+                tenant_id=self.t, vehicle_id=self.v.id, data="2026-06-01",
+                custo=200, status="Concluída", responsabilidade_financeira="proprietario",
+            ),
+        ])
+        self.db.commit()
+
+        period = (date(2026, 6, 1), date(2026, 6, 30))
+        cash = ff.resumo_caixa_locadora(self.t, *period)
+        expected = {"entradas": 120, "repasses": 30, "saldo": 90, "manutencao": 20, "sem_data": 1}
+        self.assertEqual({key: cash[key] for key in expected}, expected)
+        self.assertEqual(cash["meses"], [{"label": "06/2026", "entradas": 120, "repasses": 30}])
+        other_cash = ff.resumo_caixa_locadora(other.id, *period)
+        self.assertEqual((other_cash["entradas"], other_cash["repasses"], other_cash["manutencao"]), (900, 0, 0))
+        may = (date(2026, 5, 1), date(2026, 5, 31))
+        self.assertEqual(ff.resumo_caixa_locadora(self.t, *may)["entradas"], 0)
+        self.assertEqual(ff.resumo_financeiro_locadora(self.t, *may)["totals"]["receita_paga"], 120)
+
+        self.assertEqual(ff.app.test_client().get("/financeiro-locadora").status_code, 302)
+        client = self.client()
+        with ff.app.app_context():
+            response = client.get("/financeiro-locadora?inicio=2026-06-01&fim=2026-06-30")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("Saldo após repasses", response.get_data(as_text=True))
+            self.assertIn("R$ 90,00", response.get_data(as_text=True))
+            history = client.get("/financeiro-locadora?visao=competencia&inicio=2026-05-01&fim=2026-05-31")
+            self.assertEqual(history.status_code, 200)
+            self.assertIn("Financeiro por competência", history.get_data(as_text=True))
+
     def test_public_signup_can_be_paused_and_reopened(self):
         visitor = ff.app.test_client()
         signup = {
