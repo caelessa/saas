@@ -659,7 +659,7 @@ def model_rows(model, tenant_id):
 
 def tenant_backup_payload(tenant_id):
  tenant=Tenant.query.get(tenant_id)
- models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementPayment]
+ models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment]
  return {
   'formato':'frota-facil-tenant-backup-v1',
   'gerado_em_utc':datetime.now(timezone.utc).isoformat(),
@@ -1133,6 +1133,7 @@ def recalcular_alertas(tenant_id):
 def migrate_schema():
  additions={
   'document':[('exercicio_crlv','INTEGER')],
+  'owner_settlement_payment':[('snapshot_row_index','INTEGER')],
   'tenant':[('conferir_km_motorista','BOOLEAN DEFAULT FALSE'),('cobrar_km_excedente','BOOLEAN DEFAULT FALSE'),('razao_social','VARCHAR(180)'),('nome_fantasia','VARCHAR(150)'),('inscricao_estadual','VARCHAR(30)'),('inscricao_municipal','VARCHAR(30)'),('telefone','VARCHAR(30)'),('email','VARCHAR(150)'),('responsavel_legal','VARCHAR(150)'),('logradouro','VARCHAR(180)'),('numero_endereco','VARCHAR(30)'),('complemento','VARCHAR(100)'),('bairro','VARCHAR(100)'),('cidade','VARCHAR(100)'),('uf','VARCHAR(2)'),('cep','VARCHAR(10)'),('logo_key','VARCHAR(255)'),('favicon_key','VARCHAR(255)'),('cor_primaria','VARCHAR(7)'),('cor_secundaria','VARCHAR(7)'),('timezone_name',"VARCHAR(80) DEFAULT 'America/Sao_Paulo'")],
   'vehicle':[
    ('controlar_oleo','BOOLEAN DEFAULT FALSE'),('ultima_troca_oleo_km','INTEGER'),
@@ -7936,6 +7937,17 @@ class OwnerSettlementSource(db.Model):
  audit_id=db.Column(db.Integer,nullable=False)
  __table_args__=(db.UniqueConstraint('tenant_id','contract_id','billing_date'),)
 
+class OwnerSettlementSupplement(db.Model):
+ __tablename__='owner_settlement_supplement'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ settlement_id=db.Column(db.Integer,db.ForeignKey('owner_settlement.id'),nullable=False,index=True)
+ snapshot=db.Column(db.Text,nullable=False)
+ total=db.Column(db.Numeric(14,2),nullable=False)
+ created_at=db.Column(db.DateTime,nullable=False)
+ created_by=db.Column(db.Integer,nullable=False)
+
+
 class OwnerSettlementPayment(db.Model):
  __tablename__='owner_settlement_payment'
  id=db.Column(db.Integer,primary_key=True)
@@ -7947,6 +7959,7 @@ class OwnerSettlementPayment(db.Model):
  receipt_key=db.Column(db.String(255))
  receipt_name=db.Column(db.String(255))
  nonce=db.Column(db.String(64),nullable=False,unique=True)
+ snapshot_row_index=db.Column(db.Integer)
 
 class OwnerSettlementCalendar(db.Model):
  __tablename__='owner_settlement_calendar'
@@ -8000,9 +8013,12 @@ def _settlement_money(value):
  from decimal import ROUND_HALF_UP
  return Decimal(str(value)).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
 
-def _settlement_preview(t, investor, period):
- vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor).order_by(Vehicle.placa).all()
- rows={v.id:{'plate':v.placa,'received':'0.00','share':'0.00','items':[]} for v in vehicles}
+def _settlement_preview(t, investor, period, vehicle_ids=None):
+ vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor)
+ if vehicle_ids is not None:
+  vehicles=vehicles.filter(Vehicle.id.in_(vehicle_ids))
+ rows={v.id:dict(vehicle_id=v.id,plate=v.placa,received='0.00',share='0.00',items=[],blocked=False)
+       for v in vehicles.order_by(Vehicle.placa)}
  contracts=Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id.in_(list(rows) or [-1])).all()
  cmap={c.id:c.vehicle_id for c in contracts}
  # Deduplicação global da competência, antes de filtrar data de recebimento.
@@ -8013,21 +8029,26 @@ def _settlement_preview(t, investor, period):
   key=(a.contract_id,a.billing_date)
   if key in seen or key in used: continue
   seen.add(key)
+  vid=cmap[a.contract_id]
+  r=rows[vid]
   if not a.paid_at:
+   r['blocked']=True
    issues.append(f'Cobrança {a.id} sem data de baixa (não incluída).'); continue
   if not period.start<=a.paid_at.date()<period.end: continue
-  vid=cmap[a.contract_id]
   rule=regra_proprietario_veiculo_portal(t,investor,vid,a.billing_date)
   if not rule:
+   r['blocked']=True
    issues.append(f'Cobrança {a.id}: sem regra histórica para {rows[vid]["plate"]}.'); continue
   amount=_settlement_money(a.total_amount or 0)
   if amount<0:
+   r['blocked']=True
    issues.append(f'Cobrança {a.id}: valor negativo.'); continue
   pct=Decimal(str(rule.percentual_proprietario))
   if not 0<=pct<=100:
+   r['blocked']=True
    issues.append(f'Cobrança {a.id}: percentual inválido.'); continue
   share=_settlement_money(amount*pct/100)
-  r=rows[vid]; r['received']=str(Decimal(r['received'])+amount); r['share']=str(Decimal(r['share'])+share)
+  r['received']=str(Decimal(r['received'])+amount); r['share']=str(Decimal(r['share'])+share)
   r['items'].append({'id':a.id,'billing':a.billing_date.isoformat(),'received_at':a.paid_at.isoformat(),'amount':str(amount),'pct':str(pct),'share':str(share)})
   sources.append(a)
  return list(rows.values()),sources,issues,sum((Decimal(r['share']) for r in rows.values()),Decimal('0'))
@@ -8069,13 +8090,33 @@ def _settlement_csrf():
  if not session.get('settlement_csrf'): session['settlement_csrf']=uuid.uuid4().hex
  return session['settlement_csrf']
 
+def _settlement_balances(record):
+ # A ordem dos snapshots é permanente. Cada pagamento com placa referencia
+ # uma linha desta lista, mesmo após um fechamento complementar.
+ rows=json.loads(record.snapshot)
+ total=record.total
+ supplements=OwnerSettlementSupplement.query.filter_by(
+  tenant_id=record.tenant_id,settlement_id=record.id
+ ).order_by(OwnerSettlementSupplement.id).all()
+ for supplement in supplements:
+  rows.extend(json.loads(supplement.snapshot))
+  total+=supplement.total
+ payments=OwnerSettlementPayment.query.filter_by(
+  tenant_id=record.tenant_id,settlement_id=record.id
+ ).order_by(OwnerSettlementPayment.id).all()
+ paid=sum((p.amount for p in payments),Decimal('0'))
+ balance=total-paid
+ paid_by_row=Counter()
+ for payment in payments:
+  paid_by_row[payment.snapshot_row_index]+=payment.amount
+ limits={idx:min(balance,Decimal(row['share'])-paid_by_row[idx]) for idx,row in enumerate(rows)}
+ return dict(rows=rows,total=total,payments=payments,paid=paid,balance=balance,limits=limits)
+
+
 def _settlement_history(t,i,schedules):
  result=[]
  for x in OwnerSettlement.query.filter_by(tenant_id=t,investor_id=i).order_by(OwnerSettlement.week.desc()).all():
-  payments=OwnerSettlementPayment.query.filter_by(tenant_id=t,settlement_id=x.id).order_by(OwnerSettlementPayment.id).all()
-  paid=sum((p.amount for p in payments),Decimal('0'))
-  result.append(dict(record=x,period=settlement_period(x.week,schedules),rows=json.loads(x.snapshot),
-   payments=payments,paid=paid,balance=x.total-paid,nonce=uuid.uuid4().hex))
+  result.append(dict(record=x,period=settlement_period(x.week,schedules),nonce=uuid.uuid4().hex,**_settlement_balances(x)))
  return result
 
 @app.route('/repasses',methods=['GET','POST'])
@@ -8104,11 +8145,25 @@ def owner_settlements():
   if future: abort(409)
   if action=='close':
    i=Investor.query.filter_by(tenant_id=t,id=request.form.get('investor',type=int)).first_or_404()
-   if reference!=week or period.end>today or OwnerSettlement.query.filter_by(tenant_id=t,investor_id=i.id,week=week).first(): abort(409)
-   rows,sources,issues,total=_settlement_preview(t,i.id,period)
+   if reference!=week or period.end>today: abort(409)
+   vehicle_ids=None
+   if request.form.get('selecao')=='1' or 'vehicle_ids' in request.form:
+    try: vehicle_ids={int(value) for value in request.form.getlist('vehicle_ids')}
+    except ValueError: abort(400)
+    if not vehicle_ids: abort(400)
+   rows,sources,issues,total=_settlement_preview(t,i.id,period,vehicle_ids)
+   eligible=[row for row in rows if row['items']]
+   if vehicle_ids is not None and vehicle_ids!={row['vehicle_id'] for row in eligible}: abort(409)
    if issues or not sources: abort(409)
-   x=OwnerSettlement(tenant_id=t,investor_id=i.id,week=week,snapshot=json.dumps(rows),total=total,created_at=agora_sao_paulo_naive(),created_by=current_user.id)
-   db.session.add(x); db.session.flush()
+   snapshot=json.dumps(eligible)
+   x=OwnerSettlement.query.filter_by(tenant_id=t,investor_id=i.id,week=week).first()
+   if x is None:
+    x=OwnerSettlement(tenant_id=t,investor_id=i.id,week=week,snapshot=snapshot,total=total,
+     created_at=agora_sao_paulo_naive(),created_by=current_user.id)
+    db.session.add(x); db.session.flush()
+   else:
+    db.session.add(OwnerSettlementSupplement(tenant_id=t,settlement_id=x.id,snapshot=snapshot,
+     total=total,created_at=agora_sao_paulo_naive(),created_by=current_user.id))
    for a in sources: db.session.add(OwnerSettlementSource(tenant_id=t,settlement_id=x.id,contract_id=a.contract_id,billing_date=a.billing_date,audit_id=a.id))
   elif action=='pay':
    x=OwnerSettlement.query.filter_by(tenant_id=t,id=request.form.get('settlement',type=int)).first_or_404()
@@ -8119,8 +8174,14 @@ def owner_settlements():
     amount=_settlement_money(request.form.get('amount','').replace(',','.'))
     if not amount.is_finite(): raise ValueError()
    except Exception: abort(400)
-   paid=sum((p.amount for p in OwnerSettlementPayment.query.filter_by(tenant_id=t,settlement_id=x.id).all()),Decimal('0'))
-   if not 0<amount<=x.total-paid: abort(400)
+   balances=_settlement_balances(x)
+   row_index=None
+   limit=balances['balance']
+   if request.form.get('snapshot_row_index','')!='':
+    row_index=request.form.get('snapshot_row_index',type=int)
+    if row_index not in balances['limits']: abort(400)
+    limit=balances['limits'][row_index]
+   if not 0<amount<=limit: abort(400)
    f=request.files.get('receipt'); key=None; name=None
    if f and f.filename:
     name=secure_filename(f.filename); ext=Path(name).suffix.lower(); data=f.read(10*1024*1024+1)
@@ -8128,7 +8189,7 @@ def owner_settlements():
     if ext not in signatures or not data.startswith(signatures[ext]) or len(data)>10*1024*1024: abort(400)
     key=f'tenants/{t}/owner-settlements/{uuid.uuid4().hex}{ext}'
     storage.upload(BytesIO(data),key,'application/octet-stream')
-   db.session.add(OwnerSettlementPayment(tenant_id=t,settlement_id=x.id,amount=amount,paid_at=agora_sao_paulo_naive(),created_by=current_user.id,receipt_key=key,receipt_name=name,nonce=nonce))
+   db.session.add(OwnerSettlementPayment(tenant_id=t,settlement_id=x.id,amount=amount,paid_at=agora_sao_paulo_naive(),created_by=current_user.id,receipt_key=key,receipt_name=name,nonce=nonce,snapshot_row_index=row_index))
   else: abort(400)
   try: db.session.commit()
   except Exception:
@@ -8149,11 +8210,14 @@ def owner_settlements():
   history=_settlement_history(t,i.id,schedules)
   closed=next((h for h in history if h['record'].week==week),None)
   paid=closed['paid'] if closed else Decimal('0')
-  if closed: rows,total,issues=closed['rows'],closed['record'].total,[]
-  state='paid' if closed and closed['balance']==0 else 'partial' if paid>0 else 'pending'
+  selectable=[row for row in rows if row['items'] and not row.get('blocked')] if not future else []
+  if closed:
+   rows=closed['rows']+[row for row in rows if row['items']]
+   total+=closed['total']
+  state='paid' if closed and closed['balance']==0 and not sources and not issues else 'partial' if paid>0 else 'pending'
   if status!='all' and status!=state: continue
   received=sum((Decimal(r['received']) for r in rows),Decimal('0'))
-  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(sources) and not issues and period.end<=today and not closed))
+  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(selectable) and period.end<=today,selectable=selectable))
  totals={k:sum((g[k] for g in groups),Decimal('0')) for k in ('received','total','paid','balance')}
  return render_template('owner_settlements.html',groups=groups,week=week,period=period,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals,future=future)
 

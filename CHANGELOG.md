@@ -1,5 +1,9 @@
 # Changelog
 
+## Repasses por veículo
+- Após o fim do período, selecione os veículos com cobranças baixadas e feche apenas os marcados. Veículos elegíveis deixados de fora podem entrar em um fechamento complementar do mesmo período.
+- O pagamento pode ser associado a uma placa do fechamento ou registrado no saldo geral. Os fechamentos e pagamentos existentes são preservados.
+
 ## Valores a receber
 - Finanças mostra o saldo atual das cobranças registradas em aberto, com separação entre vencidas, a vencer e sem vencimento definido. Comprovantes em análise permanecem em aberto até a baixa.
 - Uma cobrança paga prevalece sobre registros antigos da mesma competência. O filtro de datas continua controlando a visão de caixa.
