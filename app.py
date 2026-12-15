@@ -1485,7 +1485,14 @@ def dashboard():
   'alugados':status_counts.get('Alugado',0),'manutencao':status_counts.get('Manutenção',0),
   'cobrancas_hoje':sum(1 for c in Contract.query.filter(Contract.tenant_id==tid(),Contract.status.in_(['Assinado','Ativo'])).all() if cobranca_vence_hoje(c)) if _billing_processing_enabled(tid()) else 0,
  }
- return render_template('dashboard.html',cards=cards,veiculos=sorted(vehicles,key=lambda v:v.id,reverse=True)[:6],alertas=system_alerts,oil_status=oil_status)
+ hoje=agora_sao_paulo_naive().date()
+ ano, mes = divmod(hoje.year * 12 + hoje.month - 6, 12)
+ inicio_receitas=date(ano,mes+1,1)
+ recebimentos=_recebimentos_locacao_por_mes(tid(),inicio_receitas,hoje)
+ receita_mensal=[{'mes':mes.strftime('%m/%Y'),'valor':valor} for mes,valor in recebimentos.items()]
+ return render_template('dashboard.html',cards=cards,veiculos=sorted(vehicles,key=lambda v:v.id,reverse=True)[:6],
+  alertas=system_alerts,oil_status=oil_status,receita_mensal=receita_mensal,
+  receita_inicio=inicio_receitas.isoformat(),receita_fim=hoje.isoformat())
 
 @app.route('/motoristas',methods=['GET','POST'])
 @login_required
@@ -2008,6 +2015,68 @@ def resumo_financeiro_locadora(tenant_id, inicio, fim):
  return {'vehicles':vehicle_rows,'months':months,'totals':totals,'sem_regra':len(sem_regra)}
 
 
+def _recebimentos_locacao_por_mes(tenant_id, inicio, fim):
+ """Distribui as cobranças baixadas por mês da data de pagamento."""
+ primeiro=datetime.combine(inicio,datetime.min.time())
+ ultimo=datetime.combine(fim,datetime.max.time())
+ recebimentos=BillingAudit.query.with_entities(BillingAudit.paid_at,BillingAudit.total_amount).filter(
+  BillingAudit.id.in_(_ids_cobrancas_pagas_por_competencia(tenant_id)),
+  BillingAudit.paid_at.between(primeiro,ultimo)
+ ).all()
+ mensal={}
+ cursor=inicio.replace(day=1)
+ ultimo_mes=fim.replace(day=1)
+ while cursor<=ultimo_mes:
+  mensal[cursor]=Decimal('0')
+  if cursor==ultimo_mes:
+   break
+  cursor=date(cursor.year+(cursor.month==12),cursor.month%12+1,1)
+ for instante, valor in recebimentos:
+  mensal[instante.date().replace(day=1)]+=valor or Decimal('0')
+ return mensal
+
+
+def _valores_a_receber_locadora(tenant_id, hoje):
+ """Posição das cobranças registradas que ainda aguardam baixa."""
+ auditorias=db.session.query(BillingAudit,Contract).join(
+  Contract,Contract.id==BillingAudit.contract_id
+ ).join(Vehicle,Vehicle.id==Contract.vehicle_id).filter(
+  BillingAudit.tenant_id==tenant_id,Contract.tenant_id==tenant_id,Vehicle.tenant_id==tenant_id,
+  func.lower(func.trim(Contract.status)).in_(['assinado','ativo','encerrado','finalizado']),
+  or_(BillingAudit.payment_status.in_(['PAGO','PENDENTE','COMPROVANTE_RECEBIDO']),
+      BillingAudit.payment_status.is_(None)),
+ ).order_by(BillingAudit.id.desc()).all()
+ prioridade={'PAGO':3,'COMPROVANTE_RECEBIDO':2,'PENDENTE':1}
+ competencias={}
+ for audit, contrato in auditorias:
+  periodicidade=unicodedata.normalize('NFKD',contrato.periodicidade or 'Semanal').encode('ascii','ignore').decode('ascii').lower()
+  data=audit.billing_date
+  semanal='seman' in periodicidade or not periodicidade.strip()
+  competencia=data-timedelta(days=data.weekday()) if semanal else data
+  chave=(contrato.id,competencia)
+  estado=audit.payment_status or 'PENDENTE'
+  anterior=competencias.get(chave)
+  if anterior is None or prioridade[estado]>prioridade[anterior[2]]:
+   competencias[chave]=(audit,contrato,estado,semanal)
+
+ totais=dict(vencido=Decimal('0'),a_vencer=Decimal('0'),sem_vencimento=Decimal('0'))
+ em_analise=Decimal('0')
+ for audit, contrato, estado, semanal in competencias.values():
+  if estado=='PAGO':
+   continue
+  valor=audit.total_amount or Decimal('0')
+  vencimento=_billing_due(contrato,audit) if semanal else audit.billing_date
+  if vencimento is None:
+   totais['sem_vencimento']+=valor
+  elif vencimento<hoje:
+   totais['vencido']+=valor
+  else:
+   totais['a_vencer']+=valor
+  if estado=='COMPROVANTE_RECEBIDO':
+   em_analise+=valor
+ return {**totais,'total':sum(totais.values(),Decimal('0')),'em_analise':em_analise}
+
+
 def resumo_caixa_locadora(tenant_id, inicio, fim):
  """Apura baixas e transferências pela data registrada em cada movimento."""
  zero=Decimal('0')
@@ -2015,9 +2084,6 @@ def resumo_caixa_locadora(tenant_id, inicio, fim):
  ultimo=datetime.combine(fim,datetime.max.time())
 
  pagos=_ids_cobrancas_pagas_por_competencia(tenant_id)
- recebimentos=BillingAudit.query.with_entities(BillingAudit.paid_at,BillingAudit.total_amount).filter(
-  BillingAudit.id.in_(pagos),BillingAudit.paid_at.between(primeiro,ultimo)
- ).all()
  sem_data=BillingAudit.query.filter(
   BillingAudit.id.in_(pagos),BillingAudit.paid_at.is_(None),
   BillingAudit.billing_date.between(inicio,fim)
@@ -2037,17 +2103,12 @@ def resumo_caixa_locadora(tenant_id, inicio, fim):
   Maintenance.data.between(inicio.isoformat(),fim.isoformat())
  ).scalar()
 
- mensal={}
- cursor=inicio.replace(day=1)
- while cursor<=fim:
-  mensal[cursor.replace(day=1)]={'label':cursor.strftime('%m/%Y'),'entradas':zero,'repasses':zero}
-  if (cursor.year,cursor.month)==(fim.year,fim.month):
-   break
-  cursor=date(cursor.year+(cursor.month==12),cursor.month%12+1,1)
-
- for coluna, movimentos in (('entradas',recebimentos),('repasses',pagamentos)):
-  for instante, valor in movimentos:
-   mensal[instante.date().replace(day=1)][coluna]+=valor or zero
+ mensal={
+  mes:{'label':mes.strftime('%m/%Y'),'entradas':valor,'repasses':zero}
+  for mes,valor in _recebimentos_locacao_por_mes(tenant_id,inicio,fim).items()
+ }
+ for instante, valor in pagamentos:
+  mensal[instante.date().replace(day=1)]['repasses']+=valor or zero
 
  meses=list(mensal.values())
  entradas=sum((item['entradas'] for item in meses),zero)
@@ -2077,7 +2138,8 @@ def financeiro_locadora():
   data=resumo_financeiro_locadora(tid(),inicio,fim)
   return render_template('financeiro_locadora.html',inicio=inicio.isoformat(),fim=fim.isoformat(),**data)
  caixa=resumo_caixa_locadora(tid(),inicio,fim)
- return render_template('financeiro_locadora_caixa.html',inicio=inicio.isoformat(),fim=fim.isoformat(),caixa=caixa)
+ a_receber=_valores_a_receber_locadora(tid(),datetime.now(_tenant_zone(tid())).date())
+ return render_template('financeiro_locadora_caixa.html',inicio=inicio.isoformat(),fim=fim.isoformat(),caixa=caixa,a_receber=a_receber)
 
 
 @app.route('/investidores',methods=['GET','POST'])

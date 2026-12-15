@@ -1,5 +1,18 @@
 # Changelog
 
+## Valores a receber
+- Finanças mostra o saldo atual das cobranças registradas em aberto, com separação entre vencidas, a vencer e sem vencimento definido. Comprovantes em análise permanecem em aberto até a baixa.
+- Uma cobrança paga prevalece sobre registros antigos da mesma competência. O filtro de datas continua controlando a visão de caixa.
+
+## Recebimentos no Dashboard Visual
+- A tela inicial mostra os últimos seis meses em barras, com as baixas de aluguel pela data de pagamento. O link para Finanças leva ao mesmo intervalo. O gráfico permanece visível sem baixas e tem um atalho em Acompanhamento.
+- O cálculo mensal é compartilhado com a visão de caixa e mantém a deduplicação por contrato e competência.
+
+## Financeiro da locadora
+- O menu Finanças abre a visão de caixa, com baixas de aluguel por data de pagamento, repasses efetivamente registrados, saldo antes de despesas e evolução mensal.
+- Custos de manutenção concluída atribuídos à locadora aparecem em um indicador separado. Cobranças pagas da competência sem data de baixa geram um aviso.
+- A análise por competência e por veículo permanece acessível. Pagamentos duplicados por contrato e competência usam a auditoria paga mais recente nas duas visões.
+
 ## Painel visual da locadora
 - A tela inicial mostra a situação da frota em uma barra segmentada, com contagens por status e atalhos para os módulos da locadora.
 - O acompanhamento reúne alertas, contratos em andamento, motoristas e cobranças semanais que vencem hoje, quando presentes.
