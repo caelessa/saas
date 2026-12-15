@@ -938,6 +938,95 @@ class AppTests(Meta):
         self.assertEqual(payment.paid_at.date(), date(2026, 12, 29))
         self.assertEqual(self.db.get(ff.OwnerSettlement, record.id).total, 80)
 
+    def test_settlement_can_close_selected_vehicles_and_pay_by_plate(self):
+        client = self.client()
+        investor = ff.Investor(tenant_id=self.t, nome="Proprietário do teste")
+        other = ff.Tenant(nome="Outra locadora")
+        self.db.add_all([investor, other])
+        self.db.flush()
+        self.v.investor_id = investor.id
+        second = ff.Vehicle(tenant_id=self.t, investor_id=investor.id, placa="DEF1234")
+        unpaid = ff.Vehicle(tenant_id=self.t, investor_id=investor.id, placa="GHI1234")
+        foreign = ff.Vehicle(tenant_id=other.id, placa="OUT1234")
+        self.db.add_all([second, unpaid, foreign])
+        self.db.flush()
+        second_contract = ff.Contract(tenant_id=self.t, vehicle=second, driver=self.d, status="Ativo")
+        unpaid_contract = ff.Contract(tenant_id=self.t, vehicle=unpaid, driver=self.d, status="Ativo")
+        self.db.add_all([second_contract, unpaid_contract])
+        self.db.flush()
+        for vehicle in (self.v, second, unpaid):
+            self.db.add(ff.InvestorVehicleRule(
+                tenant_id=self.t, investor_id=investor.id, vehicle_id=vehicle.id,
+                percentual_proprietario=80, percentual_locadora=20, vigencia_inicio=date(2026, 12, 1),
+            ))
+        for contract, amount, status in ((self.c, 100, "PAGO"), (second_contract, 200, "PAGO"),
+                                         (unpaid_contract, 300, "PENDENTE")):
+            self.db.add(ff.BillingAudit(
+                tenant_id=self.t, contract_id=contract.id, billing_date=date(2026, 12, 16),
+                paid_at=datetime(2026, 12, 17) if status == "PAGO" else None,
+                payment_status=status, total_amount=amount, body="teste",
+            ))
+        self.db.commit()
+        self.enterContext(patch.object(ff, "agora_sao_paulo_naive", return_value=datetime(2026, 12, 22, 9)))
+        page = client.get("/repasses?week=2026-12-14")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(f'name="vehicle_ids" value="{self.v.id}"', page.text)
+        self.assertIn(f'name="vehicle_ids" value="{second.id}"', page.text)
+        self.assertNotIn(f'name="vehicle_ids" value="{unpaid.id}"', page.text)
+        with client.session_transaction() as browser:
+            csrf = browser["settlement_csrf"]
+
+        close = {"csrf": csrf, "action": "close", "week": "2026-12-14", "investor": investor.id, "selecao": "1"}
+        self.assertEqual(client.post("/repasses", data=close).status_code, 400)
+        for vehicle in (unpaid, foreign):
+            response = client.post("/repasses", data={**close, "vehicle_ids": [self.v.id, vehicle.id]})
+            self.assertEqual(response.status_code, 409)
+        self.assertEqual(ff.OwnerSettlement.query.filter_by(tenant_id=self.t).count(), 0)
+
+        self.assertEqual(client.post("/repasses", data={**close, "vehicle_ids": self.v.id}).status_code, 302)
+        first = ff.OwnerSettlement.query.filter_by(tenant_id=self.t, investor_id=investor.id).one()
+        original = first.snapshot
+        self.assertEqual([row["plate"] for row in json.loads(original)], [self.v.placa])
+        self.assertEqual(first.total, 80)
+        self.assertEqual(client.post("/repasses", data={**close, "vehicle_ids": self.v.id}).status_code, 409)
+
+        pay = {"csrf": csrf, "action": "pay", "week": "2026-12-14", "settlement": first.id,
+               "nonce": "a" * 32, "amount": "80", "snapshot_row_index": "0"}
+        self.assertEqual(client.post("/repasses", data={**pay, "snapshot_row_index": "-1"}).status_code, 400)
+        self.assertEqual(client.post("/repasses", data={**pay, "amount": "81"}).status_code, 400)
+        for _ in range(2):
+            self.assertEqual(client.post("/repasses", data=pay).status_code, 302)
+        self.assertEqual(ff.OwnerSettlementPayment.query.filter_by(settlement_id=first.id).one().snapshot_row_index, 0)
+
+        self.assertEqual(client.post("/repasses", data={**close, "vehicle_ids": second.id}).status_code, 302)
+        self.assertEqual(first.snapshot, original)
+        self.assertEqual(first.total, 80)
+        balances = ff._settlement_balances(first)
+        self.assertEqual((balances["total"], balances["paid"], balances["balance"]), (240, 80, 160))
+        self.assertEqual(balances["limits"], {0: 0, 1: 160})
+        self.assertEqual(ff.OwnerSettlementSource.query.filter_by(settlement_id=first.id).count(), 2)
+        self.assertEqual(client.post("/repasses", data={**pay, "nonce": "b" * 32, "amount": "1"}).status_code, 400)
+        response = client.get("/repasses?week=2026-12-14")
+        self.assertIn("R$ 80,00 · ABC1234", response.text)
+        self.assertIn("DEF1234 · até R$ 160,00", response.text)
+        self.assertEqual(ff._settlement_history(other.id, investor.id, []), [])
+
+        access = ff.InvestorAccess(tenant_id=self.t, investor_id=investor.id,
+                                   email="proprietario-teste@example.invalid", senha="stub", ativo=True)
+        self.db.add(access)
+        self.db.commit()
+        portal = ff.app.test_client()
+        with portal.session_transaction() as browser:
+            browser["owner_access_id"] = access.id
+            browser["owner_investor_id"] = investor.id
+            browser["owner_tenant_id"] = self.t
+        page = portal.get("/portal-proprietario/repasses")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Devido: R$ 240,00", page.text)
+        self.assertIn("R$ 80,00 · ABC1234", page.text)
+        self.assertNotIn("GHI1234", page.text)
+        self.assertEqual(len(ff.tenant_backup_payload(self.t)["dados"]["owner_settlement_supplement"]), 1)
+
     def test_config_pages(self):
         client = self.client()
         self.db.add(
