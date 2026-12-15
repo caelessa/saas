@@ -31,6 +31,19 @@
     border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; background:#f7f9fd; }
   .ff-today-list a:hover { border-color:var(--tenant-primary); }
   .ff-today-list strong { color:var(--tenant-primary); font-size:1.1rem; }
+  .ff-receita-head { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:4px 16px; }
+  .ff-receita-head h2 { margin-bottom:5px; }
+  .ff-receita-jump { font-size:.86rem; font-weight:700; }
+  #ffReceita { scroll-margin-top:16px; }
+  .ff-receita-period { color:var(--muted); margin:0 0 18px; font-size:.875rem; }
+  .ff-receita-chart { margin:0; display:grid; gap:12px; font-variant-numeric:tabular-nums; }
+  .ff-receita-linha { display:grid; grid-template-columns:62px minmax(0,1fr); align-items:center; gap:12px; }
+  .ff-receita-linha dt { font-size:.82rem; color:#475569; }
+  .ff-receita-linha dd { margin:0; display:grid; grid-template-columns:minmax(12px,1fr) minmax(96px,max-content); align-items:center; gap:12px; font-size:.87rem; text-align:right; }
+  .ff-receita-track { height:11px; border-radius:10px; background:#e8eff9; overflow:hidden; }
+  .ff-receita-track span { display:block; height:100%; border-radius:10px; background:#365dc4; }
+  .ff-receita-linha:last-child .ff-receita-track span { background:#156c60; }
+  @media (max-width:480px) { .ff-receita-linha { gap:8px; grid-template-columns:51px minmax(0,1fr); } }
   @media (max-width:1250px) { .ff-overview { grid-template-columns:minmax(0,1fr); } }
 </style>
 
@@ -70,7 +83,10 @@
   </section>
 
   <section class="card ff-today" aria-labelledby="ffTodayTitle">
-    <div class="ff-today-head"><h2 id="ffTodayTitle">Acompanhamento</h2></div>
+    <div class="ff-today-head">
+      <h2 id="ffTodayTitle">Acompanhamento</h2>
+      <a class="ff-receita-jump" href="#ffReceita">Ver gráfico de receitas ↓</a>
+    </div>
     <div class="ff-today-list">
       <a href="{{ url_for('alertas') }}"><span>Alertas ativos</span><strong>{{ cards.alertas }}</strong></a>
       {% if cards.cobrancas_hoje %}
@@ -81,6 +97,30 @@
     </div>
   </section>
 </div>
+
+<section class="card" id="ffReceita" aria-labelledby="ffReceitaTitle">
+  <div class="ff-receita-head">
+    <h2 id="ffReceitaTitle">Receitas recebidas de locação</h2>
+    <a href="{{ url_for('financeiro_locadora', inicio=receita_inicio, fim=receita_fim) }}">Ver no Financeiro →</a>
+  </div>
+  <p class="ff-receita-period">Últimos 6 meses pela data da baixa. O mês atual inclui os registros até hoje.</p>
+  {% set maior_receita = receita_mensal | map(attribute='valor') | max %}
+  <dl class="ff-receita-chart">
+    {% for item in receita_mensal %}
+      {% set largura = ([0, 100 * item.valor / maior_receita] | max) | round(2) if maior_receita > 0 else 0 %}
+      <div class="ff-receita-linha">
+        <dt>{{ item.mes }}</dt>
+        <dd>
+          <span class="ff-receita-track" aria-hidden="true"><span style="width:{{ largura }}%"></span></span>
+          <strong>R$ {{ item.valor | brl }}</strong>
+        </dd>
+      </div>
+    {% endfor %}
+  </dl>
+  {% if not (receita_mensal | selectattr('valor') | list) %}
+    <p class="ff-receita-period">Nenhum recebimento de locação registrado com data de baixa no período.</p>
+  {% endif %}
+</section>
 
 <div class="columns">
   <section class="card">

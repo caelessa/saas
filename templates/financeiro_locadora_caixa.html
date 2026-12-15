@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Financeiro da locadora · Frota Fácil{% endblock %}
 {% block heading %}Financeiro da locadora{% endblock %}
-{% block subheading %}Acompanhe os recebimentos e repasses registrados no período.{% endblock %}
+{% block subheading %}Acompanhe as cobranças em aberto, os recebimentos e os repasses.{% endblock %}
 {% block content %}
 <style>
  .ff-cash-filter{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
@@ -13,6 +13,10 @@
  .ff-cash-kpi p{font-size:.84rem;margin:0;color:var(--muted)}
  .ff-cash-kpi.accent{color:#fff;background:#173b57;border-color:#173b57}
  .ff-cash-kpi.accent p{color:#dfeaf6}
+ .ff-receivable-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 16px}
+ .ff-receivable-head h2{margin-bottom:0}
+ .ff-receivable .ff-cash-grid{margin:12px 0 0}
+ .ff-receivable-note{font-size:.85rem;color:var(--muted);margin:8px 0 0}
  .ff-cash-chart{display:grid;gap:13px;margin:18px 0}
  .ff-cash-month{display:grid;grid-template-columns:5ch minmax(0,1fr);gap:14px;align-items:center;font-size:.83rem}
  .ff-cash-bars{display:grid;gap:5px}
@@ -26,6 +30,25 @@
  .ff-cash-table table{display:table;min-width:440px}
  .ff-cash-actions{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px}
 </style>
+<section class="card ff-receivable" aria-labelledby="ffReceivableTitle">
+ <div class="ff-receivable-head">
+  <h2 id="ffReceivableTitle">Valores a receber</h2>
+  <a href="{{ url_for('cobrancas') }}">Conferir cobranças</a>
+ </div>
+ <p class="ff-receivable-note">Posição atual de todas as cobranças registradas em aberto. O filtro de datas abaixo se aplica à movimentação de caixa.</p>
+ <div class="ff-cash-grid">
+  <div class="ff-cash-kpi accent"><span>Total a receber</span><strong>R$ {{ a_receber.total|brl }}</strong></div>
+  <div class="ff-cash-kpi"><span>Vencido</span><strong>R$ {{ a_receber.vencido|brl }}</strong></div>
+  <div class="ff-cash-kpi"><span>A vencer</span><strong>R$ {{ a_receber.a_vencer|brl }}</strong><p>Vencimento hoje ou depois.</p></div>
+  {% if a_receber.sem_vencimento %}
+  <div class="ff-cash-kpi"><span>Sem vencimento definido</span><strong>R$ {{ a_receber.sem_vencimento|brl }}</strong></div>
+  {% endif %}
+ </div>
+ {% if a_receber.em_analise %}
+ <p class="ff-receivable-note">Do total em aberto, R$ {{ a_receber.em_analise|brl }} têm comprovante aguardando conferência.</p>
+ {% endif %}
+</section>
+
 <form class="card ff-cash-filter" method="get">
  <label>De<input type="date" name="inicio" value="{{ inicio }}" required></label>
  <label>Até<input type="date" name="fim" value="{{ fim }}" required></label>
