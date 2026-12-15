@@ -1,5 +1,10 @@
 # Changelog
 
+## Painel visual da locadora
+- A tela inicial mostra a situação da frota em uma barra segmentada, com contagens por status e atalhos para os módulos da locadora.
+- O acompanhamento reúne alertas, contratos em andamento, motoristas e cobranças semanais que vencem hoje, quando presentes.
+- Os dados vêm dos indicadores existentes do Dashboard. A lista de veículos recentes e os detalhes dos alertas continuam na tela.
+
 ## Central de Ajuda unificada
 - O botão no topo abre a página com tutoriais rápidos, manual, assistente de IA e suporte. O atalho duplicado do menu lateral foi retirado.
 - O botão Como usar continua trazendo orientação sobre a tela aberta. Os tutoriais de quilometragem e vistoria foram atualizados para os fluxos atuais.
