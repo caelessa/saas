@@ -1,6 +1,118 @@
-{% extends 'base.html' %}{% block heading %}Visão geral{% endblock %}{% block subheading %}Acompanhe a operação e tudo o que exige atenção da locadora em uma única tela.{% endblock %}{% block content %}
-<div class="metrics operational-metrics"><div class="metric"><b>{{cards.disponiveis}}</b><span>Disponíveis</span></div><div class="metric"><b>{{cards.reservados}}</b><span>Reservados</span></div><div class="metric"><b>{{cards.alugados}}</b><span>Alugados</span></div><div class="metric"><b>{{cards.manutencao}}</b><span>Manutenção</span></div></div>
-<div class="metrics"><div class="metric"><b>{{cards.veiculos}}</b><span>Veículos</span></div><div class="metric"><b>{{cards.motoristas}}</b><span>Motoristas</span></div><div class="metric"><b>{{cards.contratos}}</b><span>Contratos vigentes</span></div><div class="metric alert-metric"><b>{{cards.alertas}}</b><span>Alertas ativos</span>{% if cards.alertas %}<a href="{{url_for('alertas')}}">Ver central →</a>{% endif %}</div></div>
-{% if cards.cobrancas_hoje %}<section class="card payment-reminder-banner"><div><strong>💰 {{cards.cobrancas_hoje}} cobrança(s) semanal(is) vencem hoje.</strong><p class="muted">As mensagens já podem ser montadas com os dados do contrato e abertas no WhatsApp Web.</p></div><a class="button" href="{{url_for('cobrancas')}}">Abrir cobranças</a></section>{% endif %}
-<div class="columns"><section class="card"><h2>Últimos veículos</h2><table><tr><th>Placa</th><th>Modelo</th><th>Status</th><th>Motorista atual</th><th>Km</th></tr>{% for v in veiculos %}<tr><td><a href="{{url_for('historico_veiculo',id=v.id)}}"><b>{{v.placa}}</b></a></td><td>{{v.marca_modelo or '-'}}</td><td><span class="badge status-{{(v.status or '').lower().replace('ç','c').replace('ã','a').replace(' ','-')}}">{{v.status}}</span></td><td>{{v.current_driver.nome if v.current_driver else '-'}}</td><td>{{'{:,}'.format(v.km_atual or 0).replace(',','.')}}</td></tr>{% else %}<tr><td colspan="5">Nenhum veículo cadastrado.</td></tr>{% endfor %}</table></section>
-<section class="card"><div class="section-heading"><div><h2>Alertas</h2><p class="muted">Prioridades detectadas automaticamente.</p></div><a href="{{url_for('alertas')}}">Ver todos</a></div>{% for a in alertas %}<div class="smart-alert {{a.nivel}} {% if a.lido %}read{% endif %}"><div><b>{{a.titulo}}</b><p>{{a.mensagem}}</p>{% if a.action_url %}<a href="{{a.action_url}}">Abrir →</a>{% endif %}</div></div>{% else %}<p class="muted">Nenhum alerta ativo. Está tudo em dia.</p>{% endfor %}</section></div>{% endblock %}
+{% extends 'base.html' %}
+{% block heading %}Visão geral{% endblock %}
+{% block subheading %}Acompanhe a situação da frota e veja o que precisa da sua atenção.{% endblock %}
+{% block content %}
+<style>
+  .ff-overview { display:grid; grid-template-columns:minmax(0, 1.8fr) minmax(245px, 1fr); gap:16px; margin-bottom:18px; }
+  .ff-fleet { min-width:0; padding:clamp(20px,3.2vw,36px); border-radius:18px; color:#f6f9ff;
+    background:linear-gradient(125deg,#101f3b,#1b3c62); box-shadow:0 10px 24px #10223d20; }
+  .ff-fleet-head, .ff-today-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:8px 16px; }
+  .ff-fleet h2, .ff-today h2 { margin:0; font-size:1.15rem; }
+  .ff-fleet a { color:#c9e5ff; font-weight:700; font-size:.9rem; }
+  .ff-fleet-total { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 12px; margin:14px 0 16px; }
+  .ff-fleet-total strong { font-size:clamp(2.4rem,5vw,4rem); font-weight:800; line-height:1; }
+  .ff-fleet-total span { color:#d4e2f3; }
+  .ff-fleet-bar { display:flex; height:13px; overflow:hidden; border-radius:99px; background:#ffffff28; }
+  .ff-fleet-bar > span { flex:var(--count) 1 0; min-width:0; background:var(--status-color); }
+  .ff-available { --status-color:#60e5bd; }
+  .ff-rented { --status-color:#7db5ff; }
+  .ff-reserved { --status-color:#c6a6ff; }
+  .ff-maintenance { --status-color:#ffb764; }
+  .ff-other { --status-color:#b5c3d9; }
+  .ff-fleet-legend { list-style:none; padding:0; margin:15px 0 0; display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:10px; }
+  .ff-fleet-legend li { padding:9px 11px; background:#ffffff0c; border:1px solid #ffffff25; border-radius:10px; }
+  .ff-fleet-legend span { display:flex; align-items:center; gap:7px; color:#d4e2f3; font-size:.78rem; }
+  .ff-fleet-legend span::before { content:''; width:8px; height:8px; flex:none; border-radius:50%; background:var(--status-color); }
+  .ff-fleet-legend strong { display:block; margin-top:4px; font-size:1.3rem; }
+  .ff-today { margin:0; display:flex; flex-direction:column; justify-content:center; }
+  .ff-today-list { display:grid; gap:9px; margin-top:14px; }
+  .ff-today-list a { display:flex; justify-content:space-between; align-items:center; gap:9px; padding:12px;
+    border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; background:#f7f9fd; }
+  .ff-today-list a:hover { border-color:var(--tenant-primary); }
+  .ff-today-list strong { color:var(--tenant-primary); font-size:1.1rem; }
+  @media (max-width:1250px) { .ff-overview { grid-template-columns:minmax(0,1fr); } }
+</style>
+
+{% set other = cards.veiculos - cards.disponiveis - cards.reservados - cards.alugados - cards.manutencao %}
+{% set statuses = [
+ ('Alugados', cards.alugados, 'ff-rented'),
+ ('Disponíveis', cards.disponiveis, 'ff-available'),
+ ('Reservados', cards.reservados, 'ff-reserved'),
+ ('Em manutenção', cards.manutencao, 'ff-maintenance'),
+ ('Outros status', other, 'ff-other')
+] %}
+
+<div class="ff-overview">
+  <section class="ff-fleet" aria-labelledby="ffFleetTitle">
+    <div class="ff-fleet-head">
+      <h2 id="ffFleetTitle">Situação da frota</h2>
+      <a href="{{ url_for('veiculos') }}">Ver veículos →</a>
+    </div>
+    <p class="ff-fleet-total">
+      <strong>{{ cards.veiculos }}</strong>
+      <span>{{ 'veículo cadastrado' if cards.veiculos == 1 else 'veículos cadastrados' }}</span>
+    </p>
+    {% if cards.veiculos %}
+      <div class="ff-fleet-bar" aria-hidden="true">
+        {% for label, count, color in statuses if count > 0 %}
+          <span class="{{ color }}" style="--count:{{ count }}"></span>
+        {% endfor %}
+      </div>
+      <ul class="ff-fleet-legend" aria-label="Veículos por status">
+        {% for label, count, color in statuses if color != 'ff-other' or count > 0 %}
+          <li class="{{ color }}"><span>{{ label }}</span><strong>{{ count }}</strong></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>Cadastre o primeiro veículo para acompanhar a frota aqui.</p>
+    {% endif %}
+  </section>
+
+  <section class="card ff-today" aria-labelledby="ffTodayTitle">
+    <div class="ff-today-head"><h2 id="ffTodayTitle">Acompanhamento</h2></div>
+    <div class="ff-today-list">
+      <a href="{{ url_for('alertas') }}"><span>Alertas ativos</span><strong>{{ cards.alertas }}</strong></a>
+      {% if cards.cobrancas_hoje %}
+        <a href="{{ url_for('cobrancas') }}"><span>Cobranças semanais vencendo hoje</span><strong>{{ cards.cobrancas_hoje }}</strong></a>
+      {% endif %}
+      <a href="{{ url_for('contratos') }}"><span>Contratos em andamento</span><strong>{{ cards.contratos }}</strong></a>
+      <a href="{{ url_for('motoristas') }}"><span>Motoristas cadastrados</span><strong>{{ cards.motoristas }}</strong></a>
+    </div>
+  </section>
+</div>
+
+<div class="columns">
+  <section class="card">
+    <h2>Últimos veículos</h2>
+    <table>
+      <thead><tr><th>Placa</th><th>Modelo</th><th>Status</th><th>Motorista atual</th><th>KM</th></tr></thead>
+      <tbody>
+        {% for v in veiculos %}
+          <tr>
+            <td><a href="{{ url_for('historico_veiculo',id=v.id) }}"><b>{{ v.placa }}</b></a></td>
+            <td>{{ v.marca_modelo or '-' }}</td>
+            <td><span class="badge status-{{ (v.status or '').lower().replace('ç','c').replace('ã','a').replace(' ','-') }}">{{ v.status }}</span></td>
+            <td>{{ v.current_driver.nome if v.current_driver else '-' }}</td>
+            <td>{{ '{:,}'.format(v.km_atual or 0).replace(',','.') }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5">Nenhum veículo cadastrado.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <div class="section-heading">
+      <h2>Alertas</h2><a href="{{ url_for('alertas') }}">Ver todos</a>
+    </div>
+    {% for a in alertas %}
+      <div class="smart-alert {{ a.nivel }} {% if a.lido %}read{% endif %}">
+        <div><b>{{ a.titulo }}</b><p>{{ a.mensagem }}</p>{% if a.action_url %}<a href="{{ a.action_url }}">Abrir →</a>{% endif %}</div>
+      </div>
+    {% else %}
+      <p class="muted">Nenhum alerta ativo. Está tudo em dia.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}
