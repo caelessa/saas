@@ -178,6 +178,7 @@ A tela Repasses semanais permite fechar apenas veículos selecionados e elegíve
 
 A inicialização cria `owner_settlement_supplement` e adiciona a coluna opcional `snapshot_row_index` em `owner_settlement_payment`. O índice referencia a linha na ordem fixa dos snapshots. O Financeiro continua somando as transferências efetivamente registradas.
 
+- [ ] Consultar uma data no meio do período. Conferir a data no campo e o intervalo apurado. Alterar o filtro e confirmar que os resultados só voltam após clicar em Consultar.
 - [ ] Em homologação, fechar um de dois veículos pagos, confirmar que o outro continua selecionável, fechar o segundo e verificar que os totais históricos e pagamentos anteriores permanecem corretos.
 - [ ] Testar uma seleção vazia, um veículo sem baixa, excesso no valor pago, reenvio do mesmo pagamento, comprovante no portal e isolamento entre locadoras.
 
