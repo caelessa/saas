@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}Financeiro da locadora · Frota Fácil{% endblock %}
+{% block heading %}Financeiro da locadora{% endblock %}
+{% block subheading %}Acompanhe os recebimentos e repasses registrados no período.{% endblock %}
+{% block content %}
+<style>
+ .ff-cash-filter{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
+ .ff-cash-filter label{font-weight:650}
+ .ff-cash-filter input{display:block;margin-top:5px;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit}
+ .ff-cash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px;margin-bottom:18px}
+ .ff-cash-kpi{padding:16px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+ .ff-cash-kpi strong{display:block;font-size:clamp(1.35rem,2.8vw,1.8rem);margin:6px 0}
+ .ff-cash-kpi p{font-size:.84rem;margin:0;color:var(--muted)}
+ .ff-cash-kpi.accent{color:#fff;background:#173b57;border-color:#173b57}
+ .ff-cash-kpi.accent p{color:#dfeaf6}
+ .ff-cash-chart{display:grid;gap:13px;margin:18px 0}
+ .ff-cash-month{display:grid;grid-template-columns:5ch minmax(0,1fr);gap:14px;align-items:center;font-size:.83rem}
+ .ff-cash-bars{display:grid;gap:5px}
+ .ff-cash-track{background:#edf2f7;border-radius:8px;overflow:hidden;height:7px}
+ .ff-cash-track span{display:block;height:100%;background:#156c60}
+ .ff-cash-track.transfer span{background:#365dc4}
+ .ff-cash-legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:.88rem}
+ .ff-cash-legend span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#156c60;margin-right:6px}
+ .ff-cash-legend span:last-child::before{background:#365dc4}
+ .ff-cash-table{overflow:auto}
+ .ff-cash-table table{display:table;min-width:440px}
+ .ff-cash-actions{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px}
+</style>
+<form class="card ff-cash-filter" method="get">
+ <label>De<input type="date" name="inicio" value="{{ inicio }}" required></label>
+ <label>Até<input type="date" name="fim" value="{{ fim }}" required></label>
+ <button type="submit">Aplicar período</button>
+ <a href="{{ url_for('financeiro_locadora', visao='competencia', inicio=inicio, fim=fim) }}">Ver análise por competência</a>
+</form>
+
+{% if caixa.sem_data %}
+<div class="flash warning" role="status">Há {{ caixa.sem_data }} cobrança(s) pagas com vencimento no período e sem data de baixa. Confira essas cobranças antes de conciliar os valores.</div>
+{% endif %}
+
+<div class="ff-cash-grid">
+ <div class="ff-cash-kpi"><span>Recebimentos de locação</span><strong>R$ {{ caixa.entradas|brl }}</strong><p>Pela data registrada na baixa.</p></div>
+ <div class="ff-cash-kpi"><span>Repasses pagos</span><strong>R$ {{ caixa.repasses|brl }}</strong><p>Transferências registradas aos proprietários.</p></div>
+ <div class="ff-cash-kpi accent"><span>Saldo após repasses</span><strong>R$ {{ caixa.saldo|brl }}</strong><p>Recebimentos menos repasses pagos, antes das despesas.</p></div>
+ <div class="ff-cash-kpi"><span>Manutenção da locadora</span><strong>R$ {{ caixa.manutencao|brl }}</strong><p>Custos registrados em serviços concluídos e atribuídos à locadora.</p></div>
+</div>
+
+<section class="card" aria-labelledby="ffCashTitle">
+ <h2 id="ffCashTitle">Movimentação por mês</h2>
+ {% if caixa.maior > 0 %}
+ <div class="ff-cash-legend" aria-hidden="true"><span>Recebimentos</span><span>Repasses pagos</span></div>
+ <div class="ff-cash-chart" aria-hidden="true">
+  {% for mes in caixa.meses %}
+  <div class="ff-cash-month">
+   <span>{{ mes.label }}</span>
+   <div class="ff-cash-bars">
+    <div class="ff-cash-track"><span style="width:{{ ([0, 100 * mes.entradas / caixa.maior]|max)|round(2) }}%"></span></div>
+    <div class="ff-cash-track transfer"><span style="width:{{ ([0, 100 * mes.repasses / caixa.maior]|max)|round(2) }}%"></span></div>
+   </div>
+  </div>
+  {% endfor %}
+ </div>
+ {% else %}
+ <p>Nenhum recebimento ou repasse pago registrado no período.</p>
+ {% endif %}
+ <div class="ff-cash-table">
+  <table>
+   <thead><tr><th scope="col">Mês</th><th scope="col">Recebimentos</th><th scope="col">Repasses pagos</th><th scope="col">Saldo após repasses</th></tr></thead>
+   <tbody>
+    {% for mes in caixa.meses %}
+    <tr><th scope="row">{{ mes.label }}</th><td>R$ {{ mes.entradas|brl }}</td><td>R$ {{ mes.repasses|brl }}</td><td>R$ {{ (mes.entradas - mes.repasses)|brl }}</td></tr>
+    {% endfor %}
+   </tbody>
+  </table>
+ </div>
+ <div class="ff-cash-actions">
+  <a href="{{ url_for('cobrancas') }}">Conferir cobranças</a>
+  <a href="{{ url_for('owner_settlements') }}">Conferir repasses</a>
+  <a href="{{ url_for('manutencoes') }}">Conferir manutenções</a>
+ </div>
+</section>
+{% endblock %}
