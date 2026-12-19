@@ -7,7 +7,7 @@ import os
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -1142,6 +1142,9 @@ class AppTests(Meta):
         self.assertEqual(self.post.call_count, 3)
 
     def test_oil_and_generic_alert(self):
+        clock = self.enterContext(patch.object(ff, "datetime", wraps=datetime))
+        instant = datetime(2026, 12, 19, 11, tzinfo=timezone.utc)
+        clock.now.side_effect = lambda zone: instant.astimezone(zone)
         self.set_oil()
         self.db.add(
             ff.Integration(
@@ -1171,6 +1174,47 @@ class AppTests(Meta):
             "troca_oleo", ["Ana", "Carro", "ABC1234", "150000", "150100", "faltam apenas 100 km"]
         )
         self.assertEqual(self.post.call_count, 1)
+
+    def test_automatic_oil_respects_local_window_for_each_tenant(self):
+        self.set_oil()
+        other = ff.Tenant(nome="Outra locadora", timezone_name="America/Manaus")
+        self.db.add(other)
+        self.db.flush()
+        other_driver = ff.Driver(tenant_id=other.id, nome="Bia", telefone="11999990001")
+        other_car = ff.Vehicle(
+            tenant_id=other.id, placa="DEF1234", marca_modelo="Outro carro", controlar_oleo=True,
+            km_atual=150000, ultima_troca_oleo_km=140100, intervalo_oleo_km=10000,
+        )
+        self.db.add(ff.Contract(tenant_id=other.id, driver=other_driver, vehicle=other_car, status="Ativo"))
+        self.db.flush()
+        for tenant_id, car in ((self.t, self.v), (other.id, other_car)):
+            self.db.add(ff.Integration(
+                tenant_id=tenant_id, tipo="whatsapp",
+                configuracao=json.dumps(dict(automatic_alerts_enabled=True, automation_enabled=True)),
+            ))
+            self.db.add(ff.Alert(
+                tenant_id=tenant_id, entidade="Veículo", entidade_id=car.id,
+                source_key=f"oil:{car.id}", titulo="Óleo", mensagem="Conferir troca",
+            ))
+        self.db.commit()
+        os.environ["FF_WA_TENANTS"] = f"{self.t},{other.id}"
+        clock = self.enterContext(patch.object(ff, "datetime", wraps=datetime))
+        instant = datetime(2026, 12, 19, 4, 2, tzinfo=timezone.utc)
+        clock.now.side_effect = lambda zone: instant.astimezone(zone)
+
+        self.assertEqual(ff.processar_alertas_automaticos(), 0)
+        self.post.assert_not_called()
+        instant = instant.replace(hour=11, minute=0)
+        self.assertEqual(ff.processar_alertas_automaticos(), 1)
+        self.assertEqual(ff.processar_alertas_automaticos(), 0)
+        instant = instant.replace(hour=12)
+        self.assertEqual(ff.processar_alertas_automaticos(), 1)
+        self.assertEqual(self.post.call_count, 2)
+        for tenant_id in (self.t, other.id):
+            self.assertEqual(ff.MessageQueue.query.filter_by(tenant_id=tenant_id).count(), 1)
+        instant = (instant + timedelta(days=1)).replace(hour=23)
+        self.assertEqual(ff.processar_alertas_automaticos(self.t), 0)
+        self.assertEqual(self.post.call_count, 2)
 
     def test_concurrent_km(self):
         if not self.pg:
