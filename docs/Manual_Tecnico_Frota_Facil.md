@@ -254,3 +254,7 @@ Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração indivi
 
 ## WhatsApp central na RC 2.6B.3.2
 Consulte o [catálogo, configuração e checklist](RC_2_6B_3_2_WHATSAPP.md). Agendamento e lembrete usam motorista, veículo, placa, serviço, data e horário. Óleo usa motorista, veículo, placa, KM atual e previsto sem unidade, seguidos da situação calculada. As prévias em pt_BR não exibiam categoria nem aprovação. Confira ambas na conta Meta. Revise as filas antes de uma reversão.
+
+
+### Data e conclusão no histórico do proprietário
+A data da manutenção é civil. A tela, os filtros e a impressão usam o dia cadastrado. A manutenção concluída exibe seu status e comprovantes no mesmo cartão. A ocorrência de conclusão legada é omitida apenas da linha do tempo do portal quando coincide com uma manutenção concluída da mesma locadora e veículo pelo tipo, data e quilometragem. A auditoria permanece no banco.

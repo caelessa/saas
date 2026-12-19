@@ -41,3 +41,8 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 ## Correção do horário dos alertas operacionais
 - O recálculo imediato e o job usam o mesmo controle de janela, com deduplicação diária pelo fuso da locadora. A janela própria herda o horário geral existente e usa 08h–20h na ausência de configuração válida. Sem migração.
 - Homologação no Render pendente. Em ambiente de teste com provedor simulado, configure uma janela, processe um alerta de óleo aberto antes do início e confirme ausência de tentativa no histórico. Processe dentro da janela e confirme um envio. Repita o processamento e confirme que a mensagem não é duplicada no mesmo dia. Confira o fuso e a chave geral da locadora.
+
+
+## Histórico de manutenção no Portal do Proprietário
+- A data da manutenção coincide com a da plataforma. O cartão de manutenção contém o status e os comprovantes. O evento correspondente continua preservado para auditoria.
+- Homologação no Render pendente. Abra o histórico do veículo no iPhone, filtre pela data da manutenção e confira um cartão com os comprovantes. Compare com a tela da locadora e com a impressão.
