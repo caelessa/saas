@@ -31,3 +31,8 @@ Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração indivi
 
 ### RC 2.6B.3.2 — candidata para revisão
 Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila e reenvio. As prévias confirmam as variáveis de manutenção e óleo. Status e categoria reais permanecem pendentes. Ver [checklist e reversão](RC_2_6B_3_2_WHATSAPP.md).
+
+
+## Investimento nas premissas do simulador de ROI
+- O atalho na tela de investimento abre o simulador no veículo da ficha. O patrimônio líquido atual corresponde ao valor de mercado cadastrado menos o saldo devedor e é exibido quando há referência de mercado para os investimentos cadastrados. Os valores editados são temporários.
+- Homologação pendente no Render. Salve aquisição de R$ 40.000,00, entrada de R$ 20.000,00, financiamento de R$ 20.000,00, saldo de R$ 17.000,00 e mercado de R$ 35.000,00. Abra a simulação pelo atalho e confira os dados e o patrimônio líquido de R$ 18.000,00. Varie as semanas e confira que os valores cadastrados permanecem fixos na simulação. Repita com um veículo sem investimento e confira a projeção após preencher os valores. Na visão de frota com cadastro parcial, informe apenas os valores ausentes e confira a soma com os valores cadastrados.
