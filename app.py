@@ -4349,6 +4349,9 @@ def configuracoes_automacoes():
   billing_end=_hora('billing_end_hour',int(cfg.get('billing_end_hour',old_end) or old_end))
   inspection_start=_hora('inspection_start_hour',int(cfg.get('inspection_start_hour',10) or 10))
   inspection_end=_hora('inspection_end_hour',int(cfg.get('inspection_end_hour',20) or 20))
+  alert_start,alert_end=_alert_automation_hours(cfg)
+  alert_start=_hora('alert_start_hour',alert_start)
+  alert_end=_hora('alert_end_hour',alert_end)
   km_interval=_intervalo('km_reminder_interval_hours',int(cfg.get('km_reminder_interval_hours',old_interval) or old_interval))
   billing_interval=_intervalo('billing_reminder_interval_hours',int(cfg.get('billing_reminder_interval_hours',old_interval) or old_interval))
   try: inspection_interval=max(1,min(168,int(request.form.get('inspection_reminder_interval_hours') or cfg.get('inspection_reminder_interval_hours',3) or 3)))
@@ -4368,6 +4371,8 @@ def configuracoes_automacoes():
    flash('Na automação de cobranças, o horário final não pode ser anterior ao inicial.','danger'); return redirect(url_for('configuracoes_automacoes'))
   if inspection_end < inspection_start:
    flash('Na automação de vistoria, o horário final não pode ser anterior ao inicial.','danger'); return redirect(url_for('configuracoes_automacoes'))
+  if alert_end <= alert_start:
+   flash('Nos alertas operacionais, a hora de fim precisa ser posterior à de início.','danger'); return redirect(url_for('configuracoes_automacoes'))
 
   # Se a automação de cobranças acabou de ser desligada, elimina da fila
   # qualquer cobrança ainda não enviada. Assim o botão funciona como um freio
@@ -4410,6 +4415,7 @@ def configuracoes_automacoes():
    # Mantém as chaves antigas durante a transição para não quebrar outras rotinas/RCs.
    'automatic_km_enabled':km_enabled,'automatic_billing_enabled':billing_enabled,
    'automatic_alerts_enabled':request.form.get('automatic_alerts_enabled')=='1',
+   'alert_start_hour':alert_start,'alert_end_hour':alert_end,
   })
   if _central_whatsapp_enabled(tid()) or cfg.get('provider')=='off':
    raw=CommunicationService.raw_config(item)
@@ -4417,7 +4423,9 @@ def configuracoes_automacoes():
     if key in raw: cfg[key]=raw[key]
     else: cfg.pop(key,None)
   item.configuracao=json.dumps(cfg,ensure_ascii=False); db.session.commit(); flash('Automações atualizadas.','success'); return redirect(url_for('configuracoes_automacoes'))
- return render_template('configuracoes_automacoes.html',cfg=cfg,provider=(cfg.get('provider') or 'web'))
+ alert_start,alert_end=_alert_automation_hours(cfg)
+ return render_template('configuracoes_automacoes.html',cfg=cfg,provider=(cfg.get('provider') or 'web'),
+                        alert_start=alert_start,alert_end=alert_end)
 
 @app.route('/configuracoes/quilometragem',methods=['GET','POST'])
 @login_required
@@ -7331,13 +7339,29 @@ def _alert_template(a,m,cfg,d,v):
  # Um alerta operacional não confirma agendamento.
  return 'alerta_veiculo',None,[]
 
+def _alert_automation_hours(cfg):
+ for start_key,end_key in (('alert_start_hour','alert_end_hour'),('automation_start_hour','automation_end_hour')):
+  try:
+   start=int(cfg.get(start_key,8)); end=int(cfg.get(end_key,20))
+  except (TypeError,ValueError):
+   continue
+  if (start_key in cfg or end_key in cfg) and 0<=start<end<=23:
+   return start,end
+ return 8,20
+
+
 def processar_alertas_automaticos(tenant_id=None):
  q=Alert.query.filter(Alert.resolvido_em.is_(None))
  if tenant_id is not None: q=q.filter(Alert.tenant_id==tenant_id)
- enviados=0; hoje=datetime.now(SAO_PAULO).date()
+ enviados=0
  for a in q.order_by(Alert.criado_em.asc()).limit(200).with_for_update(skip_locked=True).all():
   integration=_effective_whatsapp(a.tenant_id); cfg=CommunicationService.parse_config(integration)
-  if not cfg.get('automatic_alerts_enabled',False): continue
+  if not cfg.get('automatic_alerts_enabled') or not cfg.get('automation_enabled',True): continue
+  agora=datetime.now(_tenant_zone(a.tenant_id))
+  inicio,fim=_alert_automation_hours(cfg)
+  if not inicio<=agora.hour<fim: continue
+  # A fila legada guarda horários sem fuso na hora de São Paulo.
+  inicio_dia=agora.replace(hour=0,minute=0,second=0,microsecond=0).astimezone(SAO_PAULO).replace(tzinfo=None)
   v=None; m=None
   if a.entidade=='Manutenção':
    m=Maintenance.query.filter_by(id=a.entidade_id,tenant_id=a.tenant_id).first()
@@ -7352,7 +7376,7 @@ def processar_alertas_automaticos(tenant_id=None):
   if not v or v.tenant_id!=a.tenant_id: continue
   d=motorista_atual_veiculo(v)
   if not d: continue
-  existing=MessageQueue.query.filter_by(tenant_id=a.tenant_id,message_type='alerta_automatico',related_entity='Alerta',related_entity_id=a.id).filter(MessageQueue.created_at>=datetime.combine(hoje,datetime.min.time())).first()
+  existing=MessageQueue.query.filter_by(tenant_id=a.tenant_id,message_type='alerta_automatico',related_entity='Alerta',related_entity_id=a.id).filter(MessageQueue.created_at>=inicio_dia).first()
   if existing: continue
   body=_alert_body(a,d,v)
   purpose,template_name,params=_alert_template(a,m,cfg,d,v)

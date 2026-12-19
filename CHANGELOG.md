@@ -1,5 +1,8 @@
 # Changelog
 
+## Horário dos alertas operacionais
+- O disparo automático de alertas, incluindo troca de óleo, respeita a janela no fuso da locadora tanto no processamento periódico quanto no recálculo imediato. O horário pode ser configurado em Automações.
+
 ## Investimento nas premissas do simulador de ROI
 - A tela de investimento abre a simulação com o veículo selecionado. Aquisição e mercado preenchem a projeção, que também exibe a data de aquisição, entrada, financiamento e saldo devedor cadastrados.
 - Aquisição e mercado cadastrados são fixos na simulação. Preencha apenas os valores em falta, inclusive na visão de frota. A projeção fica disponível quando esses valores estão completos.
