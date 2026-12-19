@@ -36,3 +36,8 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 ## Investimento nas premissas do simulador de ROI
 - O atalho na tela de investimento abre o simulador no veículo da ficha. O patrimônio líquido atual corresponde ao valor de mercado cadastrado menos o saldo devedor e é exibido quando há referência de mercado para os investimentos cadastrados. Os valores editados são temporários.
 - Homologação pendente no Render. Salve aquisição de R$ 40.000,00, entrada de R$ 20.000,00, financiamento de R$ 20.000,00, saldo de R$ 17.000,00 e mercado de R$ 35.000,00. Abra a simulação pelo atalho e confira os dados e o patrimônio líquido de R$ 18.000,00. Varie as semanas e confira que os valores cadastrados permanecem fixos na simulação. Repita com um veículo sem investimento e confira a projeção após preencher os valores. Na visão de frota com cadastro parcial, informe apenas os valores ausentes e confira a soma com os valores cadastrados.
+
+
+## Correção do horário dos alertas operacionais
+- O recálculo imediato e o job usam o mesmo controle de janela, com deduplicação diária pelo fuso da locadora. A janela própria herda o horário geral existente e usa 08h–20h na ausência de configuração válida. Sem migração.
+- Homologação no Render pendente. Em ambiente de teste com provedor simulado, configure uma janela, processe um alerta de óleo aberto antes do início e confirme ausência de tentativa no histórico. Processe dentro da janela e confirme um envio. Repita o processamento e confirme que a mensagem não é duplicada no mesmo dia. Confira o fuso e a chave geral da locadora.

@@ -113,6 +113,8 @@ No iPhone: Safari → Compartilhar → Adicionar à Tela de Início → abrir pe
 
 `/automacoes/processar-mensagens` é POST autenticado por locadora; `/jobs/processar-mensagens` usa token e processa KM, cobranças, vistorias, alertas e mensagens para todos os tenants. Preferir header `X-Automation-Token` a query string para evitar exposição em URLs/logs. `process_scheduled_messages.py` chama somente processamento de mensagens agendadas; não é equivalente ao job HTTP completo. Cron foi relatado desativado; verificar painel Render antes de reativar. Testar janela, frequência, idempotência, lembretes e interrupção após pagamento. Não disparar mensagens reais em staging.
 
+Alertas operacionais automáticos, incluindo troca de óleo, seguem a janela configurada em Configurações → Automações → Alertas operacionais. Até definir um horário próprio, o sistema usa a janela geral já cadastrada ou 08h–20h se faltar configuração válida. O início é inclusivo e o fim é exclusivo, no fuso da locadora. Um alerta fora da janela fica aberto para o próximo processamento em horário permitido. O botão manual de envio individual continua disponível.
+
 WhatsApp: `/integracoes`, `/webhooks/whatsapp`, `MessageQueue`, `MessageEvent`. Diferenciar modo Web de Business; conferir templates aprovados, credenciais e status de entrega. Clicksign: rotas de envio/status em contratos; verificar ambiente e credenciais antes de testes. OpenAI: assistente e análise de avarias são funções opcionais; revisar privacidade, custos e disponibilidade do modelo configurado.
 
 ## 8. Desenvolvimento, deploy e rollback
