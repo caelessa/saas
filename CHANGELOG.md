@@ -1,7 +1,7 @@
 # Changelog
 
 ## Histórico de manutenção no Portal do Proprietário
-- A manutenção aparece na data cadastrada, sem deslocamento de fuso. A conclusão correspondente é apresentada no mesmo cartão da manutenção, com os comprovantes.
+- A manutenção aparece na data cadastrada, sem deslocamento de fuso. A conclusão correspondente é apresentada no mesmo cartão da manutenção, com os comprovantes. Também são reconhecidas ocorrências legadas com vírgula antes do custo.
 
 ## Horário dos alertas operacionais
 - O disparo automático de alertas, incluindo troca de óleo, respeita a janela no fuso da locadora tanto no processamento periódico quanto no recálculo imediato. O horário pode ser configurado em Automações.

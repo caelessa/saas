@@ -3127,7 +3127,7 @@ def _dados_historico_portal_proprietario(vehicle):
   # Os eventos históricos não têm maintenance_id. Suprime apenas a ocorrência
   # gerada para uma manutenção concluída do mesmo veículo, data, tipo e KM.
   if x.evento=='Manutenção concluída':
-   match=re.match(r'^(.+?) concluída em (\d{4}-\d{2}-\d{2})(?: com (-?[0-9]+(?:\.[0-9]{3})*) km)?(?=\.|$)',x.descricao or '')
+   match=re.match(r'^(.+?) concluída em (\d{4}-\d{2}-\d{2})(?: com (-?[0-9]+(?:\.[0-9]{3})*) km)?(?=[.,]|$)',x.descricao or '')
    if match:
     tipo,dia,km=match.groups()
     chave=(tipo,dia,int(km.replace('.','')) if km else None)
