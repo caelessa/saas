@@ -20,5 +20,6 @@
 </div>
 <div class="actions"><button class="btn" type="submit">Salvar investimento</button><a class="btn secondary" href="{{url_for('portal_proprietario',vehicle_id=vehicle.id)}}">Cancelar</a></div>
 </form>
+<div class="panel"><a class="btn secondary" href="{{url_for('portal_proprietario_simulador_roi',vehicle_id=vehicle.id)}}">Simular ROI deste veículo</a></div>
 <div class="panel"><h2>Histórico das informações patrimoniais</h2><p class="muted">Cada salvamento gera um registro para preservar a evolução do patrimônio.</p><div class="table-wrap"><table><thead><tr><th>Registrado em</th><th>Aquisição</th><th>Capital próprio</th><th>Financiado</th><th>Saldo devedor</th><th>Valor de mercado</th></tr></thead><tbody>{% for h in history %}<tr><td>{{h.registrado_em|sp_datetime}}</td><td>R$ {{h.valor_aquisicao|brl}}</td><td>R$ {{h.capital_proprio|brl}}</td><td>R$ {{h.valor_financiado|brl}}</td><td>R$ {{h.saldo_devedor|brl}}</td><td>R$ {{h.valor_mercado|brl}}</td></tr>{% else %}<tr><td colspan="6">Nenhum histórico ainda.</td></tr>{% endfor %}</tbody></table></div></div>
 </main></body></html>
