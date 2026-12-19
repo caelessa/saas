@@ -3097,11 +3097,7 @@ def _dados_historico_portal_proprietario(vehicle):
 
  # Linha do tempo unificada, contendo apenas informações adequadas ao proprietário.
  timeline=[]
- for x in eventos:
-  timeline.append({
-   'data':x.criado_em,'tipo':'Ocorrência','titulo':x.evento or 'Evento do veículo',
-   'descricao':x.descricao or '', 'km':None
-  })
+ conclusoes=Counter()
  for x in odometros:
   timeline.append({
    'data':x.data,'tipo':'Quilometragem','titulo':f'{x.km:,} km'.replace(',','.'),
@@ -3113,16 +3109,34 @@ def _dados_historico_portal_proprietario(vehicle):
   docs_manut=Document.query.filter(Document.tenant_id==tenant_id,Document.entidade=='Manutenção',Document.entidade_id.in_(maintenance_ids),Document.status=='Ativo').order_by(Document.criado_em.desc(),Document.id.desc()).all()
   for doc in docs_manut: documentos_manutencao.setdefault(doc.entidade_id,[]).append(doc)
  for x in manutencoes:
-  try: dt=datetime.strptime(x.data,'%Y-%m-%d') if x.data else None
-  except Exception: dt=None
+  try: dt=date.fromisoformat(x.data) if x.data else None
+  except (TypeError,ValueError): dt=None
+  if dt and x.status=='Concluída':
+   conclusoes[(x.tipo or 'Manutenção',dt.isoformat(),x.km)]+=1
   timeline.append({
    'data':dt,'tipo':'Manutenção','titulo':x.tipo or 'Manutenção',
    'descricao':(' · '.join([p for p in [
+    f'Status: {x.status}' if x.status else None,
     f'KM: {x.km:,}'.replace(',','.') if x.km is not None else None,
     f'Oficina: {x.oficina}' if x.oficina else None,
     f'Custo: R$ {brl(x.custo)}' if x.custo is not None else None,
     x.observacoes or None
    ] if p])), 'km':x.km,'maintenance_id':x.id
+  })
+ for x in eventos:
+  # Os eventos históricos não têm maintenance_id. Suprime apenas a ocorrência
+  # gerada para uma manutenção concluída do mesmo veículo, data, tipo e KM.
+  if x.evento=='Manutenção concluída':
+   match=re.match(r'^(.+?) concluída em (\d{4}-\d{2}-\d{2})(?: com (-?[0-9]+(?:\.[0-9]{3})*) km)?(?=\.|$)',x.descricao or '')
+   if match:
+    tipo,dia,km=match.groups()
+    chave=(tipo,dia,int(km.replace('.','')) if km else None)
+    if conclusoes[chave]:
+     conclusoes[chave]-=1
+     continue
+  timeline.append({
+   'data':x.criado_em,'tipo':'Ocorrência','titulo':x.evento or 'Evento do veículo',
+   'descricao':x.descricao or '', 'km':None
   })
  for x in contratos:
   try: dt=datetime.strptime(x.data_inicio,'%Y-%m-%d') if x.data_inicio else x.criado_em
@@ -3143,7 +3157,14 @@ def _dados_historico_portal_proprietario(vehicle):
    'data':x.criado_em,'tipo':'Documento','titulo':x.tipo or 'Documento',
    'descricao':x.nome_original or x.identificador or '', 'km':None
   })
- timeline.sort(key=lambda item:item['data'] or datetime.min,reverse=True)
+ zone=_tenant_zone(tenant_id)
+ def ordem(item):
+  valor=item['data']
+  if valor and not isinstance(valor,datetime):
+   # Data civil entra na ordenação à meia-noite local, sem ganhar hora na tela.
+   return datetime.combine(valor,datetime.min.time(),tzinfo=zone).astimezone(timezone.utc).replace(tzinfo=None)
+  return valor or datetime.min
+ timeline.sort(key=ordem,reverse=True)
  return {
   'eventos':eventos,'contratos':contratos,'odometros':odometros,'manutencoes':manutencoes,
   'vistorias':vistorias,'documentos':documentos,'timeline':timeline,
