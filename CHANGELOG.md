@@ -1,5 +1,10 @@
 # Changelog
 
+## Investimento nas premissas do simulador de ROI
+- A tela de investimento abre a simulação com o veículo selecionado. Aquisição e mercado preenchem a projeção, que também exibe a data de aquisição, entrada, financiamento e saldo devedor cadastrados.
+- Aquisição e mercado cadastrados são fixos na simulação. Preencha apenas os valores em falta, inclusive na visão de frota. A projeção fica disponível quando esses valores estão completos.
+- A referência de patrimônio líquido atual subtrai o saldo devedor do valor de mercado. Os ajustes feitos na simulação são temporários.
+
 ## Data da consulta de repasses
 - Repasses mantém a data escolhida no campo de consulta. Ao editar os filtros, a apuração anterior fica oculta até consultar novamente, evitando fechar ou exportar outro período por engano.
 
