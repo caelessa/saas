@@ -386,6 +386,61 @@ class AppTests(Meta):
             session["_fresh"] = True
         return client
 
+    def test_existing_charge_can_be_paid_after_contract_ends(self):
+        client = self.client()
+        self.c.status = "Encerrado"
+        self.v.status = "Disponível"
+        other = ff.Tenant(nome="Outra locadora")
+        cancelled = ff.Contract(tenant_id=self.t, vehicle_id=self.v.id, status="Cancelado")
+        self.db.add_all([other, cancelled])
+        self.db.flush()
+        today = ff.agora_sao_paulo_naive().date()
+        audit = ff.BillingAudit(
+            tenant_id=self.t, contract_id=self.c.id, billing_date=today - timedelta(days=14),
+            total_amount=900, body="teste", payment_status="COMPROVANTE_RECEBIDO",
+            receipt_key="teste/comprovante.pdf", receipt_name="comprovante.pdf",
+        )
+        foreign = ff.BillingAudit(
+            tenant_id=other.id, contract_id=self.c.id, billing_date=today,
+            total_amount=900, body="teste",
+        )
+        invalid = ff.BillingAudit(
+            tenant_id=self.t, contract_id=cancelled.id, billing_date=today,
+            total_amount=900, body="teste",
+        )
+        self.db.add_all([audit, foreign, invalid])
+        self.db.flush()
+        reminder = ff.MessageQueue(
+            tenant_id=self.t, related_entity="Cobranca", related_entity_id=audit.id,
+            recipient="5511999990000", body="teste", message_type="lembrete_pagamento_semanal",
+            status="AGENDADA",
+        )
+        self.db.add(reminder)
+        self.db.commit()
+
+        self.assertEqual(ff._valores_a_receber_locadora(self.t, today)["total"], 900)
+        self.assertEqual(client.post(f"/cobrancas/auditoria/{foreign.id}/pago").status_code, 404)
+        self.assertEqual(client.post(f"/cobrancas/auditoria/{invalid.id}/pago").status_code, 302)
+        self.assertEqual(invalid.payment_status, "PENDENTE")
+        self.assertEqual(client.post(f"/cobrancas/{self.c.id}/baixa-manual-criar").status_code, 302)
+        self.assertEqual(audit.payment_status, "COMPROVANTE_RECEBIDO")
+
+        url = f"/cobrancas/auditoria/{audit.id}/pago"
+        self.assertEqual(client.post(url, data={"payment_method": "Pix"}).status_code, 302)
+        self.assertEqual(audit.payment_status, "PAGO")
+        self.assertEqual(audit.receipt_key, "teste/comprovante.pdf")
+        self.assertEqual(reminder.status, "CANCELADA")
+        self.assertEqual(self.c.status, "Encerrado")
+        self.assertEqual(self.v.status, "Disponível")
+        self.assertEqual(ff._valores_a_receber_locadora(self.t, today)["total"], 0)
+        self.assertEqual(ff.resumo_caixa_locadora(self.t, today, today)["entradas"], 900)
+
+        paid_at = audit.paid_at
+        self.assertEqual(client.post(url, data={"payment_method": "Dinheiro"}).status_code, 302)
+        self.assertEqual((audit.paid_at, audit.payment_method), (paid_at, "Pix"))
+        self.assertEqual(ff.BillingAudit.query.filter_by(tenant_id=self.t, contract_id=self.c.id).count(), 1)
+        self.post.assert_not_called()
+
     def test_financeiro_locadora_uses_payment_dates_and_isolates_tenants(self):
         other = ff.Tenant(nome="Outra locadora")
         self.db.add(other)
