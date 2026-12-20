@@ -1,5 +1,8 @@
 # Changelog
 
+## Baixa de cobrança após encerramento
+- A locadora pode confirmar o pagamento de uma cobrança já registrada após encerrar o contrato. A baixa usa o registro original, preserva o comprovante e mantém o contrato encerrado.
+
 ## Histórico de manutenção no Portal do Proprietário
 - A manutenção aparece na data cadastrada, sem deslocamento de fuso. A conclusão correspondente é apresentada no mesmo cartão da manutenção, com os comprovantes. Também são reconhecidas ocorrências legadas com vírgula antes do custo.
 

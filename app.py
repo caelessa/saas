@@ -7445,10 +7445,11 @@ def _cancelar_lembretes_cobranca_ids(tenant_id, audit_ids, motivo):
 def marcar_cobranca_paga(id):
  if not _billing_processing_enabled(tid()):
   flash('O processamento de cobranças está desabilitado para esta locadora.','warning'); return redirect(url_for('cobrancas'))
- audit=BillingAudit.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ audit=BillingAudit.query.filter_by(id=id,tenant_id=tid()).populate_existing().with_for_update().first_or_404()
  contrato=Contract.query.filter_by(id=audit.contract_id,tenant_id=tid()).first() if audit.contract_id else None
- if not contrato or contrato.status not in ('Assinado','Ativo'):
-  flash('Esta cobrança pertence a um contrato que não está vigente e não pode receber baixa manual por esta tela.','warning')
+ # Uma cobrança já registrada pode ser liquidada após o encerramento do contrato.
+ if not contrato or (contrato.status or '').strip().lower() not in ('assinado','ativo','encerrado','finalizado'):
+  flash('O contrato desta cobrança não permite confirmar o pagamento.','warning')
   return redirect(url_for('cobrancas'))
  if (audit.payment_status or 'PENDENTE').upper()=='PAGO':
   flash('Esta cobrança já estava marcada como paga.','info'); return redirect(url_for('cobrancas'))
