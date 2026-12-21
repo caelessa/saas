@@ -2,7 +2,7 @@
 import os, json, secrets, hmac, hashlib, base64
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
-from flask import request, session, jsonify, abort
+from flask import g, request, session, jsonify, abort
 from pywebpush import webpush, WebPushException
 
 def valid_subscription(s):
@@ -30,10 +30,10 @@ def register_push(app, db, driver_required, owner_required, latest_km):
         last_test=db.Column(db.DateTime)
         status=db.Column(db.String(30))
     def handler(role):
-        prefix='driver_portal' if role=='motorista' else 'owner'
-        tenant=int(session[prefix+'_tenant_id'])
-        recipient=int(session['driver_portal_driver_id' if role=='motorista' else 'owner_investor_id'])
-        access=int(session['driver_access_id' if role=='motorista' else 'owner_access_id'])
+        portal_access=g.portal_access
+        tenant=portal_access.tenant_id
+        recipient=portal_access.driver_id if role=='motorista' else portal_access.investor_id
+        access=portal_access.id
         token_key='ff_push_csrf_'+role
         public=os.getenv('VAPID_PUBLIC_KEY',''); private=os.getenv('VAPID_PRIVATE_KEY',''); subject=os.getenv('VAPID_SUBJECT','')
         if request.method=='GET':
