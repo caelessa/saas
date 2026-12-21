@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Conheça o Frota Fácil, sistema de gestão para locadoras de veículos com contratos, cobranças, vistorias e WhatsApp.">
+  <meta name="description" content="Gerencie sua locadora com o Frota Fácil e programe solicitações de KM, vistorias e lembretes de cobrança pelo WhatsApp oficial.">
   <title>Frota Fácil | Gestão para locadoras de veículos</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='conheca.css') }}">
 </head>
@@ -28,7 +28,7 @@
       <div class="wrap hero-inner">
         <div>
           <h1>O dia a dia da sua locadora em um só lugar</h1>
-          <p>Gerencie veículos, motoristas e contratos. Solicite quilometragem e vistorias pelo WhatsApp e acompanhe cobranças e manutenções no mesmo sistema.</p>
+          <p>Programe solicitações de KM, vistorias e lembretes de cobrança pelo <strong>WhatsApp oficial do Frota Fácil</strong>. Acompanhe veículos, contratos e manutenções no mesmo sistema.</p>
           <div class="actions">
             {% if demo_url %}
             <a class="button primary" href="{{ demo_url }}">Solicitar demonstração <span aria-hidden="true">↗</span></a>
@@ -53,7 +53,7 @@
       <h2>Recursos para a operação da locadora</h2>
       <div class="features">
         <article><h3>Frota e contratos</h3><p>Cadastre veículos e motoristas, organize documentos e acompanhe seus contratos da geração à assinatura.</p></article>
-        <article><h3>KM e vistorias</h3><p>Envie links pelo WhatsApp para o motorista registrar a quilometragem e capturar as fotos pelo celular.</p></article>
+        <article><h3>Mensagens automáticas por WhatsApp</h3><p>Escolha quais envios automatizar e acompanhe a entrega. O motorista recebe os links e pode informar o KM ou enviar as fotos da vistoria pelo celular.</p></article>
         <article><h3>Cobranças semanais</h3><p>Confira valores, KM excedente e comprovantes. Registre baixas e acompanhe os pagamentos pendentes.</p></article>
         <article><h3>Manutenções</h3><p>Programe serviços por data ou quilometragem e acompanhe custos, alertas e comprovantes.</p></article>
         <article><h3>Portal do motorista</h3><p>O motorista consulta contratos, pendências e documentos disponibilizados pela locadora.</p></article>
@@ -90,6 +90,10 @@
       <details>
         <summary>Por onde começo?</summary>
         <p>Cadastre os veículos e os motoristas da sua locadora. Depois, crie um contrato e confira os canais de comunicação antes de ativar as automações.</p>
+      </details>
+      <details>
+        <summary>Preciso de um número próprio de WhatsApp?</summary>
+        <p>Quando o canal oficial está habilitado para a sua locadora, as mensagens podem sair pelo número do Frota Fácil. Em <strong>Automações e mensagens</strong>, você escolhe quais rotinas ativar. Em <strong>Integrações</strong>, pode consultar o histórico e a situação dos envios.</p>
       </details>
       <details>
         <summary>O motorista precisa instalar um aplicativo para informar o KM?</summary>
