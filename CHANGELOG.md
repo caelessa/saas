@@ -1,5 +1,8 @@
 # Changelog
 
+## Sessões dos portais do motorista e do proprietário
+- O acesso permanece ativo por 30 dias de inatividade. Sair encerra a sessão do aparelho, e bloquear o acesso ou alterar a senha encerra as sessões daquele acesso.
+
 ## Horário das solicitações de quilometragem
 - A confirmação do motorista e o histórico da locadora exibem a data e o horário no fuso da locadora. Os horários continuam armazenados em UTC.
 
