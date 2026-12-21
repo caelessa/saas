@@ -56,3 +56,7 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 - A seção pública explica registro de serviços, avisos pelo WhatsApp, anexos e consulta pelo Portal do Proprietário.
 - Teste local da página sem login confirmou as quatro perguntas e as três anteriores.
 - No Render, abra as quatro perguntas de manutenção e confira as respostas.
+
+## WhatsApp oficial na apresentação pública
+- A página Conheça apresenta solicitações de KM, vistorias e lembretes de cobrança por WhatsApp, com uma pergunta frequente sobre o uso do número oficial.
+- Teste local da página pública confirmou a abertura, o card e as perguntas frequentes. A validação no Render confirma o texto exibido após o deploy.
