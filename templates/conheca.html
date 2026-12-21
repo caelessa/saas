@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Gerencie sua locadora com o Frota Fácil e programe solicitações de KM, vistorias e lembretes de cobrança pelo WhatsApp oficial.">
-  <title>Frota Fácil | Gestão para locadoras de veículos</title>
+  <meta name="description" content="Frota Fácil é uma plataforma de gestão para locadoras de veículos, com contratos, manutenções, cobranças e automações pelo WhatsApp oficial.">
+  <title>Frota Fácil | Plataforma de gestão para locadoras</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='conheca.css') }}">
 </head>
 <body>
@@ -28,7 +28,7 @@
       <div class="wrap hero-inner">
         <div>
           <h1>O dia a dia da sua locadora em um só lugar</h1>
-          <p>Programe solicitações de KM, vistorias e lembretes de cobrança pelo <strong>WhatsApp oficial do Frota Fácil</strong>. Acompanhe veículos, contratos e manutenções no mesmo sistema.</p>
+          <p>Gerencie veículos, contratos e manutenções em uma única plataforma. Programe solicitações de KM, vistorias e lembretes de cobrança pelo <strong>WhatsApp oficial do Frota Fácil</strong>.</p>
           <div class="actions">
             {% if demo_url %}
             <a class="button primary" href="{{ demo_url }}">Solicitar demonstração <span aria-hidden="true">↗</span></a>
@@ -64,8 +64,8 @@
     <section id="assistente" class="assistant-section">
       <div class="wrap assistant-inner">
         <div>
-          <h2>Pergunte ao assistente do Frota Fácil</h2>
-          <p>Quer saber se o sistema atende à sua operação? Tire dúvidas sobre os recursos.</p>
+          <h2>Pergunte ao assistente de IA do Frota Fácil</h2>
+          <p>Tire dúvidas sobre os recursos da plataforma e como eles funcionam na rotina da sua locadora.</p>
         </div>
         <div class="assistant-card">
           {% if assistente_disponivel %}
@@ -135,7 +135,7 @@
       <strong>Frota Fácil</strong>
       <div class="footer-links">
         {% if demo_url %}<a href="{{ demo_url }}">Solicitar demonstração</a>{% endif %}
-        <a href="{{ url_for('entrar') }}">Entrar no sistema</a>
+        <a href="{{ url_for('entrar') }}">Entrar na plataforma</a>
       </div>
     </div>
   </footer>

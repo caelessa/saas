@@ -1,5 +1,8 @@
 # Changelog
 
+## Apresentação da plataforma Frota Fácil
+- A página Conheça apresenta o Frota Fácil como plataforma de gestão e destaca o assistente de IA.
+
 ## Controle de troca de óleo por proprietário
 - Manutenções ganha uma tela própria para conferir e configurar as trocas de óleo, com filtros combináveis por proprietário e veículos sem configuração.
 
