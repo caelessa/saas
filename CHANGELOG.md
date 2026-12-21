@@ -1,5 +1,9 @@
 # Changelog
 
+## IP no PDF de contratos assinados
+- O registro da assinatura nativa no PDF inclui o IP da conexão salvo na assinatura, com suporte a modelos com assinatura posicionada.
+- PDFs emitidos anteriormente continuam disponíveis na versão arquivada. Sem alteração de esquema.
+
 ## Apresentação da plataforma Frota Fácil
 - A página Conheça apresenta o Frota Fácil como plataforma de gestão e destaca o assistente de IA.
 

@@ -5468,7 +5468,11 @@ def assinar_contrato_publico(codigo):
    c.numero_contrato,c.texto_final,codigo_publico=c.codigo_publico,
    url_validacao=url_for('validar_contrato_publico',codigo=c.codigo_publico,_external=True),
    assinatura_png=png_bytes,
-   assinatura_info={'nome':nome,'cpf':cpf,'assinado_em':assinado_em_br,'codigo':c.codigo_publico,'hash_assinatura':hashlib.sha256(png_bytes).hexdigest()},
+   assinatura_info={
+    'nome':assinatura.signatario_nome,'cpf':assinatura.cpf_confirmado,
+    'assinado_em':assinado_em_br,'codigo':c.codigo_publico,
+    'hash_assinatura':assinatura.hash_assinatura,'ip':assinatura.ip,
+   },
   )
   chave_pdf_assinado=f'{c.tenant_id}/documentos/contratos/{c.numero_contrato}_ASSINADO.pdf'
   storage.upload(BytesIO(pdf_assinado),chave_pdf_assinado,'application/pdf')
