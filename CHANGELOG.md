@@ -1,5 +1,8 @@
 # Changelog
 
+## WhatsApp oficial na página Conheça
+- A apresentação destaca o número oficial, as mensagens automáticas e o acompanhamento dos envios pela locadora.
+
 ## Perguntas frequentes sobre manutenções
 - A página Conheça explica o registro de manutenções, os avisos ao motorista por WhatsApp, os comprovantes de serviços e peças e a consulta pelo Portal do Proprietário.
 
