@@ -130,8 +130,8 @@ def _message_db_time_as_utc_naive(value):
  return value.replace(tzinfo=SAO_PAULO_TZ).astimezone(timezone.utc).replace(tzinfo=None)
 
 @app.template_filter('sp_datetime')
-def sp_datetime(value,fmt='%d/%m/%Y %H:%M'):
- local=_as_tenant_time(value,None)
+def sp_datetime(value,fmt='%d/%m/%Y %H:%M',tenant_id=None):
+ local=_as_tenant_time(value,tenant_id)
  return local.strftime(fmt) if local else '-'
 
 @app.template_filter('message_datetime')
