@@ -4269,6 +4269,25 @@ def frota_admin_responder(ticket_id):
 def configuracoes():
  return render_template('configuracoes.html')
 
+def _formatar_cnpj_locadora(valor):
+ valor=(valor or '').strip()
+ if not valor:
+  return None
+ if not re.fullmatch(r'(?:[A-Za-z0-9]{12}[0-9]{2}|[A-Za-z0-9]{2}\.[A-Za-z0-9]{3}\.[A-Za-z0-9]{3}/[A-Za-z0-9]{4}-[0-9]{2})',valor):
+  raise ValueError('Formato de CNPJ inválido.')
+ cnpj=re.sub(r'[./-]','',valor).upper()
+ if re.fullmatch(r'([0-9])\1{13}',cnpj):
+  raise ValueError('CNPJ inválido.')
+ base=cnpj[:12]
+ # Receita Federal: valor ASCII menos 48, com pesos cíclicos de 2 a 9.
+ for _ in range(2):
+  resto=sum((ord(caractere)-48)*(2+posicao%8) for posicao,caractere in enumerate(reversed(base)))%11
+  base+=str(0 if resto<2 else 11-resto)
+ if cnpj!=base:
+  raise ValueError('Dígitos verificadores do CNPJ inválidos.')
+ return f'{cnpj[:2]}.{cnpj[2:5]}.{cnpj[5:8]}/{cnpj[8:12]}-{cnpj[12:]}'
+
+
 @app.route('/configuracoes/locadora',methods=['GET','POST'])
 @login_required
 def configuracoes_locadora():
@@ -4281,8 +4300,14 @@ def configuracoes_locadora():
    ZoneInfo(timezone_name)
   except Exception:
    flash('O fuso horário selecionado não está disponível no servidor.','danger'); return redirect(url_for('configuracoes_locadora'))
+  try:
+   cnpj=_formatar_cnpj_locadora(request.form.get('cnpj'))
+  except ValueError:
+   flash('Informe um CNPJ válido ou deixe o campo em branco. Confira os dois dígitos finais.','danger')
+   return redirect(url_for('configuracoes_locadora'))
+  tenant.cnpj=cnpj
   tenant.timezone_name=timezone_name
-  campos=['razao_social','nome_fantasia','cnpj','inscricao_estadual','inscricao_municipal','telefone','email','responsavel_legal','logradouro','numero_endereco','complemento','bairro','cidade','uf','cep','cor_primaria','cor_secundaria']
+  campos=['razao_social','nome_fantasia','inscricao_estadual','inscricao_municipal','telefone','email','responsavel_legal','logradouro','numero_endereco','complemento','bairro','cidade','uf','cep','cor_primaria','cor_secundaria']
   for campo in campos:
    valor=(request.form.get(campo) or '').strip() or None
    if campo in ('cor_primaria','cor_secundaria') and valor and not re.fullmatch(r'#[0-9A-Fa-f]{6}',valor):

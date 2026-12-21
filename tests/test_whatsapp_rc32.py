@@ -204,6 +204,34 @@ class AppTests(Meta):
         self.db.commit()
         os.environ["FF_WA_TENANTS"] = str(t)
 
+    def test_locadora_cnpj_validation(self):
+        client = self.client()
+        tenant = self.db.get(ff.Tenant, self.t)
+        other = ff.Tenant(nome="Outra locadora", cnpj="11.222.333/0001-81")
+        tenant.cnpj = "Cadastro antigo"
+        self.db.add(other)
+        self.db.commit()
+        url = "/configuracoes/locadora"
+
+        self.assertIn("Cadastro antigo", client.get(url).get_data(as_text=True))
+        for invalid in ("GUTOS CAR", "11222333000180", "12.ABC.345/01DE-34", "00000000000000"):
+            with self.subTest(invalid=invalid):
+                response = client.post(url, data={"cnpj": invalid, "nome_fantasia": "Mudança"}, follow_redirects=True)
+                self.assertIn("Informe um CNPJ válido", response.get_data(as_text=True))
+                self.assertEqual(tenant.cnpj, "Cadastro antigo")
+                self.assertEqual(tenant.nome, "Locadora")
+
+        for value, expected in (
+            ("11222333000181", "11.222.333/0001-81"),
+            ("12.abc.345/01de-35", "12.ABC.345/01DE-35"),
+            ("", None),
+        ):
+            with self.subTest(value=value):
+                response = client.post(url, data={"cnpj": value}, follow_redirects=True)
+                self.assertIn("Dados e identidade visual da locadora atualizados", response.get_data(as_text=True))
+                self.assertEqual(tenant.cnpj, expected)
+                self.assertEqual(other.cnpj, "11.222.333/0001-81")
+
     def test_portals_contract_inspection(self):
         owner = ff.Investor(tenant_id=self.t, nome="Bruno", telefone="11999990001")
         item = ff.Inspection(
