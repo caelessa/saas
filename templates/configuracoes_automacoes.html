@@ -78,7 +78,7 @@
  </section>
 
  <section class="auto-card">
-  <h2>🚨 Alertas operacionais</h2>
+  <h2 id="alertas-operacionais">🚨 Alertas operacionais</h2>
   <div class="switch-row"><input type="checkbox" id="automatic_alerts_enabled" name="automatic_alerts_enabled" value="1" {% if cfg.get('automatic_alerts_enabled') %}checked{% endif %}><div><label for="automatic_alerts_enabled">Ativar alertas automáticos</label><div class="muted2">Inclui avisos de troca de óleo. O envio automático aguarda a janela abaixo, no fuso da locadora.</div></div></div>
   <div class="auto-grid">
    <div><label for="alert_start_hour">Enviar a partir das</label><input id="alert_start_hour" type="number" min="0" max="22" name="alert_start_hour" value="{{alert_start}}" required></div>
