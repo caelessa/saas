@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block heading %}Troca de óleo{% endblock %}
+{% block subheading %}Confira a próxima troca por veículo e complete os planos pendentes.{% endblock %}
+{% block content %}
+<section class="card">
+  <form method="get" class="inline-form">
+    <label>Proprietário
+      <select name="proprietario">
+        <option value="">Todos os proprietários</option>
+        <option value="sem" {% if proprietario == 'sem' %}selected{% endif %}>Sem proprietário vinculado</option>
+        {% for item in proprietarios %}
+          <option value="{{ item.id }}" {% if proprietario == item.id|string %}selected{% endif %}>{{ item.nome }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Situação
+      <select name="situacao">
+        <option value="">Todas as situações</option>
+        <option value="sem-configuracao" {% if situacao %}selected{% endif %}>Sem configuração</option>
+      </select>
+    </label>
+    <button>Filtrar</button>
+    {% if proprietario or situacao %}<a class="button secondary" href="{{ url_for('troca_oleo') }}">Limpar filtros</a>{% endif %}
+  </form>
+  <p><a href="{{ url_for('configuracoes_automacoes', _anchor='alertas-operacionais') }}">Configurar avisos automáticos</a></p>
+  {% if linhas %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Veículo</th><th>Proprietário</th><th>KM atual</th><th>Última troca</th><th>Próxima troca</th><th>Situação</th><th>Ações</th></tr></thead>
+      <tbody>
+      {% for x, oil, nome in linhas %}
+        <tr>
+          <td><strong>{{ x.placa }}</strong><small class="oil-next">{{ x.marca_modelo or '—' }}</small></td>
+          <td>{{ nome or '—' }}</td>
+          <td>{{ '{:,}'.format(x.km_atual).replace(',', '.') ~ ' km' if x.km_atual is not none else '—' }}</td>
+          <td>{{ '{:,}'.format(x.ultima_troca_oleo_km).replace(',', '.') ~ ' km' if x.ultima_troca_oleo_km is not none else '—' }}</td>
+          <td>{{ '{:,}'.format(oil.next_km).replace(',', '.') ~ ' km' if oil.next_km is not none else '—' }}</td>
+          <td><span class="oil-status {{ oil.state }}">{{ oil.label }}</span></td>
+          <td>{% include '_configurar_oleo.html' %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p>Nenhum veículo encontrado para estes filtros.</p>
+  {% endif %}
+</section>
+{% endblock %}
