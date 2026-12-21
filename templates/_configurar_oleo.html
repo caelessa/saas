@@ -1,0 +1,16 @@
+<details>
+  <summary>Configurar</summary>
+  <form method="post" action="{{ url_for('configurar_oleo', id=x.id) }}" class="oil-form">
+    <input type="hidden" name="csrf" value="{{ finance_csrf }}">
+    {% if request.endpoint == 'troca_oleo' %}
+      <input type="hidden" name="origem" value="troca_oleo">
+      <input type="hidden" name="proprietario" value="{{ proprietario }}">
+      <input type="hidden" name="situacao" value="{{ 'sem-configuracao' if situacao else '' }}">
+    {% endif %}
+    <label class="check"><input type="checkbox" name="controlar_oleo" value="1" {% if x.controlar_oleo %}checked{% endif %}> Ativar controle</label>
+    <label>KM da última troca<input type="number" name="ultima_troca_oleo_km" min="0" value="{{ x.ultima_troca_oleo_km if x.ultima_troca_oleo_km is not none else '' }}"></label>
+    <label>Intervalo entre trocas (km)<input type="number" name="intervalo_oleo_km" min="1" value="{{ x.intervalo_oleo_km or 10000 }}"></label>
+    <label>Antecedência do alerta (km)<input type="number" name="alerta_oleo_km" min="0" value="{{ x.alerta_oleo_km if x.alerta_oleo_km is not none else 100 }}"></label>
+    <button class="small">Salvar</button>
+  </form>
+</details>

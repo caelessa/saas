@@ -68,3 +68,7 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 
 ## Controle de troca de óleo na apresentação pública
 - A página Conheça destaca o próximo serviço por quilometragem e os avisos automáticos pelo WhatsApp. Duas perguntas explicam o cadastro do plano e o aviso ao motorista vinculado.
+
+## Lista de troca de óleo
+- Em Manutenções → Troca de óleo, use os filtros de proprietário e situação separadamente ou em conjunto. Sem configuração inclui veículos com o controle desativado ou o plano incompleto.
+- Teste local com duas locadoras cobriu os filtros, a configuração de um veículo e o retorno à lista. Em homologação, confirme que um veículo sai da lista filtrada após salvar os dados do plano.
