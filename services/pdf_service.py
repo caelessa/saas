@@ -1,3 +1,4 @@
+from html import escape
 from io import BytesIO
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -36,6 +37,7 @@ def gerar_pdf_contrato(numero_contrato: str, texto: str, codigo_publico: str | N
     linhas=[x.rstrip() for x in (texto or '').splitlines()]
     assinatura=[]
     em_assinaturas=False
+    assinatura_no_modelo=False
     for linha in linhas:
         s=linha.strip()
         if not s:
@@ -48,6 +50,7 @@ def gerar_pdf_contrato(numero_contrato: str, texto: str, codigo_publico: str | N
         # Marcador opcional: a locadora pode posicionar a assinatura no modelo TXT.
         # Se ele não existir, o bloco de assinatura é anexado ao final do documento.
         if s == '{{assinatura_motorista}}' and assinatura_png:
+            assinatura_no_modelo=True
             sig_buffer=BytesIO(assinatura_png)
             target.append(Image(sig_buffer,width=55*mm,height=16*mm,hAlign='LEFT'))
             continue
@@ -62,19 +65,25 @@ def gerar_pdf_contrato(numero_contrato: str, texto: str, codigo_publico: str | N
     if assinatura:
         story.append(PageBreak())
         story.append(KeepTogether(assinatura))
-    if assinatura_png and '{{assinatura_motorista}}' not in (texto or ''):
-        story.append(PageBreak())
-        story.append(Paragraph('ASSINATURA ELETRÔNICA',titulo))
-        sig_buffer=BytesIO(assinatura_png)
-        story.append(Image(sig_buffer,width=65*mm,height=19*mm,hAlign='CENTER'))
+    if assinatura_png:
+        registro=[Paragraph('REGISTRO DA ASSINATURA ELETRÔNICA',titulo)]
+        if not assinatura_no_modelo:
+            story.append(PageBreak())
+            sig_buffer=BytesIO(assinatura_png)
+            registro.append(Image(sig_buffer,width=65*mm,height=19*mm,hAlign='CENTER'))
         info=assinatura_info or {}
-        detalhes=[]
-        if info.get('nome'): detalhes.append(f"<b>Signatário:</b> {info['nome']}")
-        if info.get('cpf'): detalhes.append(f"<b>CPF:</b> {info['cpf']}")
-        if info.get('assinado_em'): detalhes.append(f"<b>Assinado em:</b> {info['assinado_em']}")
-        if info.get('codigo'): detalhes.append(f"<b>Código de verificação:</b> {info['codigo']}")
-        if info.get('hash_assinatura'): detalhes.append(f"<b>Hash da assinatura:</b> {info['hash_assinatura']}")
-        for detalhe in detalhes:
-            story.append(Paragraph(detalhe,normal))
+        campos=[
+            ('Contrato',numero_contrato),
+            ('Signatário',info.get('nome')),
+            ('CPF',info.get('cpf')),
+            ('Assinado em',info.get('assinado_em')),
+            ('IP da conexão',info.get('ip') or 'Não registrado'),
+            ('Código de verificação',info.get('codigo')),
+            ('Hash da assinatura',info.get('hash_assinatura')),
+        ]
+        for rotulo, valor in campos:
+            if valor:
+                registro.append(Paragraph(f'<b>{rotulo}:</b> {escape(valor)}',normal))
+        story.append(KeepTogether(registro))
     doc.build(story,onFirstPage=_footer,onLaterPages=_footer)
     return buffer.getvalue()

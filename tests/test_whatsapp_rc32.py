@@ -204,6 +204,66 @@ class AppTests(Meta):
         self.db.commit()
         os.environ["FF_WA_TENANTS"] = str(t)
 
+    def test_signature_ip_in_archived_pdf(self):
+        import base64
+        from io import BytesIO
+
+        from PIL import Image
+        from pypdf import PdfReader
+
+        image = BytesIO()
+        Image.effect_noise((100, 70), 40).convert("RGB").save(image, format="PNG")
+        form = {
+            "assinatura_data": "data:image/png;base64," + base64.b64encode(image.getvalue()).decode(),
+            "signatario_nome": "Ana Teste",
+            "aceite": "1",
+        }
+        stored = {}
+
+        def upload(stream, key, mime):
+            stored[key] = stream.read()
+
+        with patch.object(ff, "storage") as storage, patch.dict(os.environ, {"RENDER": "true"}):
+            storage.upload.side_effect = upload
+            storage.download.side_effect = stored.__getitem__
+            browser = ff.app.test_client()
+            for i, (tenant, driver, vehicle, ip, expected) in enumerate((
+                (self.t, self.d, self.v, "2001:db8::12", "2001:db8::12"),
+                (*self._signature_test_records(), "invalid", "Não registrado"),
+            )):
+                contract = self.c if i == 0 else ff.Contract(
+                    tenant_id=tenant, driver=driver, vehicle=vehicle, numero_contrato="C" + str(tenant),
+                )
+                contract.status = "Visualizado"
+                contract.codigo_publico = f"TESTE-IP-{tenant}"
+                contract.arquivo_pdf = f"{tenant}/original.pdf"
+                contract.hash_documento = "a" * 64
+                contract.texto_final = "CONTRATO PARTICULAR" + ("\n{{assinatura_motorista}}" if i == 0 else "")
+                self.db.add(contract)
+                self.db.commit()
+                url = f"/contrato-publico/{contract.codigo_publico}"
+                headers = {"CF-Connecting-IP": ip, "X-Forwarded-For": "203.0.113.7"}
+                result = browser.post(url + "/assinar", data=form, headers=headers)
+                self.assertIn("assinado=1", result.location)
+                signature = ff.Signature.query.filter_by(tenant_id=tenant, contract_id=contract.id).one()
+                self.assertEqual(signature.ip, ip if i == 0 else "")
+                pdf = browser.get(url + "/pdf").data
+                text = " ".join(page.extract_text() for page in PdfReader(BytesIO(pdf)).pages)
+                self.assertIn(f"IP da conexão: {expected}", text)
+                self.assertIn(f"Contrato: {contract.numero_contrato}", text)
+                self.assertNotIn("203.0.113.7", text)
+                self.assertEqual(browser.get(url + "/pdf?download=1", headers={"CF-Connecting-IP": "203.0.113.8"}).data, pdf)
+        self.post.assert_not_called()
+
+    def _signature_test_records(self):
+        tenant = ff.Tenant(nome="Outra locadora")
+        self.db.add(tenant)
+        self.db.flush()
+        driver = ff.Driver(tenant_id=tenant.id, nome="Ana Teste")
+        vehicle = ff.Vehicle(tenant_id=tenant.id, placa="ABC1235")
+        self.db.add_all([driver, vehicle])
+        return tenant.id, driver, vehicle
+
     def test_portals_contract_inspection(self):
         owner = ff.Investor(tenant_id=self.t, nome="Bruno", telefone="11999990001")
         item = ff.Inspection(

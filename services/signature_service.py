@@ -5,6 +5,8 @@ minuta deve ser revisada por profissional habilitado antes do uso comercial.
 """
 import base64
 import binascii
+from ipaddress import ip_address
+import os
 import re
 
 
@@ -46,5 +48,10 @@ class SignatureService:
 
     @staticmethod
     def client_ip(request) -> str:
-        forwarded = (request.headers.get('X-Forwarded-For') or '').split(',')[0].strip()
-        return forwarded or request.remote_addr or ''
+        # As assinaturas públicas do Render chegam pela borda Cloudflare.
+        # Fora do Render, use apenas o endereço da conexão direta.
+        address = request.headers.get('CF-Connecting-IP') if os.getenv('RENDER') == 'true' else request.remote_addr
+        try:
+            return str(ip_address((address or '').strip()))
+        except ValueError:
+            return ''

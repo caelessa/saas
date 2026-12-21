@@ -258,3 +258,7 @@ Consulte o [catálogo, configuração e checklist](RC_2_6B_3_2_WHATSAPP.md). Age
 
 ### Data e conclusão no histórico do proprietário
 A data da manutenção é civil. A tela, os filtros e a impressão usam o dia cadastrado. A manutenção concluída exibe seu status e comprovantes no mesmo cartão. A ocorrência de conclusão legada é omitida apenas da linha do tempo do portal quando coincide com uma manutenção concluída da mesma locadora e veículo pelo tipo, data e quilometragem. A auditoria permanece no banco.
+
+
+## Evidência de conexão no contrato assinado
+A assinatura nativa grava o IP da conexão e inclui o mesmo valor no registro de assinatura do PDF arquivado. Na entrada pública do Render, a origem é o cabeçalho CF-Connecting-IP da borda Cloudflare. Esta rota foi projetada para receber assinaturas pelo ingresso público. Em instalações diretas, a origem é o endereço da conexão recebido pela aplicação. Dado ausente ou inválido aparece como “Não registrado”. O PDF original e os PDFs assinados já emitidos permanecem nas versões armazenadas. A mudança usa a coluna existente e pode ser revertida no código sem migração.

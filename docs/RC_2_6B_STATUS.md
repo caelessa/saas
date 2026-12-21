@@ -72,3 +72,7 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 ## Lista de troca de óleo
 - Em Manutenções → Troca de óleo, use os filtros de proprietário e situação separadamente ou em conjunto. Sem configuração inclui veículos com o controle desativado ou o plano incompleto.
 - Teste local com duas locadoras cobriu os filtros, a configuração de um veículo e o retorno à lista. Em homologação, confirme que um veículo sai da lista filtrada após salvar os dados do plano.
+
+
+## IP no PDF do contrato
+- Na homologação do Render, assine um novo contrato de teste pelo celular e confira na versão assinada o número do contrato, data, hora e IP da conexão. Baixe de novo e confira o mesmo arquivo. Repita com um modelo que posicione a assinatura no texto e consulte também um contrato assinado anteriormente.
