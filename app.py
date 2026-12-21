@@ -3325,7 +3325,7 @@ def veiculos():
   else:
    proprietario_filtro=''
  investidores=Investor.query.filter_by(tenant_id=tid()).order_by(Investor.nome).all()
- return render_template('veiculos.html',items=query.order_by(Vehicle.placa).all(),investidores=investidores,motoristas=Driver.query.filter_by(tenant_id=tid(),status='Ativo').order_by(Driver.nome).all(),oil_status=oil_status,q=q,proprietario_filtro=proprietario_filtro)
+ return render_template('veiculos.html',items=query.order_by(Vehicle.placa).all(),investidores=investidores,motoristas=Driver.query.filter_by(tenant_id=tid(),status='Ativo').order_by(Driver.nome).all(),oil_status=oil_status,q=q,proprietario_filtro=proprietario_filtro,finance_csrf=_settlement_csrf())
 @app.route('/veiculos/importar',methods=['POST'])
 @login_required
 def importar_veiculo():
@@ -3567,11 +3567,51 @@ def atualizar_km(id):
 @login_required
 def configurar_oleo(id):
  v=Vehicle.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ if request.form.get('csrf') != _settlement_csrf(): abort(403)
+ destino=url_for('veiculos')
+ if request.form.get('origem')=='troca_oleo':
+  destino=url_for('troca_oleo',proprietario=request.form.get('proprietario',''),situacao=request.form.get('situacao',''))
+ try:
+  ultima=request.form.get('ultima_troca_oleo_km','').strip()
+  ultima=int(ultima) if ultima else None
+  intervalo=int(request.form.get('intervalo_oleo_km') or 10000)
+  alerta=int(request.form.get('alerta_oleo_km') or 100)
+  if (ultima is not None and ultima<0) or intervalo<1 or alerta<0 or max(ultima or 0,intervalo,alerta)>2147483647:
+   raise ValueError
+ except ValueError:
+  flash('Confira o KM da última troca, o intervalo e a antecedência do alerta.','warning')
+  return redirect(destino)
  v.controlar_oleo=bool(request.form.get('controlar_oleo'))
- v.ultima_troca_oleo_km=int(request.form['ultima_troca_oleo_km']) if request.form.get('ultima_troca_oleo_km') else None
- v.intervalo_oleo_km=int(request.form.get('intervalo_oleo_km') or 10000)
- v.alerta_oleo_km=int(request.form.get('alerta_oleo_km') or 100)
- db.session.commit(); flash('Plano de troca de óleo atualizado.','success'); return redirect(url_for('veiculos'))
+ v.ultima_troca_oleo_km=ultima
+ v.intervalo_oleo_km=intervalo
+ v.alerta_oleo_km=alerta
+ db.session.commit()
+ flash('Plano de troca de óleo atualizado.','success')
+ return redirect(destino)
+
+@app.get('/manutencoes/troca-de-oleo')
+@login_required
+def troca_oleo():
+ proprietarios=Investor.query.filter_by(tenant_id=tid()).order_by(Investor.nome,Investor.id).all()
+ nomes={str(item.id):item.nome for item in proprietarios}
+ proprietario=request.args.get('proprietario','').strip()
+ situacao=request.args.get('situacao')=='sem-configuracao'
+ query=Vehicle.query.filter_by(tenant_id=tid())
+ if proprietario=='sem':
+  query=query.filter(Vehicle.investor_id.is_(None))
+ elif proprietario in nomes:
+  query=query.filter(Vehicle.investor_id==int(proprietario))
+ else:
+  proprietario=''
+ linhas=[]
+ prioridade={'overdue':0,'warning':1,'off':2,'ok':3}
+ for veiculo in query.all():
+  status=oil_status(veiculo)
+  if situacao and status['state']!='off': continue
+  linhas.append((veiculo,status,nomes.get(str(veiculo.investor_id))))
+ linhas.sort(key=lambda row:(prioridade[row[1]['state']],row[1]['remaining'] or 0,row[0].placa))
+ return render_template('troca_oleo.html',linhas=linhas,proprietarios=proprietarios,proprietario=proprietario,
+                        situacao=situacao,finance_csrf=_settlement_csrf())
 
 @app.route('/veiculos/<int:id>/solicitar-km',methods=['POST'])
 @app.route('/quilometragens/solicitar-km',methods=['POST'])
