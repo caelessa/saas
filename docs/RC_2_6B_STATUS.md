@@ -65,3 +65,9 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 - A confirmação do motorista e o histórico da locadora convertem o horário UTC para o fuso configurado na locadora da solicitação.
 - Teste local com duas locadoras (São Paulo e Manaus) aprovado nas duas telas, incluindo a mudança de data em solicitação pendente.
 - Reteste no Render: confira o horário do envio na confirmação do motorista e em Quilometragens.
+
+## Sessões persistentes dos portais
+- Cada portal usa um cookie próprio e uma sessão revogável no banco, com validade de 30 dias renovada a cada uso. O primeiro acesso depois da atualização exige login para criar a sessão nesse formato.
+- Sair encerra a sessão deste aparelho. Bloquear ou redefinir o acesso encerra todas as sessões da conta do portal. Os vínculos de contrato e veículo são conferidos pelos fluxos existentes.
+- A tabela é criada pelo procedimento de inicialização existente. Antes de publicar, valide a criação da tabela no PostgreSQL de homologação.
+- Homologação móvel: entre nos dois portais, feche e reabra cada app, depois repita após reiniciar o celular. Confirme Sair, bloqueio, redefinição de senha e persistência de sessão sem acesso a veículos fora do vínculo atual.
