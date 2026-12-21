@@ -1,5 +1,8 @@
 # Changelog
 
+## Perguntas frequentes sobre manutenções
+- A página Conheça explica o registro de manutenções, os avisos ao motorista por WhatsApp, os comprovantes de serviços e peças e a consulta pelo Portal do Proprietário.
+
 ## Baixa de cobrança após encerramento
 - A locadora pode confirmar o pagamento de uma cobrança já registrada após encerrar o contrato. A baixa usa o registro original, preserva o comprovante e mantém o contrato encerrado.
 

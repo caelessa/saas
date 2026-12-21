@@ -51,3 +51,8 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 ## Baixa de cobrança após encerramento
 - A confirmação de cobrança existente aceita contrato encerrado ou finalizado, com escopo da locadora e preservação do comprovante. A baixa é idempotente para o mesmo registro e cancela lembretes pendentes da competência. Sem migração.
 - Em homologação no Render, confirme o pagamento da cobrança de teste de R$ 900 do contrato encerrado. Confira status Pago e comprovante, permanência do contrato encerrado, redução de R$ 900 no saldo em aberto e aumento único de R$ 900 em Recebimentos.
+
+## Perguntas frequentes sobre manutenções na página Conheça
+- A seção pública explica registro de serviços, avisos pelo WhatsApp, anexos e consulta pelo Portal do Proprietário.
+- Teste local da página sem login confirmou as quatro perguntas e as três anteriores.
+- No Render, abra as quatro perguntas de manutenção e confira as respostas.
