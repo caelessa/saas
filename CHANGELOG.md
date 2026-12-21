@@ -1,5 +1,8 @@
 # Changelog
 
+## Horário das solicitações de quilometragem
+- A confirmação do motorista e o histórico da locadora exibem a data e o horário no fuso da locadora. Os horários continuam armazenados em UTC.
+
 ## WhatsApp oficial na página Conheça
 - A apresentação destaca o número oficial, as mensagens automáticas e o acompanhamento dos envios pela locadora.
 
