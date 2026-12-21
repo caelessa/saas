@@ -65,3 +65,6 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 - A confirmação do motorista e o histórico da locadora convertem o horário UTC para o fuso configurado na locadora da solicitação.
 - Teste local com duas locadoras (São Paulo e Manaus) aprovado nas duas telas, incluindo a mudança de data em solicitação pendente.
 - Reteste no Render: confira o horário do envio na confirmação do motorista e em Quilometragens.
+
+## Controle de troca de óleo na apresentação pública
+- A página Conheça destaca o próximo serviço por quilometragem e os avisos automáticos pelo WhatsApp. Duas perguntas explicam o cadastro do plano e o aviso ao motorista vinculado.
