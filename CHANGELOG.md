@@ -1,5 +1,8 @@
 # Changelog
 
+## Validação do CNPJ da locadora
+- O cadastro confere formato e dígitos verificadores de CNPJs numéricos e alfanuméricos antes de salvar. O campo é opcional.
+
 ## Apresentação da plataforma Frota Fácil
 - A página Conheça apresenta o Frota Fácil como plataforma de gestão e destaca o assistente de IA.
 

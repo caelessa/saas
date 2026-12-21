@@ -258,3 +258,7 @@ Consulte o [catálogo, configuração e checklist](RC_2_6B_3_2_WHATSAPP.md). Age
 
 ### Data e conclusão no histórico do proprietário
 A data da manutenção é civil. A tela, os filtros e a impressão usam o dia cadastrado. A manutenção concluída exibe seu status e comprovantes no mesmo cartão. A ocorrência de conclusão legada é omitida apenas da linha do tempo do portal quando coincide com uma manutenção concluída da mesma locadora e veículo pelo tipo, data e quilometragem. A auditoria permanece no banco.
+
+
+## CNPJ da locadora
+A rota /configuracoes/locadora valida CNPJ numérico ou alfanumérico com os dígitos verificadores da Receita Federal e grava o formato pontuado. Campo vazio é aceito. Registros legados são preservados até a edição. Ao salvar um cadastro legado com CNPJ inválido, corrija o valor ou deixe o campo vazio.

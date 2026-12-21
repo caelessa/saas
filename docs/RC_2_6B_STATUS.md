@@ -72,3 +72,7 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 ## Lista de troca de óleo
 - Em Manutenções → Troca de óleo, use os filtros de proprietário e situação separadamente ou em conjunto. Sem configuração inclui veículos com o controle desativado ou o plano incompleto.
 - Teste local com duas locadoras cobriu os filtros, a configuração de um veículo e o retorno à lista. Em homologação, confirme que um veículo sai da lista filtrada após salvar os dados do plano.
+
+
+## CNPJ da locadora
+Em homologação, tente salvar texto livre como CNPJ e confirme a mensagem de erro. Preencha um CNPJ de teste válido e confirme o valor formatado. Esvazie o campo e confira que o cadastro aceita a ausência do documento.
