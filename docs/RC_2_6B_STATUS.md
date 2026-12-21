@@ -60,3 +60,8 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 ## WhatsApp oficial na apresentação pública
 - A página Conheça apresenta solicitações de KM, vistorias e lembretes de cobrança por WhatsApp, com uma pergunta frequente sobre o uso do número oficial.
 - Teste local da página pública confirmou a abertura, o card e as perguntas frequentes. A validação no Render confirma o texto exibido após o deploy.
+
+## Horário das solicitações de quilometragem
+- A confirmação do motorista e o histórico da locadora convertem o horário UTC para o fuso configurado na locadora da solicitação.
+- Teste local com duas locadoras (São Paulo e Manaus) aprovado nas duas telas, incluindo a mudança de data em solicitação pendente.
+- Reteste no Render: confira o horário do envio na confirmação do motorista e em Quilometragens.
