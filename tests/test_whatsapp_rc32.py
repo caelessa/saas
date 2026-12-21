@@ -1070,20 +1070,46 @@ class AppTests(Meta):
         self.assertEqual(ff._settlement_history(other.id, investor.id, []), [])
 
         access = ff.InvestorAccess(tenant_id=self.t, investor_id=investor.id,
-                                   email="proprietario-teste@example.invalid", senha="stub", ativo=True)
+                                   email="proprietario-teste@example.invalid",
+                                   senha=ff.generate_password_hash("senha-de-teste"), ativo=True)
         self.db.add(access)
         self.db.commit()
         portal = ff.app.test_client()
-        with portal.session_transaction() as browser:
-            browser["owner_access_id"] = access.id
-            browser["owner_investor_id"] = investor.id
-            browser["owner_tenant_id"] = self.t
-        page = portal.get("/portal-proprietario/repasses")
+        origin = "https://localhost"
+        login = portal.post("/portal-proprietario/entrar", base_url=origin,
+                            data={"email": access.email, "senha": "senha-de-teste"})
+        self.assertEqual(login.location, "/portal-proprietario")
+        page = portal.get("/portal-proprietario/repasses", base_url=origin)
         self.assertEqual(page.status_code, 200)
         self.assertIn("Devido: R$ 240,00", page.text)
         self.assertIn("R$ 80,00 · ABC1234", page.text)
         self.assertNotIn("GHI1234", page.text)
         self.assertEqual(len(ff.tenant_backup_payload(self.t)["dados"]["owner_settlement_supplement"]), 1)
+
+    def test_driver_portal_persistent_session(self):
+        access = ff.DriverAccess(tenant_id=self.t, driver_id=self.d.id, email="motorista-sessao@example.invalid",
+                                 senha=ff.generate_password_hash("senha-de-teste"), ativo=True)
+        self.db.add(access)
+        self.db.commit()
+        origin = "https://localhost"
+        portal = ff.app.test_client()
+        login = portal.post("/portal-motorista/entrar", base_url=origin,
+                            data={"email": access.email, "senha": "senha-de-teste"})
+        self.assertEqual(login.location, "/portal-motorista")
+        cookie = portal.get_cookie("ff_portal_motorista", path="/portal-motorista")
+        self.assertEqual(cookie.max_age, 30 * 24 * 60 * 60)
+        self.assertTrue(cookie.secure and cookie.http_only)
+        portal.delete_cookie("session")
+
+        stored = ff.PortalLoginSession.query.filter_by(tenant_id=self.t, role="motorista").one()
+        stored.expires_at = datetime.utcnow() + timedelta(days=1)
+        self.db.commit()
+        self.assertEqual(portal.get("/portal-motorista/push", base_url=origin).status_code, 200)
+        self.assertGreater(stored.expires_at, datetime.utcnow() + timedelta(days=29))
+
+        self.assertEqual(portal.get("/portal-motorista/sair", base_url=origin).status_code, 302)
+        self.assertIsNone(portal.get_cookie("ff_portal_motorista", path="/portal-motorista"))
+        self.assertEqual(ff.PortalLoginSession.query.filter_by(tenant_id=self.t, role="motorista").count(), 0)
 
     def test_config_pages(self):
         client = self.client()
