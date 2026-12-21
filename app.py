@@ -1,4 +1,5 @@
 import mimetypes
+import secrets
 import hmac
 import os, uuid, re, json, hashlib, unicodedata, base64, binascii, html, tempfile, subprocess, time
 import requests
@@ -6,11 +7,11 @@ from collections import Counter
 from datetime import datetime, date, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from flask import Flask, render_template, request, redirect, url_for, flash, send_from_directory, send_file, abort, session
+from flask import Flask, render_template, request, redirect, url_for, flash, send_from_directory, send_file, abort, session, g
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import set_committed_value
-from sqlalchemy import Integer, String, cast, inspect, text, or_, func
+from sqlalchemy import Integer, String, case, cast, inspect, text, or_, func
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
@@ -65,10 +66,11 @@ META_GRAPH_VERSION=(os.getenv('META_GRAPH_VERSION') or 'v23.0').strip()
 def _tenant_timezone_name(tenant_id=None):
  try:
   if tenant_id is None:
-   if current_user.is_authenticated:
+   portal_access=getattr(g,'portal_access',None)
+   if portal_access is not None:
+    tenant_id=portal_access.tenant_id
+   elif current_user.is_authenticated:
     tenant_id=getattr(current_user,'tenant_id',None)
-   if tenant_id is None:
-    tenant_id=session.get('owner_tenant_id') or session.get('driver_portal_tenant_id')
   TenantModel=globals().get('Tenant')
   if tenant_id and TenantModel:
    tenant=TenantModel.query.get(int(tenant_id))
@@ -191,6 +193,15 @@ class DriverAccess(db.Model):
  ultimo_acesso_em=db.Column(db.DateTime)
  criado_em=db.Column(db.DateTime,default=datetime.utcnow)
  driver=db.relationship('Driver')
+
+class PortalLoginSession(db.Model):
+ __tablename__='portal_login_session'
+ token_digest=db.Column(db.String(64),primary_key=True)
+ role=db.Column(db.String(20),nullable=False)
+ tenant_id=db.Column(db.Integer,nullable=False)
+ access_id=db.Column(db.Integer,nullable=False)
+ expires_at=db.Column(db.DateTime,nullable=False)
+ __table_args__=(db.Index('ix_portal_login_session_access','role','tenant_id','access_id'),)
 
 class InvestorVehicleRule(db.Model):
  __tablename__='investor_vehicle_rule'
@@ -1633,20 +1644,119 @@ def resumo_financeiro_proprietario(investor_id):
  return {'veiculos':veiculos,'receita_paga':receita_paga,'receita_aberta':receita_aberta,'repasse_proprietario':repasse_proprietario,'receita_locadora':receita_locadora,'custos':custos,'resultado_proprietario':repasse_proprietario-custos,'por_veiculo':por_veiculo}
 
 
-def owner_portal_required(view):
+PORTAL_SESSION_LIFETIME=timedelta(days=30)
+
+
+def _portal_cookie(role):
+ path='/portal-'+role
+ return 'ff_portal_'+role,path
+
+
+def _portal_token(role):
+ name,_=_portal_cookie(role)
+ return request.cookies.get(name,'')
+
+
+def _portal_digest(token):
+ return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _portal_sessions(role,access):
+ return PortalLoginSession.query.filter_by(role=role,tenant_id=access.tenant_id,access_id=access.id)
+
+
+def _revoke_portal_sessions(role,access):
+ # Atualiza e trava o acesso antes de revogar as sessões da conta.
+ db.session.flush()
+ _portal_sessions(role,access).delete(synchronize_session=False)
+
+
+def _portal_session_query(role,token):
+ return PortalLoginSession.query.filter_by(role=role,token_digest=_portal_digest(token))
+
+
+def _load_portal_session(role,token,now):
+ if not token:
+  return None,None
+ login_session=_portal_session_query(role,token).filter(PortalLoginSession.expires_at>now).first()
+ if not login_session:
+  return None,None
+ access_model=DriverAccess if role=='motorista' else InvestorAccess
+ access=access_model.query.filter_by(id=login_session.access_id,tenant_id=login_session.tenant_id,ativo=True).first()
+ return login_session,access
+
+
+def _set_portal_cookie(response,role,token):
+ name,path=_portal_cookie(role)
+ response.set_cookie(name,token,max_age=int(PORTAL_SESSION_LIFETIME.total_seconds()),
+                     path=path,secure=True,httponly=True,samesite='Lax')
+ response.headers['Cache-Control']='private, no-store'
+ return response
+
+
+def _clear_portal_cookie(response,role):
+ name,path=_portal_cookie(role)
+ response.delete_cookie(name,path=path,secure=True,httponly=True,samesite='Lax')
+ response.headers['Cache-Control']='private, no-store'
+ return response
+
+
+def _start_portal_session(role,access,target):
+ # Serializa a abertura com uma alteração de senha ou bloqueio do mesmo acesso.
+ db.session.flush()
+ verified=type(access).query.filter_by(id=access.id,tenant_id=access.tenant_id,ativo=True,senha=access.senha).with_for_update().first()
+ if not verified:
+  db.session.rollback()
+  flash('O acesso mudou. Entre novamente.','warning')
+  return redirect(url_for('portal_'+role+'_entrar'))
+ now=datetime.utcnow()
+ token=secrets.token_urlsafe(32)
+ _portal_session_query(role,_portal_token(role)).delete(synchronize_session=False)
+ _portal_sessions(role,verified).filter(PortalLoginSession.expires_at<=now).delete(synchronize_session=False)
+ db.session.add(PortalLoginSession(token_digest=_portal_digest(token),role=role,tenant_id=verified.tenant_id,
+                                  access_id=verified.id,expires_at=now+PORTAL_SESSION_LIFETIME))
+ verified.ultimo_acesso_em=now
+ db.session.commit()
+ session.pop('ff_push_csrf_'+role,None)
+ return _set_portal_cookie(redirect(target),role,token)
+
+
+def _end_portal_session(role):
+ token=_portal_token(role)
+ _,access=_load_portal_session(role,token,datetime.utcnow())
+ tenant_ref=access.tenant_id if access else None
+ if token:
+  _portal_session_query(role,token).delete(synchronize_session=False)
+  db.session.commit()
+ session.pop('ff_push_csrf_'+role,None)
+ return _clear_portal_cookie(redirect(url_for('portal_'+role+'_entrar',tenant=tenant_ref)),role)
+
+
+def _portal_required(role,view):
  @wraps(view)
  def wrapped(*args,**kwargs):
-  access_id=session.get('owner_access_id')
-  investor_id=session.get('owner_investor_id')
-  tenant_id=session.get('owner_tenant_id')
-  if not access_id or not investor_id or not tenant_id:
-   return redirect(url_for('portal_proprietario_entrar'))
-  access=InvestorAccess.query.filter_by(id=access_id,investor_id=investor_id,tenant_id=tenant_id,ativo=True).first()
-  if not access:
-   session.pop('owner_access_id',None); session.pop('owner_investor_id',None); session.pop('owner_tenant_id',None)
-   return redirect(url_for('portal_proprietario_entrar'))
-  return view(*args,**kwargs)
+  token=_portal_token(role)
+  now=datetime.utcnow()
+  login_session,access=_load_portal_session(role,token,now)
+  if access is not None:
+   # O update não recria uma sessão removida por logout, bloqueio ou redefinição.
+   expires_at=now+PORTAL_SESSION_LIFETIME
+   updated=_portal_session_query(role,token).filter(PortalLoginSession.expires_at>now).update(
+    {PortalLoginSession.expires_at:case((PortalLoginSession.expires_at<expires_at,expires_at),
+                                       else_=PortalLoginSession.expires_at)},
+    synchronize_session=False)
+   db.session.commit()
+   if updated:
+    g.portal_access=access
+    return _set_portal_cookie(app.make_response(view(*args,**kwargs)),role,token)
+  params={'next':request.path} if role=='motorista' else {}
+  return _clear_portal_cookie(redirect(url_for('portal_'+role+'_entrar',**params)),role)
  return wrapped
+
+
+def owner_portal_required(view):
+ return _portal_required('proprietario',view)
+
 
 def regra_proprietario_veiculo_portal(tenant_id, investor_id, vehicle_id, data_ref):
  return InvestorVehicleRule.query.filter(
@@ -2267,17 +2377,7 @@ def proprietario_financeiro(id):
 
 
 def driver_portal_required(view):
- @wraps(view)
- def wrapped(*args,**kwargs):
-  access_id=session.get('driver_access_id'); driver_id=session.get('driver_portal_driver_id'); tenant_id=session.get('driver_portal_tenant_id')
-  if not access_id or not driver_id or not tenant_id:
-   return redirect(url_for('portal_motorista_entrar',next=request.path))
-  access=DriverAccess.query.filter_by(id=access_id,driver_id=driver_id,tenant_id=tenant_id,ativo=True).first()
-  if not access:
-   session.pop('driver_access_id',None); session.pop('driver_portal_driver_id',None); session.pop('driver_portal_tenant_id',None)
-   return redirect(url_for('portal_motorista_entrar',next=request.path))
-  return view(*args,**kwargs)
- return wrapped
+ return _portal_required('motorista',view)
 
 def _driver_activation_serializer():
  return URLSafeTimedSerializer(app.config['SECRET_KEY'],salt='frota-facil-driver-activation-v1')
@@ -2380,7 +2480,8 @@ def redefinir_acesso_motorista(id):
  driver=Driver.query.filter_by(id=id,tenant_id=tid()).first_or_404()
  access=DriverAccess.query.filter_by(tenant_id=tid(),driver_id=driver.id).first()
  if access:
-  nonce=uuid.uuid4().hex+uuid.uuid4().hex; access.ativo=False; access.senha='RESET_PENDING:'+nonce; db.session.commit()
+  nonce=uuid.uuid4().hex+uuid.uuid4().hex; access.ativo=False; access.senha='RESET_PENDING:'+nonce
+  _revoke_portal_sessions('motorista',access); db.session.commit()
  ok,msg=enviar_acesso_portal_motorista_whatsapp(driver)
  flash(('Acesso anterior invalidado. '+msg) if access else msg,'success' if ok else 'warning')
  return redirect(url_for('acessos_portal_motorista'))
@@ -2389,7 +2490,10 @@ def redefinir_acesso_motorista(id):
 @login_required
 def bloquear_acesso_motorista(id):
  driver=Driver.query.filter_by(id=id,tenant_id=tid()).first_or_404(); access=DriverAccess.query.filter_by(tenant_id=tid(),driver_id=driver.id).first()
- if access: access.ativo=False; db.session.commit(); flash('Acesso do motorista bloqueado.','success')
+ if access:
+  access.ativo=False
+  _revoke_portal_sessions('motorista',access); db.session.commit()
+  flash('Acesso do motorista bloqueado.','success')
  return redirect(url_for('acessos_portal_motorista'))
 
 @app.route('/portal-motorista/ativar/<token>',methods=['GET','POST'])
@@ -2418,8 +2522,8 @@ def portal_motorista_ativar(token):
    else:
     if access: access.email=email; access.senha=generate_password_hash(senha); access.ativo=True
     else: access=DriverAccess(tenant_id=driver.tenant_id,driver_id=driver.id,email=email,senha=generate_password_hash(senha),ativo=True); db.session.add(access)
-    db.session.commit(); session['driver_access_id']=access.id; session['driver_portal_driver_id']=driver.id; session['driver_portal_tenant_id']=driver.tenant_id; access.ultimo_acesso_em=datetime.utcnow(); db.session.commit()
-    flash('Acesso criado com sucesso. Bem-vindo ao Portal do Motorista!','success'); return redirect(url_for('portal_motorista'))
+    flash('Acesso criado com sucesso. Bem-vindo ao Portal do Motorista!','success')
+    return _start_portal_session('motorista',access,url_for('portal_motorista'))
   email_sugerido=email
  return render_template('portal_motorista_ativar.html',driver=driver,tenant=tenant,erro=None,email_sugerido=email_sugerido,token=token)
 
@@ -2428,26 +2532,26 @@ def portal_motorista_entrar():
  target=request.args.get('next','')
  prefix='/portal-motorista/push-painel/'
  if not (target.startswith(prefix) and target[len(prefix):].isascii() and target[len(prefix):].isdigit()): target=url_for('portal_motorista')
- if session.get('driver_access_id'): return redirect(target)
+ _,current_access=_load_portal_session('motorista',_portal_token('motorista'),datetime.utcnow())
+ if current_access is not None: return redirect(target)
  tenant_ref=request.args.get('tenant',type=int) or request.form.get('tenant',type=int); tenant_login=Tenant.query.get(tenant_ref) if tenant_ref else None
  if request.method=='POST':
   email=(request.form.get('email') or '').strip().lower(); access=DriverAccess.query.filter_by(email=email,ativo=True).first()
   if access and check_password_hash(access.senha,request.form.get('senha') or ''):
    driver=Driver.query.filter_by(id=access.driver_id,tenant_id=access.tenant_id).first()
    if driver:
-    session['driver_access_id']=access.id; session['driver_portal_driver_id']=driver.id; session['driver_portal_tenant_id']=driver.tenant_id; access.ultimo_acesso_em=datetime.utcnow(); db.session.commit(); return redirect(target)
+    return _start_portal_session('motorista',access,target)
   flash('E-mail ou senha inválidos.','danger')
  return render_template('portal_motorista_login.html',tenant_login=tenant_login)
 
 @app.route('/portal-motorista/sair')
 def portal_motorista_sair():
- tenant_ref=session.get('driver_portal_tenant_id'); session.pop('driver_access_id',None); session.pop('driver_portal_driver_id',None); session.pop('driver_portal_tenant_id',None)
- return redirect(url_for('portal_motorista_entrar',tenant=tenant_ref)) if tenant_ref else redirect(url_for('portal_motorista_entrar'))
+ return _end_portal_session('motorista')
 
 @app.route('/portal-motorista')
 @driver_portal_required
 def portal_motorista():
- tenant_id=int(session['driver_portal_tenant_id']); driver_id=int(session['driver_portal_driver_id']); driver=Driver.query.filter_by(id=driver_id,tenant_id=tenant_id).first_or_404(); tenant=Tenant.query.get(tenant_id)
+ tenant_id=g.portal_access.tenant_id; driver_id=g.portal_access.driver_id; driver=Driver.query.filter_by(id=driver_id,tenant_id=tenant_id).first_or_404(); tenant=Tenant.query.get(tenant_id)
  billing_processing_enabled=_billing_processing_enabled(tenant_id)
  contracts=Contract.query.filter_by(tenant_id=tenant_id,driver_id=driver_id).order_by(Contract.id.desc()).all()
  contract_ids=[c.id for c in contracts]
@@ -2559,8 +2663,8 @@ def portal_motorista():
  return render_template('portal_motorista.html',tenant=tenant,driver=driver,current_vehicle=current_vehicle,contracts=contracts,active_contract_ids=active_contract_ids,audits=audits,audit_context=audit_context,pagos=pagos,pendentes=pendentes,km_requests=km_requests,inspections=inspections,maintenances=maintenances,pendencias=pendencias,crlv_by_vehicle=crlv_by_vehicle,billing_processing_enabled=billing_processing_enabled)
 
 def _portal_motorista_crlv_autorizado(document_id):
- tenant_id=int(session['driver_portal_tenant_id'])
- driver_id=int(session['driver_portal_driver_id'])
+ tenant_id=g.portal_access.tenant_id
+ driver_id=g.portal_access.driver_id
  doc=Document.query.filter_by(id=document_id,tenant_id=tenant_id,status='Ativo').first_or_404()
  entidade_norm=unicodedata.normalize('NFKD',str(doc.entidade or '')).encode('ascii','ignore').decode('ascii').lower()
  tipo_norm=unicodedata.normalize('NFKD',str(doc.tipo or '')).encode('ascii','ignore').decode('ascii').upper()
@@ -2739,7 +2843,7 @@ def redefinir_acesso_proprietario(id):
  reset_nonce=uuid.uuid4().hex+uuid.uuid4().hex
  access.ativo=False
  access.senha='RESET_PENDING:'+reset_nonce
- db.session.commit()
+ _revoke_portal_sessions('proprietario',access); db.session.commit()
  ok,msg=enviar_acesso_portal_proprietario_whatsapp(investor)
  if ok:
   flash('Acesso anterior invalidado. A Meta aceitou o novo convite.','success')
@@ -2757,7 +2861,9 @@ def acesso_proprietario(id):
  if request.method=='POST':
   action=(request.form.get('acao') or 'salvar').strip()
   if action=='bloquear' and access:
-   access.ativo=False; db.session.commit(); flash('Acesso do proprietário bloqueado.','success')
+   access.ativo=False
+   _revoke_portal_sessions('proprietario',access); db.session.commit()
+   flash('Acesso do proprietário bloqueado.','success')
    return redirect(url_for('acesso_proprietario',id=id))
   if action=='ativar' and access:
    access.ativo=True; db.session.commit(); flash('Acesso do proprietário ativado.','success')
@@ -2783,6 +2889,7 @@ def acesso_proprietario(id):
    access.email=email; access.ativo=True
    if nova_senha:
     access.senha=generate_password_hash(nova_senha)
+    _revoke_portal_sessions('proprietario',access)
     senha_temporaria=nova_senha
   investor.email=investor.email or email
   db.session.commit()
@@ -2847,18 +2954,14 @@ def portal_proprietario_ativar(token):
     senha=generate_password_hash(senha),ativo=True,
    )
    db.session.add(access)
-  db.session.commit()
-  session['owner_access_id']=access.id
-  session['owner_investor_id']=access.investor_id
-  session['owner_tenant_id']=access.tenant_id
-  access.ultimo_acesso_em=datetime.utcnow(); db.session.commit()
   flash('Acesso criado com sucesso. Bem-vindo ao Portal do Proprietário!','success')
-  return redirect(url_for('portal_proprietario'))
+  return _start_portal_session('proprietario',access,url_for('portal_proprietario'))
  return render_template('portal_proprietario_ativar.html',investor=investor,tenant=tenant,erro=None,email_sugerido=email_sugerido,token=token)
 
 @app.route('/portal-proprietario/entrar',methods=['GET','POST'])
 def portal_proprietario_entrar():
- if session.get('owner_access_id'):
+ _,current_access=_load_portal_session('proprietario',_portal_token('proprietario'),datetime.utcnow())
+ if current_access is not None:
   return redirect(url_for('portal_proprietario'))
  tenant_ref=request.args.get('tenant',type=int) or request.form.get('tenant',type=int)
  tenant_login=Tenant.query.get(tenant_ref) if tenant_ref else None
@@ -2868,24 +2971,18 @@ def portal_proprietario_entrar():
   if access and check_password_hash(access.senha,request.form.get('senha') or ''):
    investor=Investor.query.filter_by(id=access.investor_id,tenant_id=access.tenant_id).first()
    if investor:
-    session['owner_access_id']=access.id
-    session['owner_investor_id']=access.investor_id
-    session['owner_tenant_id']=access.tenant_id
-    access.ultimo_acesso_em=datetime.utcnow(); db.session.commit()
-    return redirect(url_for('portal_proprietario'))
+    return _start_portal_session('proprietario',access,url_for('portal_proprietario'))
   flash('E-mail ou senha inválidos.','danger')
  return render_template('portal_proprietario_login.html',tenant_login=tenant_login)
 
 @app.route('/portal-proprietario/sair')
 def portal_proprietario_sair():
- tenant_ref=session.get('owner_tenant_id')
- session.pop('owner_access_id',None); session.pop('owner_investor_id',None); session.pop('owner_tenant_id',None)
- return redirect(url_for('portal_proprietario_entrar',tenant=tenant_ref)) if tenant_ref else redirect(url_for('portal_proprietario_entrar'))
+ return _end_portal_session('proprietario')
 
 @app.route('/portal-proprietario')
 @owner_portal_required
 def portal_proprietario():
- tenant_id=int(session['owner_tenant_id']); investor_id=int(session['owner_investor_id'])
+ tenant_id=g.portal_access.tenant_id; investor_id=g.portal_access.investor_id
  today=date.today()
  try: inicio=datetime.strptime(request.args.get('inicio') or f'{today.year}-01-01','%Y-%m-%d').date()
  except Exception: inicio=date(today.year,1,1)
@@ -2947,7 +3044,7 @@ def _decimal_portal(valor):
 @app.route('/portal-proprietario/simulador-roi')
 @owner_portal_required
 def portal_proprietario_simulador_roi():
- tenant_id=int(session['owner_tenant_id']); investor_id=int(session['owner_investor_id'])
+ tenant_id=g.portal_access.tenant_id; investor_id=g.portal_access.investor_id
  hoje=date.today()
  dados=resumo_portal_proprietario(tenant_id,investor_id,date(hoje.year,1,1),hoje)
  registros=[]
@@ -2971,7 +3068,7 @@ def portal_proprietario_simulador_roi():
 @app.route('/portal-proprietario/veiculos/<int:vehicle_id>/investimento',methods=['GET','POST'])
 @owner_portal_required
 def portal_proprietario_investimento(vehicle_id):
- tenant_id=int(session['owner_tenant_id']); investor_id=int(session['owner_investor_id'])
+ tenant_id=g.portal_access.tenant_id; investor_id=g.portal_access.investor_id
  vehicle=Vehicle.query.filter_by(id=vehicle_id,tenant_id=tenant_id,investor_id=investor_id).first_or_404()
  investment=VehicleInvestment.query.filter_by(tenant_id=tenant_id,investor_id=investor_id,vehicle_id=vehicle.id).first()
  if request.method=='POST':
@@ -3011,7 +3108,7 @@ def portal_proprietario_investimento(vehicle_id):
 @app.route('/portal-proprietario/veiculos/<int:vehicle_id>/relatorio')
 @owner_portal_required
 def portal_proprietario_relatorio_veiculo(vehicle_id):
- tenant_id=int(session['owner_tenant_id']); investor_id=int(session['owner_investor_id'])
+ tenant_id=g.portal_access.tenant_id; investor_id=g.portal_access.investor_id
  vehicle=Vehicle.query.filter_by(id=vehicle_id,tenant_id=tenant_id,investor_id=investor_id).first_or_404()
  today=date.today()
  try: inicio=datetime.strptime(request.args.get('inicio') or f'{today.year}-01-01','%Y-%m-%d').date()
@@ -3028,8 +3125,8 @@ def portal_proprietario_relatorio_veiculo(vehicle_id):
 
 
 def _veiculo_portal_proprietario(vehicle_id):
- tenant_id=int(session['owner_tenant_id'])
- investor_id=int(session['owner_investor_id'])
+ tenant_id=g.portal_access.tenant_id
+ investor_id=g.portal_access.investor_id
  return Vehicle.query.options(
   joinedload(Vehicle.current_driver),joinedload(Vehicle.current_contract)
  ).filter_by(id=vehicle_id,tenant_id=tenant_id,investor_id=investor_id).first_or_404()
@@ -3074,7 +3171,7 @@ def _ajustar_eventos_vistoria_para_status_atual(eventos, vistorias):
 
 def _dados_historico_portal_proprietario(vehicle):
  """Histórico visível ao proprietário, sempre restrito ao tenant e ao veículo dele."""
- tenant_id=int(session['owner_tenant_id'])
+ tenant_id=g.portal_access.tenant_id
  eventos=VehicleEvent.query.options(
   joinedload(VehicleEvent.contract),joinedload(VehicleEvent.driver)
  ).filter_by(tenant_id=tenant_id,vehicle_id=vehicle.id).order_by(VehicleEvent.criado_em.desc()).all()
@@ -3175,9 +3272,9 @@ def _dados_historico_portal_proprietario(vehicle):
 @owner_portal_required
 def portal_proprietario_historico_veiculo(vehicle_id):
  vehicle=_veiculo_portal_proprietario(vehicle_id)
- tenant=Tenant.query.get(int(session['owner_tenant_id']))
+ tenant=Tenant.query.get(g.portal_access.tenant_id)
  investor=Investor.query.filter_by(
-  id=int(session['owner_investor_id']),tenant_id=int(session['owner_tenant_id'])
+  id=g.portal_access.investor_id,tenant_id=g.portal_access.tenant_id
  ).first_or_404()
  data=_dados_historico_portal_proprietario(vehicle)
  return render_template(
@@ -3188,7 +3285,7 @@ def portal_proprietario_historico_veiculo(vehicle_id):
 @app.route('/portal-proprietario/manutencoes/<int:maintenance_id>/documentos/<int:document_id>')
 @owner_portal_required
 def portal_proprietario_documento_manutencao(maintenance_id,document_id):
- tenant_id=int(session['owner_tenant_id']); investor_id=int(session['owner_investor_id'])
+ tenant_id=g.portal_access.tenant_id; investor_id=g.portal_access.investor_id
  m=Maintenance.query.filter_by(id=maintenance_id,tenant_id=tenant_id).first_or_404()
  Vehicle.query.filter_by(id=m.vehicle_id,tenant_id=tenant_id,investor_id=investor_id).first_or_404()
  doc=Document.query.filter_by(id=document_id,tenant_id=tenant_id,entidade='Manutenção',entidade_id=m.id,status='Ativo').first_or_404()
@@ -3203,9 +3300,9 @@ def portal_proprietario_documento_manutencao(maintenance_id,document_id):
 @owner_portal_required
 def portal_proprietario_imprimir_historico_veiculo(vehicle_id):
  vehicle=_veiculo_portal_proprietario(vehicle_id)
- tenant=Tenant.query.get(int(session['owner_tenant_id']))
+ tenant=Tenant.query.get(g.portal_access.tenant_id)
  investor=Investor.query.filter_by(
-  id=int(session['owner_investor_id']),tenant_id=int(session['owner_tenant_id'])
+  id=g.portal_access.investor_id,tenant_id=g.portal_access.tenant_id
  ).first_or_404()
  data=_dados_historico_portal_proprietario(vehicle)
  return render_template(
@@ -4313,13 +4410,10 @@ def identidade_publica_tenant(tenant_id,tipo):
 def identidade_visual_contexto():
  """Disponibiliza a identidade visual correta sem misturar tenants."""
  tenant_visual=None
- if current_user.is_authenticated:
+ if getattr(g,'portal_access',None) is not None:
+  tenant_visual=Tenant.query.get(g.portal_access.tenant_id)
+ elif current_user.is_authenticated:
   tenant_visual=current_user.tenant
- elif session.get('owner_tenant_id'):
-  try:
-   tenant_visual=Tenant.query.get(int(session.get('owner_tenant_id')))
-  except Exception:
-   tenant_visual=None
  return {'tenant_visual':tenant_visual}
 
 
@@ -8271,8 +8365,8 @@ def owner_settlements():
 @app.route('/portal-proprietario/repasses')
 @owner_portal_required
 def owner_settlements_portal():
- t=int(session['owner_tenant_id'])
- return render_template('owner_settlements_portal.html',history=_settlement_history(t,int(session['owner_investor_id']),_settlement_calendars(t)))
+ t=g.portal_access.tenant_id
+ return render_template('owner_settlements_portal.html',history=_settlement_history(t,g.portal_access.investor_id,_settlement_calendars(t)))
 
 @app.route('/repasses/comprovante/<int:id>')
 @login_required
@@ -8283,7 +8377,7 @@ def owner_settlement_receipt(id):
 @app.route('/portal-proprietario/repasses/comprovante/<int:id>')
 @owner_portal_required
 def owner_settlement_receipt_portal(id):
- t=int(session['owner_tenant_id']); i=int(session['owner_investor_id'])
+ t=g.portal_access.tenant_id; i=g.portal_access.investor_id
  p=OwnerSettlementPayment.query.filter_by(id=id,tenant_id=t).first_or_404()
  OwnerSettlement.query.filter_by(id=p.settlement_id,tenant_id=t,investor_id=i).first_or_404()
  if request.args.get('visualizar') == '1':
@@ -8318,7 +8412,7 @@ def _push_km_latest(tenant,driver):
 @app.route('/portal-motorista/push-painel')
 @driver_portal_required
 def ff_push_painel():
- rid=_push_km_latest(int(session['driver_portal_tenant_id']),int(session['driver_portal_driver_id']))
+ rid=_push_km_latest(g.portal_access.tenant_id,g.portal_access.driver_id)
  if not rid:
   flash('Nenhuma solicitação de foto do painel pendente.','info'); return redirect(url_for('portal_motorista'))
  return redirect(url_for('ff_push_km',rid=rid))
@@ -8326,7 +8420,7 @@ def ff_push_painel():
 @app.route('/portal-motorista/push-painel/<int:rid>',methods=['GET','POST'])
 @driver_portal_required
 def ff_push_km(rid):
- tenant=int(session['driver_portal_tenant_id']); driver=int(session['driver_portal_driver_id'])
+ tenant=g.portal_access.tenant_id; driver=g.portal_access.driver_id
  req=MileageRequest.query.filter_by(id=rid,tenant_id=tenant,driver_id=driver).first_or_404()
  if not _push_km_contract(tenant,driver,req.vehicle_id): abort(404)
  if req.status not in ('Pendente','Concluído','Aguardando conferência'): abort(404)
