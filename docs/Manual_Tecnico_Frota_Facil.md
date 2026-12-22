@@ -125,6 +125,9 @@ WhatsApp: `/integracoes`, `/webhooks/whatsapp`, `MessageQueue`, `MessageEvent`. 
 4. Revisar diff, migração, segurança e backups; commit único com todos os arquivos relacionados. Evitar vários deploys parciais. Conferir branch configurada no Render e iniciar deploy.
 5. Conferir logs, commit implantado, `/health`, login e fluxo alterado. Se falhar, interromper novas operações e voltar ao commit estável pelo Render/GitHub conforme configuração. Não restaurar banco automaticamente: avaliar compatibilidade e perda de transações posteriores.
 
+## DATA-02 e KM-02
+O histórico do proprietário trata a vigência como data civil e eventos STATUS_ALTERADO legados como horário de São Paulo, convertendo-os para o fuso da locadora na apresentação. O cálculo de novas cobranças mantém o valor base se faltarem leituras válidas ou se o zero inicial tiver origem automática. Os lançamentos e mensagens já gerados preservam os seus valores; não há migração.
+
 ## 9. Backup e recuperação de desastre
 
 Recomendação inicial (não política já configurada): backup diário de banco e objetos, antes de cada RC com migração, retenção diária de 30 dias e mensal de 12 meses conforme LGPD e custo; testar restauração trimestralmente. Meta inicial sugerida RPO 24h e RTO 4h, ainda não medidos.
@@ -262,7 +265,3 @@ A data da manutenção é civil. A tela, os filtros e a impressão usam o dia ca
 
 ## CNPJ da locadora
 A rota /configuracoes/locadora valida CNPJ numérico ou alfanumérico com os dígitos verificadores da Receita Federal e grava o formato pontuado. Campo vazio é aceito. Registros legados são preservados até a edição. Ao salvar um cadastro legado com CNPJ inválido, corrija o valor ou deixe o campo vazio.
-
-
-## DATA-02 e KM-02
-O histórico do proprietário trata a vigência como data civil e eventos STATUS_ALTERADO legados como horário de São Paulo, convertendo-os para o fuso da locadora na apresentação. O cálculo de novas cobranças mantém o valor base se faltarem leituras válidas ou se o zero inicial tiver origem automática. Os lançamentos e mensagens já gerados preservam os seus valores; não há migração.

@@ -1,9 +1,5 @@
 # Changelog
 
-## Homologação de datas do portal e KM excedente
-- O histórico do proprietário usa a data civil de início do contrato e corrige o fuso dos eventos de status do veículo, inclusive na impressão.
-- Uma base de KM zerada gerada automaticamente fica pendente de conferência. A geração de novas cobranças usa apenas o aluguel até haver duas leituras válidas. Zero de uma leitura real continua elegível.
-
 ## Validação do CNPJ da locadora
 - O cadastro confere formato e dígitos verificadores de CNPJs numéricos e alfanuméricos antes de salvar. O campo é opcional.
 
@@ -15,6 +11,10 @@
 
 ## Controle de troca de óleo na página Conheça
 - A apresentação destaca o controle de troca de óleo por veículo. A FAQ explica como definir o intervalo e configurar avisos automáticos pelo WhatsApp.
+
+## Homologação de datas do portal e KM excedente
+- O histórico do proprietário usa a data civil de início do contrato e corrige o fuso dos eventos de status do veículo, inclusive na impressão.
+- Uma base de KM zerada gerada automaticamente fica pendente de conferência. A geração de novas cobranças usa apenas o aluguel até haver duas leituras válidas. Zero de uma leitura real continua elegível.
 
 ## Horário das solicitações de quilometragem
 - A confirmação do motorista e o histórico da locadora exibem a data e o horário no fuso da locadora. Os horários continuam armazenados em UTC.

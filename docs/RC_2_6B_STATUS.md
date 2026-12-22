@@ -52,6 +52,9 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 - A confirmação de cobrança existente aceita contrato encerrado ou finalizado, com escopo da locadora e preservação do comprovante. A baixa é idempotente para o mesmo registro e cancela lembretes pendentes da competência. Sem migração.
 - Em homologação no Render, confirme o pagamento da cobrança de teste de R$ 900 do contrato encerrado. Confira status Pago e comprovante, permanência do contrato encerrado, redução de R$ 900 no saldo em aberto e aumento único de R$ 900 em Recebimentos.
 
+## DATA-02 e KM-02
+Em homologação, confira o contrato 54 no histórico e na impressão: vigência em 21/12, reserva e ativação alinhadas com a administração. Confira o filtro por 21/12. Para KM-02, use cenário de teste com base automática 0 e leitura 130.302; confira o aviso e somente o aluguel de R$ 700, inclusive com excedente habilitado no ambiente isolado. Repita com zero medido e leituras válidas.
+
 ## Perguntas frequentes sobre manutenções na página Conheça
 - A seção pública explica registro de serviços, avisos pelo WhatsApp, anexos e consulta pelo Portal do Proprietário.
 - Teste local da página sem login confirmou as quatro perguntas e as três anteriores.
@@ -76,7 +79,3 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 
 ## CNPJ da locadora
 Em homologação, tente salvar texto livre como CNPJ e confirme a mensagem de erro. Preencha um CNPJ de teste válido e confirme o valor formatado. Esvazie o campo e confira que o cadastro aceita a ausência do documento.
-
-
-## DATA-02 e KM-02
-Em homologação, confira o contrato 54 no histórico e na impressão: vigência em 21/12, reserva e ativação alinhadas com a administração. Confira o filtro por 21/12. Para KM-02, use cenário de teste com base automática 0 e leitura 130.302; confira o aviso e somente o aluguel de R$ 700, inclusive com excedente habilitado no ambiente isolado. Repita com zero medido e leituras válidas.
