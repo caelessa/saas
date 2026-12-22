@@ -76,3 +76,7 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 
 ## CNPJ da locadora
 Em homologação, tente salvar texto livre como CNPJ e confirme a mensagem de erro. Preencha um CNPJ de teste válido e confirme o valor formatado. Esvazie o campo e confira que o cadastro aceita a ausência do documento.
+
+
+## DATA-02 e KM-02
+Em homologação, confira o contrato 54 no histórico e na impressão: vigência em 21/12, reserva e ativação alinhadas com a administração. Confira o filtro por 21/12. Para KM-02, use cenário de teste com base automática 0 e leitura 130.302; confira o aviso e somente o aluguel de R$ 700, inclusive com excedente habilitado no ambiente isolado. Repita com zero medido e leituras válidas.

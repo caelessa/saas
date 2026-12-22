@@ -262,3 +262,7 @@ A data da manutenção é civil. A tela, os filtros e a impressão usam o dia ca
 
 ## CNPJ da locadora
 A rota /configuracoes/locadora valida CNPJ numérico ou alfanumérico com os dígitos verificadores da Receita Federal e grava o formato pontuado. Campo vazio é aceito. Registros legados são preservados até a edição. Ao salvar um cadastro legado com CNPJ inválido, corrija o valor ou deixe o campo vazio.
+
+
+## DATA-02 e KM-02
+O histórico do proprietário trata a vigência como data civil e eventos STATUS_ALTERADO legados como horário de São Paulo, convertendo-os para o fuso da locadora na apresentação. O cálculo de novas cobranças mantém o valor base se faltarem leituras válidas ou se o zero inicial tiver origem automática. Os lançamentos e mensagens já gerados preservam os seus valores; não há migração.

@@ -3134,15 +3134,20 @@ def _dados_historico_portal_proprietario(vehicle):
     if conclusoes[chave]:
      conclusoes[chave]-=1
      continue
+  horario=x.criado_em
+  # As transições de estado do veículo gravam horário de São Paulo sem fuso.
+  if horario and x.evento=='STATUS_ALTERADO' and horario.tzinfo is None:
+   horario=horario.replace(tzinfo=SAO_PAULO_TZ)
   timeline.append({
-   'data':x.criado_em,'tipo':'Ocorrência','titulo':x.evento or 'Evento do veículo',
+   'data':horario,'tipo':'Ocorrência','titulo':x.evento or 'Evento do veículo',
    'descricao':x.descricao or '', 'km':None
   })
  for x in contratos:
-  try: dt=datetime.strptime(x.data_inicio,'%Y-%m-%d') if x.data_inicio else x.criado_em
-  except Exception: dt=x.criado_em
+  try: inicio=date.fromisoformat(x.data_inicio) if x.data_inicio else None
+  except (TypeError,ValueError): inicio=None
   timeline.append({
-   'data':dt,'tipo':'Contrato','titulo':x.numero_contrato or f'Contrato #{x.id}',
+   'data':inicio or x.criado_em,'data_civil':inicio is not None,
+   'tipo':'Contrato','titulo':x.numero_contrato or f'Contrato #{x.id}',
    'descricao':f"Motorista: {x.driver.nome if x.driver else '-'} · Status: {x.status or '-'}",
    'km':None
   })
@@ -3163,6 +3168,8 @@ def _dados_historico_portal_proprietario(vehicle):
   if valor and not isinstance(valor,datetime):
    # Data civil entra na ordenação à meia-noite local, sem ganhar hora na tela.
    return datetime.combine(valor,datetime.min.time(),tzinfo=zone).astimezone(timezone.utc).replace(tzinfo=None)
+  if valor and valor.tzinfo is not None:
+   return valor.astimezone(timezone.utc).replace(tzinfo=None)
   return valor or datetime.min
  timeline.sort(key=ordem,reverse=True)
  return {
@@ -6947,7 +6954,7 @@ def calcular_cobranca_semanal(contract):
  info={
   'valor_base':valor_base,'total':total,'km_periodo':None,'limite_km':contract.limite_km,
   'km_excedente':0,'valor_excesso':Decimal('0'),'valor_excesso_teorico':Decimal('0'),
-  'tem_historico_km':False,'usa_excesso':False,'tem_excesso':False,
+  'tem_historico_km':False,'usa_excesso':False,'tem_excesso':False,'base_km_pendente':False,
  }
  if not contract.vehicle_id or not contract.limite_km or not contract.valor_km_excedente:
   return info
@@ -6955,13 +6962,19 @@ def calcular_cobranca_semanal(contract):
  # ou motorista anterior no mesmo veículo.
  leituras=_ultimas_leituras_km(contract.vehicle_id,2,contract.tenant_id,contract.id)
  if len(leituras)<2:
+  info['base_km_pendente']=True
   return info
  atual,anterior=leituras[0],leituras[1]
+ km_atual,km_anterior=atual.km,anterior.km
+ base_zerada_sintetica=km_anterior==0 and anterior.origem in ('Base da solicitação','Base do contrato')
+ if km_atual is None or km_anterior is None or not 0<=km_anterior<=km_atual or base_zerada_sintetica:
+  info['base_km_pendente']=True
+  return info
  agora=agora_sao_paulo_naive()
  data_atual=_as_sao_paulo(atual.data).replace(tzinfo=None) if atual.data else None
  if data_atual and (agora-data_atual)>timedelta(days=10):
   return info
- km_periodo=max(0,int(atual.km or 0)-int(anterior.km or 0))
+ km_periodo=km_atual-km_anterior
  info['tem_historico_km']=True
  info['km_periodo']=km_periodo
  excedente=max(0,km_periodo-int(contract.limite_km or 0))
