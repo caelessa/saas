@@ -12,6 +12,9 @@
 ## Controle de troca de óleo na página Conheça
 - A apresentação destaca o controle de troca de óleo por veículo. A FAQ explica como definir o intervalo e configurar avisos automáticos pelo WhatsApp.
 
+## Relatório do veículo no Portal do Proprietário
+- A participação sobre cobranças baixadas usa o mesmo rótulo do resumo do portal. O relatório oferece acesso ao extrato de repasses.
+
 ## Horário das solicitações de quilometragem
 - A confirmação do motorista e o histórico da locadora exibem a data e o horário no fuso da locadora. Os horários continuam armazenados em UTC.
 
