@@ -563,6 +563,71 @@ class AppTests(Meta):
             self.assertIn('<dt>01/2027</dt>', empty)
             self.assertIn("/financeiro-locadora?inicio=2026-08-01&amp;fim=2027-01-10", empty)
 
+    def test_owner_history_uses_civil_contract_date_and_correct_event_offsets(self):
+        investor = ff.Investor(tenant_id=self.t, nome="Proprietário teste")
+        other = ff.Tenant(nome="Outra locadora")
+        self.db.add_all([investor, other])
+        self.db.flush()
+        foreign_vehicle = ff.Vehicle(tenant_id=other.id, placa="OUT0001")
+        self.v.investor_id = investor.id
+        self.c.data_inicio = "2026-12-21"
+        access = ff.InvestorAccess(
+            tenant_id=self.t, investor_id=investor.id,
+            email="historico-teste@example.invalid", senha=ff.generate_password_hash("senha-de-teste"), ativo=True,
+        )
+        self.db.add_all([access, foreign_vehicle])
+        for minute, description in ((9, "Reserva teste"), (13, "Ativação teste")):
+            self.db.add(ff.VehicleEvent(
+                tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
+                evento="STATUS_ALTERADO", descricao=description,
+                criado_em=datetime(2026, 12, 21, 17, minute),
+            ))
+        self.db.commit()
+        portal = ff.app.test_client()
+        origin = "https://localhost"
+        login = portal.post("/portal-proprietario/entrar", base_url=origin, data={"email": access.email, "senha": "senha-de-teste"})
+        self.assertEqual(login.location, "/portal-proprietario")
+        url = f"/portal-proprietario/veiculos/{self.v.id}/historico"
+        for suffix in ("", "/imprimir"):
+            page = portal.get(url + suffix, base_url=origin)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("21/12/2026 17:09", page.text)
+            self.assertIn("21/12/2026 17:13", page.text)
+            self.assertNotIn("20/12/2026 21:00", page.text)
+            self.assertGreater(page.text.index("Reserva teste"), page.text.index("Ativação teste"))
+        self.assertIn('data-tipo="Contrato" data-data="2026-12-21"', portal.get(url, base_url=origin).text)
+        self.assertEqual(portal.get(f"/portal-proprietario/veiculos/{foreign_vehicle.id}/historico", base_url=origin).status_code, 404)
+
+    def test_excess_mileage_requires_a_valid_baseline(self):
+        client = self.client()
+        tenant = self.db.get(ff.Tenant, self.t)
+        tenant.cobrar_km_excedente = True
+        self.c.limite_km = 1200
+        self.c.valor_km_excedente = 1
+        self.c.valor_locacao = 700
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        baseline = ff.Odometer(
+            tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
+            km=0, origem="Base da solicitação", data=now - timedelta(days=1),
+        )
+        current = ff.Odometer(
+            tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
+            km=130302, origem="Motorista via link", data=now,
+        )
+        self.db.add_all([baseline, current])
+        self.db.commit()
+        preview = ff.calcular_cobranca_semanal(self.c)
+        self.assertTrue(preview["base_km_pendente"])
+        self.assertEqual((preview["total"], preview["valor_excesso"], preview["km_periodo"]), (700, 0, None))
+        self.assertIn("Base de KM a conferir", client.get("/cobrancas").text)
+        baseline.origem = "Atualização manual"
+        current.km = 1302
+        self.db.commit()
+        preview = ff.calcular_cobranca_semanal(self.c)
+        self.assertFalse(preview["base_km_pendente"])
+        self.assertEqual((preview["total"], preview["valor_excesso"]), (802, 102))
+        self.post.assert_not_called()
+
     def test_financeiro_a_receber_separates_due_dates_and_deduplicates(self):
         other = ff.Tenant(nome="Outra locadora")
         self.db.add(other)
@@ -1112,70 +1177,6 @@ class AppTests(Meta):
         self.assertIn("R$ 80,00 · ABC1234", page.text)
         self.assertNotIn("GHI1234", page.text)
         self.assertEqual(len(ff.tenant_backup_payload(self.t)["dados"]["owner_settlement_supplement"]), 1)
-
-    def test_owner_history_uses_civil_contract_date_and_correct_event_offsets(self):
-        investor = ff.Investor(tenant_id=self.t, nome="Proprietário teste")
-        other = ff.Tenant(nome="Outra locadora")
-        self.db.add_all([investor, other])
-        self.db.flush()
-        foreign_vehicle = ff.Vehicle(tenant_id=other.id, placa="OUT0001")
-        self.v.investor_id = investor.id
-        self.c.data_inicio = "2026-12-21"
-        access = ff.InvestorAccess(
-            tenant_id=self.t, investor_id=investor.id,
-            email="historico-teste@example.invalid", senha="stub", ativo=True,
-        )
-        self.db.add_all([access, foreign_vehicle])
-        for minute, description in ((9, "Reserva teste"), (13, "Ativação teste")):
-            self.db.add(ff.VehicleEvent(
-                tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
-                evento="STATUS_ALTERADO", descricao=description,
-                criado_em=datetime(2026, 12, 21, 17, minute),
-            ))
-        self.db.commit()
-        portal = ff.app.test_client()
-        with portal.session_transaction() as browser:
-            browser.update(owner_access_id=access.id, owner_investor_id=investor.id, owner_tenant_id=self.t)
-        url = f"/portal-proprietario/veiculos/{self.v.id}/historico"
-        for suffix in ("", "/imprimir"):
-            page = portal.get(url + suffix)
-            self.assertEqual(page.status_code, 200)
-            self.assertIn("21/12/2026 17:09", page.text)
-            self.assertIn("21/12/2026 17:13", page.text)
-            self.assertNotIn("20/12/2026 21:00", page.text)
-            self.assertGreater(page.text.index("Reserva teste"), page.text.index("Ativação teste"))
-        self.assertIn('data-tipo="Contrato" data-data="2026-12-21"', portal.get(url).text)
-        self.assertEqual(portal.get(f"/portal-proprietario/veiculos/{foreign_vehicle.id}/historico").status_code, 404)
-
-    def test_excess_mileage_requires_a_valid_baseline(self):
-        client = self.client()
-        tenant = self.db.get(ff.Tenant, self.t)
-        tenant.cobrar_km_excedente = True
-        self.c.limite_km = 1200
-        self.c.valor_km_excedente = 1
-        self.c.valor_locacao = 700
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-        baseline = ff.Odometer(
-            tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
-            km=0, origem="Base da solicitação", data=now - timedelta(days=1),
-        )
-        current = ff.Odometer(
-            tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
-            km=130302, origem="Motorista via link", data=now,
-        )
-        self.db.add_all([baseline, current])
-        self.db.commit()
-        preview = ff.calcular_cobranca_semanal(self.c)
-        self.assertTrue(preview["base_km_pendente"])
-        self.assertEqual((preview["total"], preview["valor_excesso"], preview["km_periodo"]), (700, 0, None))
-        self.assertIn("Base de KM a conferir", client.get("/cobrancas").text)
-        baseline.origem = "Atualização manual"
-        current.km = 1302
-        self.db.commit()
-        preview = ff.calcular_cobranca_semanal(self.c)
-        self.assertFalse(preview["base_km_pendente"])
-        self.assertEqual((preview["total"], preview["valor_excesso"]), (802, 102))
-        self.post.assert_not_called()
 
     def test_config_pages(self):
         client = self.client()
