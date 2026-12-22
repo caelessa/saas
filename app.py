@@ -3274,10 +3274,14 @@ def veiculos():
   if veiculo_dup:
    flash(mensagem_duplicidade_veiculo(campo_dup,veiculo_dup),'danger')
    return redirect(url_for('veiculos'))
+  km_informado=(request.form.get('km_atual') or '').strip()
+  if not re.fullmatch(r'[0-9]{1,10}',km_informado) or int(km_informado)>2_147_483_647:
+   flash('Informe a quilometragem atual do painel em quilômetros inteiros. Digite 0 apenas se o painel marcar zero.','danger')
+   return redirect(url_for('veiculos'))
   investor_id=request.form.get('investor_id',type=int)
   if request.form.get('investor_id') and (not investor_id or not Investor.query.filter_by(id=investor_id,tenant_id=tid()).first()):
    flash('Proprietário inválido.','danger'); return redirect(url_for('veiculos'))
-  v=Vehicle(tenant_id=tid(),**vals,km_atual=int(request.form.get('km_atual') or 0),investor_id=investor_id,valor_repasse=request.form.get('valor_repasse') or 0,limite_km=request.form.get('limite_km') or None,valor_km_excedente=request.form.get('valor_km_excedente') or 0,controlar_oleo=bool(request.form.get('controlar_oleo')),ultima_troca_oleo_km=request.form.get('ultima_troca_oleo_km') or None,intervalo_oleo_km=request.form.get('intervalo_oleo_km') or 10000,alerta_oleo_km=request.form.get('alerta_oleo_km') or 100)
+  v=Vehicle(tenant_id=tid(),**vals,km_atual=int(km_informado),investor_id=investor_id,valor_repasse=request.form.get('valor_repasse') or 0,limite_km=request.form.get('limite_km') or None,valor_km_excedente=request.form.get('valor_km_excedente') or 0,controlar_oleo=bool(request.form.get('controlar_oleo')),ultima_troca_oleo_km=request.form.get('ultima_troca_oleo_km') or None,intervalo_oleo_km=request.form.get('intervalo_oleo_km') or 10000,alerta_oleo_km=request.form.get('alerta_oleo_km') or 100)
   # RC 1.0.15: o cadastro antes chamado Investidor passa a ser a fonte do Proprietário do veículo.
   if v.investor_id:
    proprietario=Investor.query.filter_by(id=v.investor_id,tenant_id=tid()).first()

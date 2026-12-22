@@ -204,6 +204,33 @@ class AppTests(Meta):
         self.db.commit()
         os.environ["FF_WA_TENANTS"] = str(t)
 
+    def test_vehicle_registration_requires_explicit_odometer_reading(self):
+        client = self.client()
+        plate = "TST1A23"
+        form = {"placa": plate, "marca_modelo": "Carro teste"}
+        with patch.object(ff, "armazenar_documento_cadastro") as storage:
+            for reading in ({}, {"km_atual": ""}, {"km_atual": "-1"}, {"km_atual": "1.5"}, {"km_atual": "2147483648"}):
+                with self.subTest(reading=reading):
+                    response = client.post("/veiculos", data={**form, **reading}, follow_redirects=True)
+                    self.assertIn("Informe a quilometragem atual do painel", response.get_data(as_text=True))
+                    self.assertIsNone(ff.Vehicle.query.filter_by(tenant_id=self.t, placa=plate).first())
+            storage.assert_not_called()
+            for plate, reading in ((plate, 0), ("TST1A24", 6550)):
+                response = client.post("/veiculos", data={**form, "placa": plate, "km_atual": str(reading)})
+                self.assertEqual(response.status_code, 302)
+                vehicle = ff.Vehicle.query.filter_by(tenant_id=self.t, placa=plate).one()
+                self.assertEqual(vehicle.km_atual, reading)
+                odometer = ff.Odometer.query.filter_by(tenant_id=self.t, vehicle_id=vehicle.id, origem="Cadastro").one()
+                self.assertEqual(odometer.km, reading)
+
+        with ff.app.test_request_context():
+            for template, context in (
+                ("veiculos.html", {"items": [], "investidores": []}),
+                ("confirmar_veiculo.html", {"dados": {}, "investidores": []}),
+            ):
+                rendered = ff.render_template(template, **context)
+                self.assertRegex(rendered, r'name="km_atual"[^>]*\brequired\b')
+
     def test_locadora_cnpj_validation(self):
         client = self.client()
         tenant = self.db.get(ff.Tenant, self.t)

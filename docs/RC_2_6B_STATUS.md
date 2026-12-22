@@ -76,3 +76,7 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 
 ## CNPJ da locadora
 Em homologação, tente salvar texto livre como CNPJ e confirme a mensagem de erro. Preencha um CNPJ de teste válido e confirme o valor formatado. Esvazie o campo e confira que o cadastro aceita a ausência do documento.
+
+
+## Quilometragem inicial no cadastro
+Em homologação, confira que o cadastro manual e a confirmação de CRLV-e exigem a quilometragem atual. Em ambiente de teste, valide um veículo com zero explícito e outro com leitura positiva e confira o histórico Cadastro. Cadastros anteriores e a regra de cobrança de excedente permanecem fora desta alteração.

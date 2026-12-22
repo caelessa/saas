@@ -262,3 +262,7 @@ A data da manutenção é civil. A tela, os filtros e a impressão usam o dia ca
 
 ## CNPJ da locadora
 A rota /configuracoes/locadora valida CNPJ numérico ou alfanumérico com os dígitos verificadores da Receita Federal e grava o formato pontuado. Campo vazio é aceito. Registros legados são preservados até a edição. Ao salvar um cadastro legado com CNPJ inválido, corrija o valor ou deixe o campo vazio.
+
+
+## Quilometragem inicial no cadastro
+O POST de cadastro em /veiculos exige quilometragem atual explícita nos fluxos manual e CRLV-e individual. O valor é inteiro não negativo e zero informado é preservado na leitura Cadastro. Sem migração.

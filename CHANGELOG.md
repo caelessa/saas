@@ -1,5 +1,8 @@
 # Changelog
 
+## Quilometragem obrigatória no cadastro de veículo
+- O cadastro manual e a confirmação de CRLV-e exigem a leitura atual do painel. Zero informado explicitamente é aceito. Campo vazio não gera leitura no histórico.
+
 ## Validação do CNPJ da locadora
 - O cadastro confere formato e dígitos verificadores de CNPJs numéricos e alfanuméricos antes de salvar. O campo é opcional.
 
