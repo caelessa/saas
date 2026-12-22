@@ -204,6 +204,34 @@ class AppTests(Meta):
         self.db.commit()
         os.environ["FF_WA_TENANTS"] = str(t)
 
+    def test_locadora_cnpj_validation(self):
+        client = self.client()
+        tenant = self.db.get(ff.Tenant, self.t)
+        other = ff.Tenant(nome="Outra locadora", cnpj="11.222.333/0001-81")
+        tenant.cnpj = "Cadastro antigo"
+        self.db.add(other)
+        self.db.commit()
+        url = "/configuracoes/locadora"
+
+        self.assertIn("Cadastro antigo", client.get(url).get_data(as_text=True))
+        for invalid in ("GUTOS CAR", "11222333000180", "12.ABC.345/01DE-34", "00000000000000"):
+            with self.subTest(invalid=invalid):
+                response = client.post(url, data={"cnpj": invalid, "nome_fantasia": "Mudança"}, follow_redirects=True)
+                self.assertIn("Informe um CNPJ válido", response.get_data(as_text=True))
+                self.assertEqual(tenant.cnpj, "Cadastro antigo")
+                self.assertEqual(tenant.nome, "Locadora")
+
+        for value, expected in (
+            ("11222333000181", "11.222.333/0001-81"),
+            ("12.abc.345/01de-35", "12.ABC.345/01DE-35"),
+            ("", None),
+        ):
+            with self.subTest(value=value):
+                response = client.post(url, data={"cnpj": value}, follow_redirects=True)
+                self.assertIn("Dados e identidade visual da locadora atualizados", response.get_data(as_text=True))
+                self.assertEqual(tenant.cnpj, expected)
+                self.assertEqual(other.cnpj, "11.222.333/0001-81")
+
     def test_portals_contract_inspection(self):
         owner = ff.Investor(tenant_id=self.t, nome="Bruno", telefone="11999990001")
         item = ff.Inspection(
@@ -1110,6 +1138,38 @@ class AppTests(Meta):
         self.assertEqual(portal.get("/portal-motorista/sair", base_url=origin).status_code, 302)
         self.assertIsNone(portal.get_cookie("ff_portal_motorista", path="/portal-motorista"))
         self.assertEqual(ff.PortalLoginSession.query.filter_by(tenant_id=self.t, role="motorista").count(), 0)
+
+    def test_owner_portal_survives_session_cookie_loss_and_logs_out_one_device(self):
+        owner = ff.Investor(tenant_id=self.t, nome="Titular teste")
+        other = ff.Tenant(nome="Outra locadora")
+        self.db.add_all([owner, other])
+        self.db.flush()
+        self.v.investor_id = owner.id
+        foreign = ff.Vehicle(tenant_id=other.id, placa="OUT0001")
+        access = ff.InvestorAccess(
+            tenant_id=self.t, investor_id=owner.id, email="proprietario-sessao@example.invalid",
+            senha=ff.generate_password_hash("senha-de-teste"), ativo=True,
+        )
+        self.db.add_all([access, foreign])
+        self.db.commit()
+        origin = "https://localhost"
+        path = "/portal-proprietario"
+        phone = ff.app.test_client()
+        desktop = ff.app.test_client()
+        for client in (phone, desktop):
+            login = client.post(path + "/entrar", base_url=origin, data={"email": access.email, "senha": "senha-de-teste"})
+            self.assertEqual(login.location, path)
+            cookie = client.get_cookie("ff_portal_proprietario", path=path)
+            self.assertEqual(cookie.max_age, 30 * 24 * 60 * 60)
+            self.assertTrue(cookie.secure and cookie.http_only)
+            client.delete_cookie("session")
+        history = f"{path}/veiculos/{self.v.id}/historico"
+        self.assertEqual(phone.get(history, base_url=origin).status_code, 200)
+        self.assertEqual(phone.get(f"{path}/veiculos/{foreign.id}/historico", base_url=origin).status_code, 404)
+        self.assertEqual(phone.get(path + "/sair", base_url=origin).status_code, 302)
+        self.assertEqual(phone.get(history, base_url=origin).status_code, 302)
+        self.assertEqual(desktop.get(history, base_url=origin).status_code, 200)
+        self.assertEqual(ff.PortalLoginSession.query.filter_by(tenant_id=self.t, role="proprietario").count(), 1)
 
     def test_config_pages(self):
         client = self.client()

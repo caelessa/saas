@@ -48,6 +48,12 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 - Homologação no Render pendente. Abra o histórico do veículo no iPhone, filtre pela data da manutenção e confira um cartão com os comprovantes. Compare com a tela da locadora e com a impressão.
 
 
+## Sessões persistentes dos portais
+- Cada portal usa um cookie próprio e uma sessão revogável no banco, com validade de 30 dias renovada a cada uso. O primeiro acesso depois da atualização exige login para criar a sessão nesse formato.
+- Sair encerra a sessão deste aparelho. Bloquear ou redefinir o acesso encerra todas as sessões da conta do portal. Os vínculos de contrato e veículo são conferidos pelos fluxos existentes.
+- A tabela é criada pelo procedimento de inicialização existente. Antes de publicar, valide a criação da tabela no PostgreSQL de homologação.
+- Homologação móvel: entre nos dois portais, feche e reabra cada app, depois repita após reiniciar o celular. Confirme Sair, bloqueio, redefinição de senha e persistência de sessão sem acesso a veículos fora do vínculo atual.
+
 ## Baixa de cobrança após encerramento
 - A confirmação de cobrança existente aceita contrato encerrado ou finalizado, com escopo da locadora e preservação do comprovante. A baixa é idempotente para o mesmo registro e cancela lembretes pendentes da competência. Sem migração.
 - Em homologação no Render, confirme o pagamento da cobrança de teste de R$ 900 do contrato encerrado. Confira status Pago e comprovante, permanência do contrato encerrado, redução de R$ 900 no saldo em aberto e aumento único de R$ 900 em Recebimentos.
@@ -66,8 +72,13 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 - Teste local com duas locadoras (São Paulo e Manaus) aprovado nas duas telas, incluindo a mudança de data em solicitação pendente.
 - Reteste no Render: confira o horário do envio na confirmação do motorista e em Quilometragens.
 
-## Sessões persistentes dos portais
-- Cada portal usa um cookie próprio e uma sessão revogável no banco, com validade de 30 dias renovada a cada uso. O primeiro acesso depois da atualização exige login para criar a sessão nesse formato.
-- Sair encerra a sessão deste aparelho. Bloquear ou redefinir o acesso encerra todas as sessões da conta do portal. Os vínculos de contrato e veículo são conferidos pelos fluxos existentes.
-- A tabela é criada pelo procedimento de inicialização existente. Antes de publicar, valide a criação da tabela no PostgreSQL de homologação.
-- Homologação móvel: entre nos dois portais, feche e reabra cada app, depois repita após reiniciar o celular. Confirme Sair, bloqueio, redefinição de senha e persistência de sessão sem acesso a veículos fora do vínculo atual.
+## Controle de troca de óleo na apresentação pública
+- A página Conheça destaca o próximo serviço por quilometragem e os avisos automáticos pelo WhatsApp. Duas perguntas explicam o cadastro do plano e o aviso ao motorista vinculado.
+
+## Lista de troca de óleo
+- Em Manutenções → Troca de óleo, use os filtros de proprietário e situação separadamente ou em conjunto. Sem configuração inclui veículos com o controle desativado ou o plano incompleto.
+- Teste local com duas locadoras cobriu os filtros, a configuração de um veículo e o retorno à lista. Em homologação, confirme que um veículo sai da lista filtrada após salvar os dados do plano.
+
+
+## CNPJ da locadora
+Em homologação, tente salvar texto livre como CNPJ e confirme a mensagem de erro. Preencha um CNPJ de teste válido e confirme o valor formatado. Esvazie o campo e confira que o cadastro aceita a ausência do documento.

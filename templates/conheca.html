@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Gerencie sua locadora com o Frota Fácil e programe solicitações de KM, vistorias e lembretes de cobrança pelo WhatsApp oficial.">
-  <title>Frota Fácil | Gestão para locadoras de veículos</title>
+  <meta name="description" content="Frota Fácil é uma plataforma de gestão para locadoras de veículos, com contratos, manutenções, cobranças e automações pelo WhatsApp oficial.">
+  <title>Frota Fácil | Plataforma de gestão para locadoras</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='conheca.css') }}">
 </head>
 <body>
@@ -28,7 +28,7 @@
       <div class="wrap hero-inner">
         <div>
           <h1>O dia a dia da sua locadora em um só lugar</h1>
-          <p>Programe solicitações de KM, vistorias e lembretes de cobrança pelo <strong>WhatsApp oficial do Frota Fácil</strong>. Acompanhe veículos, contratos e manutenções no mesmo sistema.</p>
+          <p>Gerencie veículos, contratos e manutenções em uma única plataforma. Programe solicitações de KM, vistorias e lembretes de cobrança pelo <strong>WhatsApp oficial do Frota Fácil</strong>.</p>
           <div class="actions">
             {% if demo_url %}
             <a class="button primary" href="{{ demo_url }}">Solicitar demonstração <span aria-hidden="true">↗</span></a>
@@ -42,7 +42,7 @@
           <div class="preview-heading"><span>Rotina da locadora</span><span class="preview-label">Exemplo</span></div>
           <ul>
             <li><span class="step-icon" aria-hidden="true">01</span><span><strong>Entregar o veículo</strong><small>Contrato e vistoria de saída</small></span></li>
-            <li><span class="step-icon" aria-hidden="true">02</span><span><strong>Acompanhar a locação</strong><small>KM, manutenção e cobranças</small></span></li>
+            <li><span class="step-icon" aria-hidden="true">02</span><span><strong>Acompanhar a locação</strong><small>KM, troca de óleo e cobranças</small></span></li>
             <li><span class="step-icon" aria-hidden="true">03</span><span><strong>Conferir os pagamentos</strong><small>Comprovantes e repasses</small></span></li>
           </ul>
         </div>
@@ -55,7 +55,7 @@
         <article><h3>Frota e contratos</h3><p>Cadastre veículos e motoristas, organize documentos e acompanhe seus contratos da geração à assinatura.</p></article>
         <article><h3>Mensagens automáticas por WhatsApp</h3><p>Escolha quais envios automatizar e acompanhe a entrega. O motorista recebe os links e pode informar o KM ou enviar as fotos da vistoria pelo celular.</p></article>
         <article><h3>Cobranças semanais</h3><p>Confira valores, KM excedente e comprovantes. Registre baixas e acompanhe os pagamentos pendentes.</p></article>
-        <article><h3>Manutenções</h3><p>Programe serviços por data ou quilometragem e acompanhe custos, alertas e comprovantes.</p></article>
+        <article><h3>Manutenções e troca de óleo</h3><p>Acompanhe a próxima troca de óleo por quilometragem e configure avisos automáticos ao motorista pelo WhatsApp. Programe outros serviços e reúna custos e comprovantes por veículo.</p></article>
         <article><h3>Portal do motorista</h3><p>O motorista consulta contratos, pendências e documentos disponibilizados pela locadora.</p></article>
         <article><h3>Portal do proprietário</h3><p>O proprietário acompanha seus veículos vinculados, repasses e indicadores de rentabilidade.</p></article>
       </div>
@@ -64,8 +64,8 @@
     <section id="assistente" class="assistant-section">
       <div class="wrap assistant-inner">
         <div>
-          <h2>Pergunte ao assistente do Frota Fácil</h2>
-          <p>Quer saber se o sistema atende à sua operação? Tire dúvidas sobre os recursos.</p>
+          <h2>Pergunte ao assistente de IA do Frota Fácil</h2>
+          <p>Tire dúvidas sobre os recursos da plataforma e como eles funcionam na rotina da sua locadora.</p>
         </div>
         <div class="assistant-card">
           {% if assistente_disponivel %}
@@ -104,6 +104,14 @@
         <p>Em <strong>Manutenções</strong>, selecione o veículo e registre um serviço já realizado ou agende uma manutenção por data ou quilometragem. Você pode acompanhar os alertas, registrar a conclusão e consultar o histórico de cada veículo.</p>
       </details>
       <details>
+        <summary>Como controlo a próxima troca de óleo de cada veículo?</summary>
+        <p>Em <strong>Manutenções → Troca de óleo</strong>, selecione um veículo e informe o KM da última troca, o intervalo entre trocas e com quantos quilômetros de antecedência você quer ser avisado. O Frota Fácil calcula a próxima troca e mostra quantos quilômetros faltam ou quanto o veículo já passou do limite. Use os filtros de proprietário e situação para localizar os planos pendentes.</p>
+      </details>
+      <details>
+        <summary>O motorista recebe um lembrete automático para trocar o óleo?</summary>
+        <p>Sim. Com o WhatsApp configurado e os <strong>Alertas operacionais</strong> ativados, o Frota Fácil pode avisar o motorista vinculado quando a troca estiver próxima ou vencida. O aviso informa a quilometragem atual e a prevista para a troca.</p>
+      </details>
+      <details>
         <summary>Posso avisar o motorista pelo WhatsApp?</summary>
         <p>Sim. Ao agendar uma manutenção, você pode enviar uma confirmação pelo WhatsApp ao motorista vinculado ao veículo. Se houver data de agendamento, também pode programar um lembrete para um dia antes. Os envios dependem da configuração do WhatsApp da locadora.</p>
       </details>
@@ -127,7 +135,7 @@
       <strong>Frota Fácil</strong>
       <div class="footer-links">
         {% if demo_url %}<a href="{{ demo_url }}">Solicitar demonstração</a>{% endif %}
-        <a href="{{ url_for('entrar') }}">Entrar no sistema</a>
+        <a href="{{ url_for('entrar') }}">Entrar na plataforma</a>
       </div>
     </div>
   </footer>

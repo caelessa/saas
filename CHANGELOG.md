@@ -1,7 +1,16 @@
 # Changelog
 
-## Sessões dos portais do motorista e do proprietário
-- O acesso permanece ativo por 30 dias de inatividade. Sair encerra a sessão do aparelho, e bloquear o acesso ou alterar a senha encerra as sessões daquele acesso.
+## Validação do CNPJ da locadora
+- O cadastro confere formato e dígitos verificadores de CNPJs numéricos e alfanuméricos antes de salvar. O campo é opcional.
+
+## Apresentação da plataforma Frota Fácil
+- A página Conheça apresenta o Frota Fácil como plataforma de gestão e destaca o assistente de IA.
+
+## Controle de troca de óleo por proprietário
+- Manutenções ganha uma tela própria para conferir e configurar as trocas de óleo, com filtros combináveis por proprietário e veículos sem configuração.
+
+## Controle de troca de óleo na página Conheça
+- A apresentação destaca o controle de troca de óleo por veículo. A FAQ explica como definir o intervalo e configurar avisos automáticos pelo WhatsApp.
 
 ## Horário das solicitações de quilometragem
 - A confirmação do motorista e o histórico da locadora exibem a data e o horário no fuso da locadora. Os horários continuam armazenados em UTC.
@@ -104,6 +113,9 @@
 ## Solicitação de KM pela tela de Quilometragens
 - A tela de Quilometragens permite escolher o veículo e enviar a solicitação de KM por WhatsApp. Usa o motorista do contrato ou permite seleção manual quando não houver vínculo.
 - Checklist de homologação: enviar a um motorista de teste, abrir o link e conferir a leitura e a foto no histórico. Conferir também o envio pela tela de Veículos.
+
+## Sessões dos portais do motorista e do proprietário
+- O acesso permanece ativo por 30 dias de inatividade. Sair encerra a sessão do aparelho, e bloquear o acesso ou alterar a senha encerra as sessões daquele acesso.
 
 ## RC 2.6B.3.2 — WhatsApp central
 - Revisão do PR 1. Fila de cobrança e KM revalidada, itens históricos ambíguos preservados para revisão e lembretes válidos até o horário da manutenção. Testes de atraso, concorrência e vencimentos.
