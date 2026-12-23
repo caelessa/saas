@@ -128,6 +128,7 @@ WhatsApp: `/integracoes`, `/webhooks/whatsapp`, `MessageQueue`, `MessageEvent`. 
 
 ## DATA-02 e KM-02
 O histórico do proprietário trata a vigência como data civil e eventos STATUS_ALTERADO legados como horário de São Paulo, convertendo-os para o fuso da locadora na apresentação. O cálculo de novas cobranças mantém o valor base se faltarem leituras válidas ou se o zero inicial tiver origem automática. Os lançamentos e mensagens já gerados preservam os seus valores; não há migração.
+- A prévia e a nova cobrança também exigem conferência se houver excedente calculado de uma base automática e o último KM via link ainda estiver vinculado à leitura substituída de uma vistoria intermediária. O sistema conserva a vistoria e as leituras e aguarda uma referência válida para o período.
 
 ## 9. Backup e recuperação de desastre
 
