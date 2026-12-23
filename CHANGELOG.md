@@ -1,5 +1,11 @@
 # Changelog
 
+## Horário de geração do histórico impresso
+- O rodapé da impressão no Portal do Proprietário mostra o horário de geração no fuso da locadora.
+
+## Conferência de KM após substituição da leitura de vistoria
+- Se um envio por link substituiu a leitura de uma vistoria intermediária e o excedente depende de uma base automática, a prévia sinaliza “Base de KM a conferir”. Novas cobranças usam somente o aluguel.
+
 ## Contato por e-mail na página Conheça
 - O botão “Solicitar demonstração” no topo e o atalho com o mesmo nome no rodapé abrem um e-mail. O endereço fica visível no rodapé e o WhatsApp continua disponível quando configurado.
 
