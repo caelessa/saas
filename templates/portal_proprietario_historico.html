@@ -58,10 +58,10 @@ h1,h2,h3{margin-top:0}.brand{color:#64748b;font-size:.9rem}.docs{margin-top:10px
 </div>
 <div class="timeline">
 {% for item in timeline %}
-<div class="item" data-tipo="{{item.tipo}}" data-data="{{item.data|sp_datetime('%Y-%m-%d') if item.data else ''}}" data-docs="{{'sim' if item.tipo == 'Manutenção' and item.maintenance_id and documentos_manutencao.get(item.maintenance_id) else 'nao'}}">
+<div class="item" data-tipo="{{item.tipo}}" data-data="{{item.data|sp_datetime('%Y-%m-%d', tenant.id) if item.data else ''}}" data-docs="{{'sim' if item.tipo == 'Manutenção' and item.maintenance_id and documentos_manutencao.get(item.maintenance_id) else 'nao'}}">
 <div class="item-head">
 <div><span class="badge">{{item.tipo}}</span> <strong>{{item.titulo}}</strong></div>
-<div class="date">{{item.data|sp_datetime('%d/%m/%Y' if item.tipo == 'Manutenção' else '%d/%m/%Y %H:%M')}}</div>
+<div class="date">{{item.data|sp_datetime('%d/%m/%Y' if item.data_civil or item.tipo == 'Manutenção' else '%d/%m/%Y %H:%M', tenant.id)}}</div>
 </div>
 {% if item.descricao %}<div class="desc">{{item.descricao}}</div>{% endif %}
 {% if item.tipo == 'Manutenção' and item.maintenance_id and documentos_manutencao.get(item.maintenance_id) %}

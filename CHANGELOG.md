@@ -1,7 +1,13 @@
 # Changelog
 
+## Quilometragem obrigatória no cadastro de veículo
+- O cadastro manual e a confirmação de CRLV-e exigem a leitura atual do painel. Zero informado explicitamente é aceito. Campo vazio não gera leitura no histórico.
+
 ## Validação do CNPJ da locadora
 - O cadastro confere formato e dígitos verificadores de CNPJs numéricos e alfanuméricos antes de salvar. O campo é opcional.
+
+## Validação do CPF de motoristas
+- Cadastro manual, confirmação da CNH e alteração de CPF validam os dígitos verificadores e impedem duplicidade na mesma locadora, com ou sem pontuação.
 
 ## Apresentação da plataforma Frota Fácil
 - A página Conheça apresenta o Frota Fácil como plataforma de gestão e destaca o assistente de IA.
@@ -11,6 +17,13 @@
 
 ## Controle de troca de óleo na página Conheça
 - A apresentação destaca o controle de troca de óleo por veículo. A FAQ explica como definir o intervalo e configurar avisos automáticos pelo WhatsApp.
+
+## Homologação de datas do portal e KM excedente
+- O histórico do proprietário usa a data civil de início do contrato e corrige o fuso dos eventos de status do veículo, inclusive na impressão.
+- Uma base de KM zerada gerada automaticamente fica pendente de conferência. A geração de novas cobranças usa apenas o aluguel até haver duas leituras válidas. Zero de uma leitura real continua elegível.
+
+## Relatório do veículo no Portal do Proprietário
+- A participação sobre cobranças baixadas usa o mesmo rótulo do resumo do portal. O relatório oferece acesso ao extrato de repasses.
 
 ## Horário das solicitações de quilometragem
 - A confirmação do motorista e o histórico da locadora exibem a data e o horário no fuso da locadora. Os horários continuam armazenados em UTC.

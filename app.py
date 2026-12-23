@@ -1495,6 +1495,25 @@ def dashboard():
   alertas=system_alerts,oil_status=oil_status,receita_mensal=receita_mensal,
   receita_inicio=inicio_receitas.isoformat(),receita_fim=hoje.isoformat())
 
+def cpf_motorista_valido(cpf):
+ if not re.fullmatch(r'(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})',cpf):
+  return False
+ digitos=[int(digito) for digito in re.sub(r'[^0-9]','',cpf)]
+ if len(set(digitos))==1:
+  return False
+ for tamanho in (9,10):
+  total=sum(digito*peso for digito,peso in zip(digitos[:tamanho],range(tamanho+1,1,-1)))
+  if (total*10 % 11) % 10 != digitos[tamanho]:
+   return False
+ return True
+
+def motorista_com_cpf(tenant_id,cpf,excluir_id=None):
+ digitos=re.sub(r'[^0-9]','',cpf)
+ candidatos=db.session.query(Driver.id,Driver.cpf).filter(Driver.tenant_id==tenant_id,Driver.cpf.isnot(None))
+ if excluir_id is not None:
+  candidatos=candidatos.filter(Driver.id!=excluir_id)
+ return next((id for id,valor in candidatos.order_by(Driver.id) if re.sub(r'[^0-9]','',valor)==digitos),None)
+
 @app.route('/motoristas',methods=['GET','POST'])
 @login_required
 def motoristas():
@@ -1510,7 +1529,24 @@ def motoristas():
    flash(f'Telefone inválido no campo {telefone_invalido}. Informe DDD + número; o Frota Fácil acrescenta o código do Brasil automaticamente.','danger')
    return redirect(url_for('motoristas'))
   vals.update(telefones)
-  d=Driver(tenant_id=tid(),**vals)
+  cpf=(vals['cpf'] or '').strip()
+  if cpf and not cpf_motorista_valido(cpf):
+   flash('Informe um CPF válido para o motorista.','danger')
+   if request.form.get('_documento_temp_key'):
+    return render_template('confirmar_motorista.html',dados={k:v or '' for k,v in vals.items()},
+     documento_temp_key=request.form.get('_documento_temp_key'),
+     documento_nome=request.form.get('_documento_nome'),documento_mimetype=request.form.get('_documento_mimetype')),400
+   return redirect(url_for('motoristas'))
+  tenant_id=tid()
+  if cpf:
+   # Serializa as alterações de CPF da mesma locadora até o commit.
+   Tenant.query.filter_by(id=tenant_id).with_for_update().first_or_404()
+   existente_id=motorista_com_cpf(tenant_id,cpf)
+   if existente_id is not None:
+    flash('Este CPF já está cadastrado nesta locadora. Confira o cadastro existente.','warning')
+    return redirect(url_for('editar_motorista',id=existente_id))
+  vals['cpf']=cpf or None
+  d=Driver(tenant_id=tenant_id,**vals)
   db.session.add(d)
   try:
    db.session.flush()
@@ -1546,8 +1582,11 @@ def motoristas():
 @app.route('/motoristas/<int:id>/editar',methods=['GET','POST'])
 @login_required
 def editar_motorista(id):
- d=Driver.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ tenant_id=tid()
+ query=Driver.query.filter_by(id=id,tenant_id=tenant_id)
  if request.method=='POST':
+  Tenant.query.filter_by(id=tenant_id).with_for_update().first_or_404()
+  d=query.first_or_404()
   campos=['nome','cpf','rg','numero_cnh','categoria','data_nascimento','validade_cnh','telefone','telefone2','contato2_nome','contato2_parentesco','telefone3','contato3_nome','contato3_parentesco','email','endereco','logradouro','numero_endereco','complemento','bairro','cidade','uf','cep','status']
   vals={campo:request.form.get(campo) for campo in campos}
   telefones,telefone_invalido=normalizar_telefones_form({
@@ -1557,12 +1596,23 @@ def editar_motorista(id):
   })
   if telefone_invalido:
    flash(f'Telefone inválido no campo {telefone_invalido}. Informe DDD + número; o Frota Fácil acrescenta o código do Brasil automaticamente.','danger')
-   return redirect(url_for('editar_motorista',id=d.id))
+   return redirect(url_for('editar_motorista',id=id))
   vals.update(telefones)
+  cpf=(vals['cpf'] or '').strip()
+  if cpf==(d.cpf or '').strip():
+   vals['cpf']=d.cpf
+  elif cpf and not cpf_motorista_valido(cpf):
+   flash('Informe um CPF válido para o motorista.','danger')
+   return redirect(url_for('editar_motorista',id=id))
+  elif cpf and motorista_com_cpf(tenant_id,cpf,excluir_id=id) is not None:
+   flash('Este CPF já está cadastrado para outro motorista nesta locadora.','warning')
+   return redirect(url_for('editar_motorista',id=id))
+  else:
+   vals['cpf']=cpf or None
   for campo,valor in vals.items():
    setattr(d,campo,valor)
   db.session.commit(); flash('Motorista atualizado com sucesso.','success'); return redirect(url_for('motoristas'))
- return render_template('editar_motorista.html',d=d)
+ return render_template('editar_motorista.html',d=query.first_or_404())
 
 @app.route('/motoristas/importar',methods=['POST'])
 @login_required
@@ -3134,15 +3184,20 @@ def _dados_historico_portal_proprietario(vehicle):
     if conclusoes[chave]:
      conclusoes[chave]-=1
      continue
+  horario=x.criado_em
+  # As transições de estado do veículo gravam horário de São Paulo sem fuso.
+  if horario and x.evento=='STATUS_ALTERADO' and horario.tzinfo is None:
+   horario=horario.replace(tzinfo=SAO_PAULO_TZ)
   timeline.append({
-   'data':x.criado_em,'tipo':'Ocorrência','titulo':x.evento or 'Evento do veículo',
+   'data':horario,'tipo':'Ocorrência','titulo':x.evento or 'Evento do veículo',
    'descricao':x.descricao or '', 'km':None
   })
  for x in contratos:
-  try: dt=datetime.strptime(x.data_inicio,'%Y-%m-%d') if x.data_inicio else x.criado_em
-  except Exception: dt=x.criado_em
+  try: inicio=date.fromisoformat(x.data_inicio) if x.data_inicio else None
+  except (TypeError,ValueError): inicio=None
   timeline.append({
-   'data':dt,'tipo':'Contrato','titulo':x.numero_contrato or f'Contrato #{x.id}',
+   'data':inicio or x.criado_em,'data_civil':inicio is not None,
+   'tipo':'Contrato','titulo':x.numero_contrato or f'Contrato #{x.id}',
    'descricao':f"Motorista: {x.driver.nome if x.driver else '-'} · Status: {x.status or '-'}",
    'km':None
   })
@@ -3163,6 +3218,8 @@ def _dados_historico_portal_proprietario(vehicle):
   if valor and not isinstance(valor,datetime):
    # Data civil entra na ordenação à meia-noite local, sem ganhar hora na tela.
    return datetime.combine(valor,datetime.min.time(),tzinfo=zone).astimezone(timezone.utc).replace(tzinfo=None)
+  if valor and valor.tzinfo is not None:
+   return valor.astimezone(timezone.utc).replace(tzinfo=None)
   return valor or datetime.min
  timeline.sort(key=ordem,reverse=True)
  return {
@@ -3274,10 +3331,14 @@ def veiculos():
   if veiculo_dup:
    flash(mensagem_duplicidade_veiculo(campo_dup,veiculo_dup),'danger')
    return redirect(url_for('veiculos'))
+  km_informado=(request.form.get('km_atual') or '').strip()
+  if not re.fullmatch(r'[0-9]{1,10}',km_informado) or int(km_informado)>2_147_483_647:
+   flash('Informe a quilometragem atual do painel em quilômetros inteiros. Digite 0 apenas se o painel marcar zero.','danger')
+   return redirect(url_for('veiculos'))
   investor_id=request.form.get('investor_id',type=int)
   if request.form.get('investor_id') and (not investor_id or not Investor.query.filter_by(id=investor_id,tenant_id=tid()).first()):
    flash('Proprietário inválido.','danger'); return redirect(url_for('veiculos'))
-  v=Vehicle(tenant_id=tid(),**vals,km_atual=int(request.form.get('km_atual') or 0),investor_id=investor_id,valor_repasse=request.form.get('valor_repasse') or 0,limite_km=request.form.get('limite_km') or None,valor_km_excedente=request.form.get('valor_km_excedente') or 0,controlar_oleo=bool(request.form.get('controlar_oleo')),ultima_troca_oleo_km=request.form.get('ultima_troca_oleo_km') or None,intervalo_oleo_km=request.form.get('intervalo_oleo_km') or 10000,alerta_oleo_km=request.form.get('alerta_oleo_km') or 100)
+  v=Vehicle(tenant_id=tid(),**vals,km_atual=int(km_informado),investor_id=investor_id,valor_repasse=request.form.get('valor_repasse') or 0,limite_km=request.form.get('limite_km') or None,valor_km_excedente=request.form.get('valor_km_excedente') or 0,controlar_oleo=bool(request.form.get('controlar_oleo')),ultima_troca_oleo_km=request.form.get('ultima_troca_oleo_km') or None,intervalo_oleo_km=request.form.get('intervalo_oleo_km') or 10000,alerta_oleo_km=request.form.get('alerta_oleo_km') or 100)
   # RC 1.0.15: o cadastro antes chamado Investidor passa a ser a fonte do Proprietário do veículo.
   if v.investor_id:
    proprietario=Investor.query.filter_by(id=v.investor_id,tenant_id=tid()).first()
@@ -6947,7 +7008,7 @@ def calcular_cobranca_semanal(contract):
  info={
   'valor_base':valor_base,'total':total,'km_periodo':None,'limite_km':contract.limite_km,
   'km_excedente':0,'valor_excesso':Decimal('0'),'valor_excesso_teorico':Decimal('0'),
-  'tem_historico_km':False,'usa_excesso':False,'tem_excesso':False,
+  'tem_historico_km':False,'usa_excesso':False,'tem_excesso':False,'base_km_pendente':False,
  }
  if not contract.vehicle_id or not contract.limite_km or not contract.valor_km_excedente:
   return info
@@ -6955,13 +7016,19 @@ def calcular_cobranca_semanal(contract):
  # ou motorista anterior no mesmo veículo.
  leituras=_ultimas_leituras_km(contract.vehicle_id,2,contract.tenant_id,contract.id)
  if len(leituras)<2:
+  info['base_km_pendente']=True
   return info
  atual,anterior=leituras[0],leituras[1]
+ km_atual,km_anterior=atual.km,anterior.km
+ base_zerada_sintetica=km_anterior==0 and anterior.origem in ('Base da solicitação','Base do contrato')
+ if km_atual is None or km_anterior is None or not 0<=km_anterior<=km_atual or base_zerada_sintetica:
+  info['base_km_pendente']=True
+  return info
  agora=agora_sao_paulo_naive()
  data_atual=_as_sao_paulo(atual.data).replace(tzinfo=None) if atual.data else None
  if data_atual and (agora-data_atual)>timedelta(days=10):
   return info
- km_periodo=max(0,int(atual.km or 0)-int(anterior.km or 0))
+ km_periodo=km_atual-km_anterior
  info['tem_historico_km']=True
  info['km_periodo']=km_periodo
  excedente=max(0,km_periodo-int(contract.limite_km or 0))
