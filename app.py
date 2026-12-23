@@ -2546,11 +2546,14 @@ def portal_motorista():
  pendentes=sum(Decimal(str(a.total_amount or 0)) for a in current_audits if (a.payment_status or '').upper()!='PAGO')
  km_requests=MileageRequest.query.filter_by(tenant_id=tenant_id,driver_id=driver_id).order_by(MileageRequest.sent_at.desc()).limit(30).all()
  inspections=Inspection.query.filter_by(tenant_id=tenant_id,driver_id=driver_id).order_by(Inspection.requested_at.desc()).limit(30).all()
- # Manutenções só podem ser exibidas para veículos vinculados a contratos
- # atuais deste motorista. Usar vehicle_ids aqui também incluiria veículos de
- # contratos cancelados ou encerrados e exporia compromissos que já não lhe
- # pertencem.
- maintenances=Maintenance.query.filter(Maintenance.tenant_id==tenant_id,Maintenance.vehicle_id.in_(list(active_vehicle_ids))).order_by(Maintenance.id.desc()).limit(30).all() if active_vehicle_ids else []
+ # Um contrato legado pode permanecer aberto após a troca de motorista.
+ maintenance_vehicles=Vehicle.query.filter(
+  Vehicle.tenant_id==tenant_id,Vehicle.id.in_(active_vehicle_ids),
+  or_(Vehicle.current_driver_id.is_(None),Vehicle.current_driver_id==driver_id),
+  or_(Vehicle.current_contract_id.is_(None),Vehicle.current_contract_id.in_(active_contract_ids)),
+ ).all() if active_vehicle_ids else []
+ maintenance_vehicle_ids={v.id for v in maintenance_vehicles}
+ maintenances=Maintenance.query.filter(Maintenance.tenant_id==tenant_id,Maintenance.vehicle_id.in_(maintenance_vehicle_ids)).order_by(Maintenance.id.desc()).limit(30).all() if maintenance_vehicle_ids else []
 
  # CRLV-e: somente documentos ativos dos veículos vinculados a contratos atuais
  # do motorista. Mantemos apenas o CRLV mais recente por veículo.
@@ -2583,9 +2586,9 @@ def portal_motorista():
    'atual':bool(c and c.id in active_contract_ids),
   }
  pendencias=[]
- if active_vehicle_ids:
-  scheduled_oil={m.vehicle_id for m in Maintenance.query.filter(Maintenance.tenant_id==tenant_id,Maintenance.vehicle_id.in_(active_vehicle_ids),Maintenance.status=='Ativa').all() if _is_oil_service(m.tipo) and (m.proxima_data or m.data)}
-  for v in Vehicle.query.filter(Vehicle.tenant_id==tenant_id,Vehicle.id.in_(active_vehicle_ids)).all():
+ if maintenance_vehicle_ids:
+  scheduled_oil={m.vehicle_id for m in Maintenance.query.filter(Maintenance.tenant_id==tenant_id,Maintenance.vehicle_id.in_(maintenance_vehicle_ids),Maintenance.status=='Ativa').all() if _is_oil_service(m.tipo) and (m.proxima_data or m.data)}
+  for v in maintenance_vehicles:
    oil=oil_status(v)
    if oil['state'] in {'warning','overdue'} and v.id not in scheduled_oil:
     pendencias.append({'tipo':'Troca de óleo necessária','texto':f"{v.placa} · {oil['label']} · Próxima troca: {oil['next_km']:,} km. Entre em contato com a locadora.".replace(',','.'),'url':None})
