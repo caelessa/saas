@@ -8,11 +8,13 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from io import BytesIO
 from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import requests
+from flask import g
 from services.communication_service import CommunicationError, CommunicationService
 from services.whatsapp_catalog import CATALOG
 
@@ -203,6 +205,70 @@ class AppTests(Meta):
         self.db.add_all([self.d, self.v, self.c])
         self.db.commit()
         os.environ["FF_WA_TENANTS"] = str(t)
+
+    def test_motorista_cpf_duplicado_no_cadastro_manual_e_cnh(self):
+        client = self.client()
+        tenant_id, driver_id, contract_id = self.t, self.d.id, self.c.id
+        self.d.cpf = "529.982.247-25"
+        self.db.commit()
+        edit_url = f"/motoristas/{driver_id}/editar"
+
+        response = client.post("/motoristas", data={"nome": "Duplicado", "cpf": "52998224725"})
+        self.assertEqual(response.location, edit_url)
+        with patch.object(ff, "storage") as storage, patch.object(ff, "extract_text"), patch.object(
+            ff, "parse_cnh", return_value={"nome": "Importada", "cpf": "52998224725"}
+        ):
+            response = client.post("/motoristas/importar", data={"arquivo": (BytesIO(b"teste"), "cnh.pdf")})
+            self.assertIn('value="52998224725"', response.get_data(as_text=True))
+            temp_key = storage.upload.call_args.args[1]
+            dados = {"nome": "Importada", "_documento_temp_key": temp_key}
+            response = client.post("/motoristas", data={**dados, "cpf": "52998224724"})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(temp_key, response.get_data(as_text=True))
+            response = client.post("/motoristas", data={**dados, "cpf": "52998224725"})
+            self.assertEqual(response.location, edit_url)
+            storage.download.assert_not_called()
+
+        self.assertEqual(ff.Driver.query.filter_by(tenant_id=tenant_id).count(), 1)
+        self.assertEqual(ff.Document.query.filter_by(tenant_id=tenant_id).count(), 0)
+        self.assertEqual(self.db.get(ff.Driver, driver_id).nome, "Ana")
+        self.assertEqual(self.db.get(ff.Contract, contract_id).driver_id, driver_id)
+
+        outra_locadora = ff.Tenant(nome="Outra locadora")
+        self.db.add(outra_locadora)
+        self.db.commit()
+        self.t = outra_locadora.id
+        outro_cliente = self.client()
+        g.pop("_login_user", None)
+        response = outro_cliente.post("/motoristas", data={"nome": "Outro cadastro", "cpf": "52998224725"})
+        self.assertEqual(response.location, "/motoristas")
+        self.assertEqual(ff.Driver.query.filter_by(tenant_id=self.t).one().cpf, "52998224725")
+        self.assertEqual(outro_cliente.post(edit_url, data={"cpf": "52998224725"}).status_code, 404)
+
+    def test_motorista_cpf_valida_alteracoes_e_preserva_cadastros_antigos(self):
+        client = self.client()
+        self.d.cpf = "CPF antigo"
+        outro = ff.Driver(tenant_id=self.t, nome="Outro", cpf="52998224725")
+        self.db.add(outro)
+        self.db.commit()
+        edit_url = f"/motoristas/{self.d.id}/editar"
+        response = client.post(edit_url, data={"nome": "Ana Atualizada", "cpf": "CPF antigo"})
+        self.assertEqual(response.location, "/motoristas")
+        self.assertEqual(self.d.nome, "Ana Atualizada")
+        self.assertEqual(self.d.cpf, "CPF antigo")
+
+        for cpf in ("529.982.247-25", "52998224724", "11111111111", "529 982 247 25"):
+            with self.subTest(cpf=cpf):
+                response = client.post(edit_url, data={"nome": "Mudança indevida", "cpf": cpf})
+                self.assertEqual(response.location, edit_url)
+                self.assertEqual(self.d.nome, "Ana Atualizada")
+
+        response = client.post(edit_url, data={"nome": self.d.nome, "cpf": "123.456.789-09"})
+        self.assertEqual(response.location, "/motoristas")
+        self.assertEqual(self.d.cpf, "123.456.789-09")
+        response = client.post("/motoristas", data={"nome": "Sem CPF", "cpf": ""})
+        self.assertEqual(response.location, "/motoristas")
+        self.assertIsNone(ff.Driver.query.filter_by(tenant_id=self.t, nome="Sem CPF").one().cpf)
 
     def test_locadora_cnpj_validation(self):
         client = self.client()

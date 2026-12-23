@@ -76,3 +76,8 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 
 ## CNPJ da locadora
 Em homologação, tente salvar texto livre como CNPJ e confirme a mensagem de erro. Preencha um CNPJ de teste válido e confirme o valor formatado. Esvazie o campo e confira que o cadastro aceita a ausência do documento.
+
+## CAD-02 — CPF de motoristas
+- Em homologação, tente cadastrar o mesmo CPF com e sem pontuação, pelo formulário e pela confirmação da CNH. Confira o redirecionamento ao cadastro existente e os vínculos com contrato e documentos.
+- Na edição, tente trocar o CPF pelo de outro motorista da mesma locadora. Confira que a tentativa é recusada e que alterações nos outros campos de um cadastro antigo continuam possíveis.
+- Em uma segunda locadora de teste, confirme que o mesmo CPF pode ser cadastrado. A homologação real e a validação de concorrência no PostgreSQL ficam pendentes.

@@ -1495,6 +1495,25 @@ def dashboard():
   alertas=system_alerts,oil_status=oil_status,receita_mensal=receita_mensal,
   receita_inicio=inicio_receitas.isoformat(),receita_fim=hoje.isoformat())
 
+def cpf_motorista_valido(cpf):
+ if not re.fullmatch(r'(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})',cpf):
+  return False
+ digitos=[int(digito) for digito in re.sub(r'[^0-9]','',cpf)]
+ if len(set(digitos))==1:
+  return False
+ for tamanho in (9,10):
+  total=sum(digito*peso for digito,peso in zip(digitos[:tamanho],range(tamanho+1,1,-1)))
+  if (total*10 % 11) % 10 != digitos[tamanho]:
+   return False
+ return True
+
+def motorista_com_cpf(tenant_id,cpf,excluir_id=None):
+ digitos=re.sub(r'[^0-9]','',cpf)
+ candidatos=db.session.query(Driver.id,Driver.cpf).filter(Driver.tenant_id==tenant_id,Driver.cpf.isnot(None))
+ if excluir_id is not None:
+  candidatos=candidatos.filter(Driver.id!=excluir_id)
+ return next((id for id,valor in candidatos.order_by(Driver.id) if re.sub(r'[^0-9]','',valor)==digitos),None)
+
 @app.route('/motoristas',methods=['GET','POST'])
 @login_required
 def motoristas():
@@ -1510,7 +1529,24 @@ def motoristas():
    flash(f'Telefone inválido no campo {telefone_invalido}. Informe DDD + número; o Frota Fácil acrescenta o código do Brasil automaticamente.','danger')
    return redirect(url_for('motoristas'))
   vals.update(telefones)
-  d=Driver(tenant_id=tid(),**vals)
+  cpf=(vals['cpf'] or '').strip()
+  if cpf and not cpf_motorista_valido(cpf):
+   flash('Informe um CPF válido para o motorista.','danger')
+   if request.form.get('_documento_temp_key'):
+    return render_template('confirmar_motorista.html',dados={k:v or '' for k,v in vals.items()},
+     documento_temp_key=request.form.get('_documento_temp_key'),
+     documento_nome=request.form.get('_documento_nome'),documento_mimetype=request.form.get('_documento_mimetype')),400
+   return redirect(url_for('motoristas'))
+  tenant_id=tid()
+  if cpf:
+   # Serializa as alterações de CPF da mesma locadora até o commit.
+   Tenant.query.filter_by(id=tenant_id).with_for_update().first_or_404()
+   existente_id=motorista_com_cpf(tenant_id,cpf)
+   if existente_id is not None:
+    flash('Este CPF já está cadastrado nesta locadora. Confira o cadastro existente.','warning')
+    return redirect(url_for('editar_motorista',id=existente_id))
+  vals['cpf']=cpf or None
+  d=Driver(tenant_id=tenant_id,**vals)
   db.session.add(d)
   try:
    db.session.flush()
@@ -1546,8 +1582,11 @@ def motoristas():
 @app.route('/motoristas/<int:id>/editar',methods=['GET','POST'])
 @login_required
 def editar_motorista(id):
- d=Driver.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ tenant_id=tid()
+ query=Driver.query.filter_by(id=id,tenant_id=tenant_id)
  if request.method=='POST':
+  Tenant.query.filter_by(id=tenant_id).with_for_update().first_or_404()
+  d=query.first_or_404()
   campos=['nome','cpf','rg','numero_cnh','categoria','data_nascimento','validade_cnh','telefone','telefone2','contato2_nome','contato2_parentesco','telefone3','contato3_nome','contato3_parentesco','email','endereco','logradouro','numero_endereco','complemento','bairro','cidade','uf','cep','status']
   vals={campo:request.form.get(campo) for campo in campos}
   telefones,telefone_invalido=normalizar_telefones_form({
@@ -1557,12 +1596,23 @@ def editar_motorista(id):
   })
   if telefone_invalido:
    flash(f'Telefone inválido no campo {telefone_invalido}. Informe DDD + número; o Frota Fácil acrescenta o código do Brasil automaticamente.','danger')
-   return redirect(url_for('editar_motorista',id=d.id))
+   return redirect(url_for('editar_motorista',id=id))
   vals.update(telefones)
+  cpf=(vals['cpf'] or '').strip()
+  if cpf==(d.cpf or '').strip():
+   vals['cpf']=d.cpf
+  elif cpf and not cpf_motorista_valido(cpf):
+   flash('Informe um CPF válido para o motorista.','danger')
+   return redirect(url_for('editar_motorista',id=id))
+  elif cpf and motorista_com_cpf(tenant_id,cpf,excluir_id=id) is not None:
+   flash('Este CPF já está cadastrado para outro motorista nesta locadora.','warning')
+   return redirect(url_for('editar_motorista',id=id))
+  else:
+   vals['cpf']=cpf or None
   for campo,valor in vals.items():
    setattr(d,campo,valor)
   db.session.commit(); flash('Motorista atualizado com sucesso.','success'); return redirect(url_for('motoristas'))
- return render_template('editar_motorista.html',d=d)
+ return render_template('editar_motorista.html',d=query.first_or_404())
 
 @app.route('/motoristas/importar',methods=['POST'])
 @login_required
