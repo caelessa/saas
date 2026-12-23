@@ -1,5 +1,8 @@
 # Changelog
 
+## Download do histórico do veículo no Portal do Proprietário
+- O relatório abre na mesma aba, oferece retorno ao histórico e baixa um PDF gerado pelo Frota Fácil. A versão para impressão no navegador continua disponível.
+
 ## Horário de geração do histórico impresso
 - O rodapé da impressão no Portal do Proprietário mostra o horário de geração no fuso da locadora.
 

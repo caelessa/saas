@@ -1,9 +1,10 @@
+from html import escape
 from io import BytesIO
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from reportlab.lib.units import mm
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, KeepTogether
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, KeepTogether, LongTable, TableStyle
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfbase import pdfmetrics
 from reportlab.lib.colors import black, HexColor
@@ -77,4 +78,46 @@ def gerar_pdf_contrato(numero_contrato: str, texto: str, codigo_publico: str | N
         for detalhe in detalhes:
             story.append(Paragraph(detalhe,normal))
     doc.build(story,onFirstPage=_footer,onLaterPages=_footer)
+    return buffer.getvalue()
+
+
+def gerar_pdf_historico_veiculo(titulo, modelo, proprietario, locadora, resumo, registros, gerado_em):
+    buffer = BytesIO()
+    margem = 16 * mm
+    doc = SimpleDocTemplate(
+        buffer, pagesize=A4, leftMargin=margem, rightMargin=margem,
+        topMargin=margem, bottomMargin=margem, title=titulo, author='Frota Fácil',
+    )
+    styles = getSampleStyleSheet()
+    normal = ParagraphStyle('Historico', parent=styles['BodyText'], fontSize=9, leading=12)
+    cabecalho = ParagraphStyle('HistoricoCabecalho', parent=normal, fontName='Helvetica-Bold')
+
+    def paragrafo(valor, estilo=normal):
+        return Paragraph(escape(str(valor if valor is not None else '')).replace('\n', '<br/>'), estilo)
+
+    story = [
+        paragrafo(locadora, cabecalho),
+        paragrafo(titulo, styles['Heading1']),
+        paragrafo(f'{modelo} · Proprietário: {proprietario}' if modelo else f'Proprietário: {proprietario}'),
+        Spacer(1, 3 * mm),
+    ]
+    story.extend(Paragraph(f'<b>{escape(rotulo)}:</b> {escape(str(valor or ""))}', normal) for rotulo, valor in resumo)
+    story.append(Spacer(1, 4 * mm))
+    linhas = [[paragrafo(campo, cabecalho) for campo in ('Data', 'Tipo', 'Registro', 'Detalhes')]]
+    linhas.extend([paragrafo(valor) for valor in registro] for registro in registros)
+    if not registros:
+        linhas.append([paragrafo(''), paragrafo(''), paragrafo(''), paragrafo('Nenhum registro encontrado.')])
+    tabela = LongTable(
+        linhas, colWidths=[doc.width * proporcao for proporcao in (.20, .16, .22, .42)],
+        repeatRows=1, splitInRow=1, hAlign='LEFT',
+    )
+    tabela.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), HexColor('#f3f4f6')),
+        ('LINEBELOW', (0, 0), (-1, -1), .4, HexColor('#d1d5db')),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('TOPPADDING', (0, 0), (-1, -1), 6),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+    ]))
+    story.extend([tabela, Spacer(1, 4 * mm), paragrafo(f'Gerado em {gerado_em} · Tecnologia Frota Fácil')])
+    doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
     return buffer.getvalue()

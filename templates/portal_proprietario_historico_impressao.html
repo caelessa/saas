@@ -2,19 +2,29 @@
 <html lang="pt-BR">
 <head>
 <link rel="icon" href="/static/pwa/proprietario-192.png">
-<meta charset="utf-8"><title>Histórico {{vehicle.placa}}</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Histórico {{vehicle.placa}}</title>
 <style>
 body{font-family:Arial,sans-serif;color:#111827;margin:28px;font-size:12px}
 .header{border-bottom:2px solid #111827;padding-bottom:12px;margin-bottom:16px}.header h1{margin:0 0 5px;font-size:22px}
 .meta{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}.box{border:1px solid #d1d5db;padding:9px}.box small{display:block;color:#6b7280}
 table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1px solid #ddd;text-align:left;padding:8px;vertical-align:top}th{background:#f3f4f6}
-.actions{margin-bottom:15px}.actions button{padding:9px 12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.action{font:700 14px Arial,sans-serif;padding:10px 12px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;border:1px solid #d1d5db;border-radius:8px;color:#172033;background:#f3f4f6;text-decoration:none;cursor:pointer}
+.action.primary{background:#17365d;color:#fff;border-color:#17365d}
+.print-help{margin:0 0 20px;color:#475569}
+.table-wrap{overflow-x:auto}
 .footer{margin-top:20px;color:#6b7280;font-size:10px}
-@media print{.actions{display:none}body{margin:10mm}}
+@media(max-width:600px){body{margin:16px}.meta{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.actions,.print-help{display:none}.table-wrap{overflow:visible}body{margin:10mm}}
 </style>
 </head>
 <body>
-<div class="actions"><button onclick="window.print()">Imprimir / Salvar em PDF</button></div>
+<nav class="actions" aria-label="Ações do relatório">
+<a class="action" href="{{url_for('portal_proprietario_historico_veiculo',vehicle_id=vehicle.id)}}">Voltar ao histórico</a>
+<a class="action primary" href="{{url_for('portal_proprietario_imprimir_historico_veiculo',vehicle_id=vehicle.id,formato='pdf')}}">Baixar PDF</a>
+<button class="action" type="button" onclick="window.print()">Imprimir</button>
+</nav>
+<p class="print-help">No celular, você pode abrir o PDF baixado e imprimir pelo menu do arquivo.</p>
 <div class="header">
 <img style="max-width:140px;max-height:55px;object-fit:contain;margin-bottom:10px" src="{{ url_for('identidade_publica_tenant',tenant_id=tenant.id,tipo='logo') if tenant and tenant.logo_key else url_for('static',filename='frota_facil_logo.png') }}" alt="Logo" onerror="this.onerror=null;this.src='/static/frota_facil_logo.png'">
 <h1>Histórico do veículo {{vehicle.placa}}</h1>
@@ -27,7 +37,7 @@ table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1p
 <div class="box"><small>Motorista atual</small><strong>{{vehicle.current_driver.nome if vehicle.current_driver else 'Sem motorista'}}</strong></div>
 <div class="box"><small>Contrato atual</small><strong>{{vehicle.current_contract.numero_contrato if vehicle.current_contract else 'Sem contrato ativo'}}</strong></div>
 </div>
-<table>
+<div class="table-wrap"><table>
 <thead><tr><th>Data</th><th>Tipo</th><th>Registro</th><th>Detalhes</th></tr></thead>
 <tbody>
 {% for item in timeline %}
@@ -41,7 +51,6 @@ table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1p
 <tr><td colspan="4">Nenhum registro encontrado.</td></tr>
 {% endfor %}
 </tbody>
-</table>
+</table></div>
 <div class="footer">Gerado em {{gerado_em|sp_datetime(tenant_id=vehicle.tenant_id)}} · Tecnologia Frota Fácil</div>
-<script>window.addEventListener('load',()=>{});</script>
 </body></html>
