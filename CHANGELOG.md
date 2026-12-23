@@ -1,7 +1,7 @@
 # Changelog
 
 ## Contato por e-mail na página Conheça
-- A página oferece solicitação de demonstração por e-mail e mantém uma opção de WhatsApp quando configurado. O endereço de contato fica visível no rodapé.
+- O botão “Solicitar demonstração” no topo e o atalho com o mesmo nome no rodapé abrem um e-mail. O endereço fica visível no rodapé e o WhatsApp continua disponível quando configurado.
 
 ## Quilometragem obrigatória no cadastro de veículo
 - O cadastro manual e a confirmação de CRLV-e exigem a leitura atual do painel. Zero informado explicitamente é aceito. Campo vazio não gera leitura no histórico.
