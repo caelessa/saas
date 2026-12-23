@@ -66,7 +66,7 @@ Em homologação, confira o contrato 54 no histórico e na impressão: vigência
 ## WhatsApp oficial na apresentação pública
 - A página Conheça apresenta solicitações de KM, vistorias e lembretes de cobrança por WhatsApp, com uma pergunta frequente sobre o uso do número oficial.
 - Teste local da página pública confirmou a abertura, o card e as perguntas frequentes. A validação no Render confirma o texto exibido após o deploy.
-- A página oferece um botão de demonstração por e-mail, com assunto preenchido, e mostra o endereço no rodapé. Em homologação, confira os dois atalhos de e-mail e o botão de WhatsApp quando configurado.
+- Os links “Solicitar demonstração” no topo e no rodapé abrem um e-mail com o assunto preenchido. Em homologação, confira os dois links, o endereço visível no rodapé e a opção de WhatsApp quando configurada.
 
 ## Horário das solicitações de quilometragem
 - A confirmação do motorista e o histórico da locadora convertem o horário UTC para o fuso configurado na locadora da solicitação.

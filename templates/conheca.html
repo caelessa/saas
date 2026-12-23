@@ -9,6 +9,7 @@
 </head>
 <body>
   {% set contato_email = 'frotafacil@terra.com.br' %}
+  {% set demonstracao_email_url = 'mailto:' ~ contato_email ~ '?subject=Demonstra%C3%A7%C3%A3o%20do%20Frota%20F%C3%A1cil' %}
   <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
   <header class="site-header">
     <div class="wrap header-inner">
@@ -31,7 +32,7 @@
           <h1>O dia a dia da sua locadora em um só lugar</h1>
           <p>Gerencie veículos, contratos e manutenções em uma única plataforma. Programe solicitações de KM, vistorias e lembretes de cobrança pelo <strong>WhatsApp oficial do Frota Fácil</strong>.</p>
           <div class="actions">
-            <a class="button primary" href="mailto:{{ contato_email }}?subject=Demonstra%C3%A7%C3%A3o%20do%20Frota%20F%C3%A1cil">Solicitar demonstração por e-mail</a>
+            <a class="button primary" href="{{ demonstracao_email_url }}">Solicitar demonstração</a>
             {% if demo_url %}
             <a class="button outline" href="{{ demo_url }}">Pedir pelo WhatsApp <span aria-hidden="true">↗</span></a>
             {% elif config.FROTA_FACIL_CADASTRO_PUBLICO %}
@@ -136,6 +137,7 @@
     <div class="wrap footer-inner">
       <strong>Frota Fácil</strong>
       <div class="footer-links">
+        <a href="{{ demonstracao_email_url }}">Solicitar demonstração</a>
         <a href="mailto:{{ contato_email }}">{{ contato_email }}</a>
         <a href="{{ url_for('entrar') }}">Entrar na plataforma</a>
       </div>
