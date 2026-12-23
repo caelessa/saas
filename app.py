@@ -7029,9 +7029,22 @@ def calcular_cobranca_semanal(contract):
  if data_atual and (agora-data_atual)>timedelta(days=10):
   return info
  km_periodo=km_atual-km_anterior
+ excedente=max(0,km_periodo-int(contract.limite_km or 0))
+ if (excedente and anterior.origem in ('Base da solicitação','Base do contrato')
+     and atual.origem=='Motorista via link' and atual.inspection_id and anterior.data and atual.data):
+  # Registros legados podiam manter o vínculo da vistoria ao sobrescrever seu KM.
+  vistoria_substituida=Inspection.query.filter_by(
+   id=atual.inspection_id,tenant_id=contract.tenant_id,vehicle_id=contract.vehicle_id,status='Concluída'
+  ).filter(
+   or_(Inspection.contract_id==contract.id,Inspection.contract_id.is_(None)),
+   Inspection.submitted_at>anterior.data,Inspection.submitted_at<atual.data,
+   Inspection.km_informada.notin_((km_anterior,km_atual)),
+  ).first()
+  if vistoria_substituida:
+   info['base_km_pendente']=True
+   return info
  info['tem_historico_km']=True
  info['km_periodo']=km_periodo
- excedente=max(0,km_periodo-int(contract.limite_km or 0))
  info['km_excedente']=excedente
  if excedente>0:
   valor_excesso_teorico=Decimal(excedente)*Decimal(str(contract.valor_km_excedente or 0))

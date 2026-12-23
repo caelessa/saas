@@ -721,6 +721,55 @@ class AppTests(Meta):
         self.assertEqual((preview["total"], preview["valor_excesso"]), (802, 102))
         self.post.assert_not_called()
 
+    def test_excess_mileage_requires_review_after_overwriting_inspection_reading(self):
+        client = self.client()
+        tenant = self.db.get(ff.Tenant, self.t)
+        tenant.cobrar_km_excedente = True
+        other = ff.Tenant(nome="Outra locadora")
+        self.db.add(other)
+        self.db.flush()
+        self.c.limite_km = 1500
+        self.c.valor_km_excedente = 1
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        inspection = ff.Inspection(
+            tenant_id=self.t, vehicle_id=self.v.id, driver_id=self.d.id, contract_id=self.c.id,
+            token="vistoria-km-base", status="Concluída", km_informada=149000,
+            submitted_at=now - timedelta(days=2),
+        )
+        self.db.add(inspection)
+        self.db.flush()
+        baseline = ff.Odometer(
+            tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
+            km=136971, origem="Base da solicitação", data=now - timedelta(days=3),
+        )
+        latest = ff.Odometer(
+            tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
+            inspection_id=inspection.id, km=149050, origem="Motorista via link", data=now,
+        )
+        self.db.add_all([baseline, latest])
+        self.db.commit()
+
+        self.assertIn("Base de KM a conferir", client.get("/cobrancas").text)
+        preview = ff.calcular_cobranca_semanal(self.c)
+        self.assertTrue(preview["base_km_pendente"])
+        self.assertEqual((preview["total"], preview["valor_excesso_teorico"], preview["km_periodo"]), (800, 0, None))
+        self.post.assert_not_called()
+        _, audit, _, error = ff.gerar_e_enviar_cobranca(self.c)
+        self.assertIsNone(error)
+        self.assertEqual((audit.total_amount, audit.excess_amount, audit.km_period), (800, 0, None))
+        self.assertEqual((baseline.km, inspection.km_informada, latest.km), (136971, 149000, 149050))
+
+        inspection.tenant_id = other.id
+        self.db.commit()
+        self.assertFalse(ff.calcular_cobranca_semanal(self.c)["base_km_pendente"])
+        inspection.tenant_id = self.t
+        baseline.origem = "Atualização manual"
+        baseline.km = 149000
+        self.db.commit()
+        preview = ff.calcular_cobranca_semanal(self.c)
+        self.assertFalse(preview["base_km_pendente"])
+        self.assertEqual((preview["km_periodo"], preview["total"]), (50, 800))
+
     def test_financeiro_a_receber_separates_due_dates_and_deduplicates(self):
         other = ff.Tenant(nome="Outra locadora")
         self.db.add(other)
