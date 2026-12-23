@@ -42,6 +42,6 @@ table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1p
 {% endfor %}
 </tbody>
 </table>
-<div class="footer">Gerado em {{gerado_em|sp_datetime}} · Tecnologia Frota Fácil</div>
+<div class="footer">Gerado em {{gerado_em|sp_datetime(tenant_id=vehicle.tenant_id)}} · Tecnologia Frota Fácil</div>
 <script>window.addEventListener('load',()=>{});</script>
 </body></html>

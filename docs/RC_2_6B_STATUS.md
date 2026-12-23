@@ -57,6 +57,7 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 
 ## DATA-02 e KM-02
 Em homologação, confira o contrato 54 no histórico e na impressão: vigência em 21/12, reserva e ativação alinhadas com a administração. Confira o filtro por 21/12. Para KM-02, use cenário de teste com base automática 0 e leitura 130.302; confira o aviso e somente o aluguel de R$ 700, inclusive com excedente habilitado no ambiente isolado. Repita com zero medido e leituras válidas.
+- A impressão do contrato 54 em produção confirmou as datas dos registros e revelou diferença de três horas no rodapé “Gerado em”. A correção formata o instante de geração no fuso da locadora. Confira o rodapé numa nova impressão após publicar.
 
 ## Perguntas frequentes sobre manutenções na página Conheça
 - A seção pública explica registro de serviços, avisos pelo WhatsApp, anexos e consulta pelo Portal do Proprietário.

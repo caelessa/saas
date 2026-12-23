@@ -3268,7 +3268,7 @@ def portal_proprietario_imprimir_historico_veiculo(vehicle_id):
  return render_template(
   'portal_proprietario_historico_impressao.html',
   tenant=tenant,investor=investor,vehicle=vehicle,
-  gerado_em=agora_sao_paulo_naive(),**data
+  gerado_em=datetime.now(timezone.utc),**data
  )
 
 

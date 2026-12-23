@@ -689,6 +689,17 @@ class AppTests(Meta):
             self.assertNotIn("20/12/2026 21:00", page.text)
             self.assertGreater(page.text.index("Reserva teste"), page.text.index("Ativação teste"))
         self.assertIn('data-tipo="Contrato" data-data="2026-12-21"', portal.get(url, base_url=origin).text)
+        tenant = self.db.get(ff.Tenant, self.t)
+        for timezone_name in ("America/Sao_Paulo", "America/Manaus"):
+            with self.subTest(timezone_name=timezone_name):
+                tenant.timezone_name = timezone_name
+                self.db.commit()
+                zone = ff.ZoneInfo(timezone_name)
+                before = datetime.now(zone)
+                printed = portal.get(url + "/imprimir", base_url=origin)
+                after = datetime.now(zone)
+                expected = [f"Gerado em {instant:%d/%m/%Y %H:%M}" for instant in (before, after)]
+                self.assertTrue(any(text in printed.text for text in expected))
         self.assertEqual(portal.get(f"/portal-proprietario/veiculos/{foreign_vehicle.id}/historico", base_url=origin).status_code, 404)
 
     def test_excess_mileage_requires_a_valid_baseline(self):
