@@ -58,6 +58,7 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 ## DATA-02 e KM-02
 Em homologação, confira o contrato 54 no histórico e na impressão: vigência em 21/12, reserva e ativação alinhadas com a administração. Confira o filtro por 21/12. Para KM-02, use cenário de teste com base automática 0 e leitura 130.302; confira o aviso e somente o aluguel de R$ 700, inclusive com excedente habilitado no ambiente isolado. Repita com zero medido e leituras válidas.
 - A impressão do contrato 54 em produção confirmou as datas dos registros e revelou diferença de três horas no rodapé “Gerado em”. A correção formata o instante de geração no fuso da locadora. Confira o rodapé numa nova impressão após publicar.
+- O histórico do proprietário abre a impressão na mesma aba. No iPhone, confira “Baixar PDF”, salve ou abra o arquivo e use “Voltar ao histórico”. Realize também o reteste da impressão no navegador de desktop.
 - Para o FJV6H03, a base automática de 136.971 km e o envio de 149.050 km deixaram fora do cálculo a vistoria intermediária de 149.000 km. Confira “Base de KM a conferir” e valor de R$ 800,00 na prévia. Em ambiente isolado com excedente ligado, confirme que uma cobrança nova tem valor de R$ 800,00.
 
 ## Perguntas frequentes sobre manutenções na página Conheça

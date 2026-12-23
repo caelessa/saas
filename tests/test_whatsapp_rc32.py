@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 
 import requests
 from flask import g
+from pypdf import PdfReader
 from services.communication_service import CommunicationError, CommunicationService
 from services.whatsapp_catalog import CATALOG
 
@@ -688,7 +689,9 @@ class AppTests(Meta):
             self.assertIn("21/12/2026 17:13", page.text)
             self.assertNotIn("20/12/2026 21:00", page.text)
             self.assertGreater(page.text.index("Reserva teste"), page.text.index("Ativação teste"))
-        self.assertIn('data-tipo="Contrato" data-data="2026-12-21"', portal.get(url, base_url=origin).text)
+        history = portal.get(url, base_url=origin)
+        self.assertIn('data-tipo="Contrato" data-data="2026-12-21"', history.text)
+        self.assertIn(f'href="{url}/imprimir">Imprimir ou baixar PDF', history.text)
         tenant = self.db.get(ff.Tenant, self.t)
         for timezone_name in ("America/Sao_Paulo", "America/Manaus"):
             with self.subTest(timezone_name=timezone_name):
@@ -700,7 +703,24 @@ class AppTests(Meta):
                 after = datetime.now(zone)
                 expected = [f"Gerado em {instant:%d/%m/%Y %H:%M}" for instant in (before, after)]
                 self.assertTrue(any(text in printed.text for text in expected))
+                self.assertIn(f'href="{url}">Voltar ao histórico', printed.text)
+                self.assertIn(f'href="{url}/imprimir?formato=pdf">Baixar PDF', printed.text)
+                before = datetime.now(zone)
+                pdf = portal.get(url + "/imprimir?formato=pdf", base_url=origin)
+                after = datetime.now(zone)
+                self.assertEqual(pdf.status_code, 200)
+                self.assertEqual(pdf.mimetype, "application/pdf")
+                self.assertIn("attachment; filename=historico-ABC1234.pdf", pdf.headers["Content-Disposition"])
+                self.assertIn("no-store", pdf.headers["Cache-Control"])
+                text = "\n".join(page.extract_text() for page in PdfReader(BytesIO(pdf.data)).pages)
+                self.assertIn("Histórico do veículo ABC1234", text)
+                self.assertIn("21/12/2026", text)
+                self.assertIn("Reserva teste", text)
+                self.assertTrue(any(f"Gerado em {instant:%d/%m/%Y %H:%M}" in text for instant in (before, after)))
         self.assertEqual(portal.get(f"/portal-proprietario/veiculos/{foreign_vehicle.id}/historico", base_url=origin).status_code, 404)
+        foreign_pdf = f"/portal-proprietario/veiculos/{foreign_vehicle.id}/historico/imprimir?formato=pdf"
+        self.assertEqual(portal.get(foreign_pdf, base_url=origin).status_code, 404)
+        self.assertEqual(ff.app.test_client().get(url + "/imprimir?formato=pdf", base_url=origin).status_code, 302)
 
     def test_excess_mileage_requires_a_valid_baseline(self):
         client = self.client()

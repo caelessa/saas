@@ -20,7 +20,7 @@ from services.storage_service import StorageService, StorageNotFoundError
 from services.contract_service import gerar_numero_contrato, registrar_evento_contrato
 from services.contract_state_service import ContractStateService, ContractStateError
 from services.vehicle_state_service import VehicleStateService, VehicleStateError
-from services.pdf_service import gerar_pdf_contrato
+from services.pdf_service import gerar_pdf_contrato, gerar_pdf_historico_veiculo
 from services.signature_service import SignatureService, SignatureValidationError
 from services.whatsapp_catalog import CATALOG, public_origin, valid_link, mileage_params, maintenance_params, oil_params
 from services.communication_service import CommunicationService, CommunicationError
@@ -3265,10 +3265,33 @@ def portal_proprietario_imprimir_historico_veiculo(vehicle_id):
   id=int(session['owner_investor_id']),tenant_id=int(session['owner_tenant_id'])
  ).first_or_404()
  data=_dados_historico_portal_proprietario(vehicle)
+ gerado_em=datetime.now(timezone.utc)
+ if request.args.get('formato')=='pdf':
+  registros=[
+   (
+    sp_datetime(item['data'],'%d/%m/%Y' if item.get('data_civil') or item['tipo']=='Manutenção' else '%d/%m/%Y %H:%M',tenant.id),
+    item['tipo'],item['titulo'],item['descricao'],
+   )
+   for item in data['timeline']
+  ]
+  resumo=[
+   ('Status',vehicle.status),('KM atual',f'{vehicle.km_atual or 0} km'),
+   ('Motorista atual',vehicle.current_driver.nome if vehicle.current_driver else 'Sem motorista'),
+   ('Contrato atual',vehicle.current_contract.numero_contrato if vehicle.current_contract else 'Sem contrato ativo'),
+  ]
+  arquivo=gerar_pdf_historico_veiculo(
+   f'Histórico do veículo {vehicle.placa}',vehicle.marca_modelo or '',
+   investor.nome,tenant.nome_fantasia or tenant.nome,resumo,registros,
+   sp_datetime(gerado_em,tenant_id=tenant.id),
+  )
+  resposta=send_file(BytesIO(arquivo),mimetype='application/pdf',as_attachment=True,
+   download_name=f'historico-{secure_filename(vehicle.placa)}.pdf')
+  resposta.headers['Cache-Control']='private, no-store'
+  return resposta
  return render_template(
   'portal_proprietario_historico_impressao.html',
   tenant=tenant,investor=investor,vehicle=vehicle,
-  gerado_em=datetime.now(timezone.utc),**data
+  gerado_em=gerado_em,**data
  )
 
 
