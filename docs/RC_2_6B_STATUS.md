@@ -43,6 +43,9 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 - Homologação no Render pendente. Em ambiente de teste com provedor simulado, configure uma janela, processe um alerta de óleo aberto antes do início e confirme ausência de tentativa no histórico. Processe dentro da janela e confirme um envio. Repita o processamento e confirme que a mensagem não é duplicada no mesmo dia. Confira o fuso e a chave geral da locadora.
 
 
+## Relatório individual do veículo
+- Compare a participação sobre cobranças baixadas com o resumo do portal, usando o mesmo período. Em Meus repasses e comprovantes, confira separadamente os pagamentos registrados.
+
 ## Histórico de manutenção no Portal do Proprietário
 - A data da manutenção coincide com a da plataforma. O cartão de manutenção contém o status e os comprovantes. O evento correspondente continua preservado para auditoria.
 - Homologação no Render pendente. Abra o histórico do veículo no iPhone, filtre pela data da manutenção e confira um cartão com os comprovantes. Compare com a tela da locadora e com a impressão.
@@ -51,6 +54,9 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 ## Baixa de cobrança após encerramento
 - A confirmação de cobrança existente aceita contrato encerrado ou finalizado, com escopo da locadora e preservação do comprovante. A baixa é idempotente para o mesmo registro e cancela lembretes pendentes da competência. Sem migração.
 - Em homologação no Render, confirme o pagamento da cobrança de teste de R$ 900 do contrato encerrado. Confira status Pago e comprovante, permanência do contrato encerrado, redução de R$ 900 no saldo em aberto e aumento único de R$ 900 em Recebimentos.
+
+## DATA-02 e KM-02
+Em homologação, confira o contrato 54 no histórico e na impressão: vigência em 21/12, reserva e ativação alinhadas com a administração. Confira o filtro por 21/12. Para KM-02, use cenário de teste com base automática 0 e leitura 130.302; confira o aviso e somente o aluguel de R$ 700, inclusive com excedente habilitado no ambiente isolado. Repita com zero medido e leituras válidas.
 
 ## Perguntas frequentes sobre manutenções na página Conheça
 - A seção pública explica registro de serviços, avisos pelo WhatsApp, anexos e consulta pelo Portal do Proprietário.
@@ -76,3 +82,12 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 
 ## CNPJ da locadora
 Em homologação, tente salvar texto livre como CNPJ e confirme a mensagem de erro. Preencha um CNPJ de teste válido e confirme o valor formatado. Esvazie o campo e confira que o cadastro aceita a ausência do documento.
+
+## CAD-02 — CPF de motoristas
+- Em homologação, tente cadastrar o mesmo CPF com e sem pontuação, pelo formulário e pela confirmação da CNH. Confira o redirecionamento ao cadastro existente e os vínculos com contrato e documentos.
+- Na edição, tente trocar o CPF pelo de outro motorista da mesma locadora. Confira que a tentativa é recusada e que alterações nos outros campos de um cadastro antigo continuam possíveis.
+- Em uma segunda locadora de teste, confirme que o mesmo CPF pode ser cadastrado. A homologação real e a validação de concorrência no PostgreSQL ficam pendentes.
+
+
+## Quilometragem inicial no cadastro
+Em homologação, confira que o cadastro manual e a confirmação de CRLV-e exigem a quilometragem atual. Em ambiente de teste, valide um veículo com zero explícito e outro com leitura positiva e confira o histórico Cadastro. Cadastros anteriores e a regra de cobrança de excedente permanecem fora desta alteração.

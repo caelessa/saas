@@ -80,6 +80,7 @@ O apêndice `Inventario_Codigo_Frota_Facil.md` contém colunas e rotas extraída
 ## 5. Regras de negócio e pontos de entrada
 
 - Motoristas `/motoristas`, veículos `/veiculos`, investidores `/investidores`. Importação e edição devem preservar isolamento e validação de identificadores. Portal motorista: `/portal-motorista`; administração de acessos `/motoristas/portal-acessos`.
+- O CPF do motorista é opcional. O cadastro manual e a confirmação da CNH usam a mesma validação de formato, dígitos verificadores e duplicidade por locadora. Na edição, um CPF legado pode ser mantido ao alterar outros campos. Alterar o CPF exige validação do novo valor. Os cadastros existentes e seus vínculos são preservados.
 - Contratos `/contratos`: modelos, geração de PDF, assinatura, mudanças de estado e eventos. Não alterar estado diretamente por SQL sem compreender efeitos em veículo, cobrança e automações.
 - KM: `/veiculos/<id>/km`, `/veiculos/<id>/solicitar-km`, `/km/<token>`. Cobrança semanal usa `calcular_cobranca_semanal` e leituras vinculadas ao veículo/contrato. Testar limite, excedente, ausência de leitura e troca de contrato.
 - Cobranças `/cobrancas`: `BillingAudit` guarda `billing_date`, `base_amount`, `excess_amount`, `total_amount`, `payment_status`, `paid_at`, `paid_by_id`, método e comprovante. `marcar_cobranca_paga` confirma cobranças já registradas de contratos assinados, ativos ou encerrados, inclusive registros legados finalizados. Registra a baixa na cobrança existente, preserva o comprovante e cancela lembretes da competência. Criar cobrança manual continua exigindo um contrato vigente. `reabrir_cobranca` exige cuidado com efeitos financeiros. Não confundir status de envio WhatsApp com status de pagamento.
@@ -124,6 +125,9 @@ WhatsApp: `/integracoes`, `/webhooks/whatsapp`, `MessageQueue`, `MessageEvent`. 
 3. Rodar `python -m compileall app.py services` para sintaxe, validar templates e JS, testar fluxos. Compilação não prova funcionamento.
 4. Revisar diff, migração, segurança e backups; commit único com todos os arquivos relacionados. Evitar vários deploys parciais. Conferir branch configurada no Render e iniciar deploy.
 5. Conferir logs, commit implantado, `/health`, login e fluxo alterado. Se falhar, interromper novas operações e voltar ao commit estável pelo Render/GitHub conforme configuração. Não restaurar banco automaticamente: avaliar compatibilidade e perda de transações posteriores.
+
+## DATA-02 e KM-02
+O histórico do proprietário trata a vigência como data civil e eventos STATUS_ALTERADO legados como horário de São Paulo, convertendo-os para o fuso da locadora na apresentação. O cálculo de novas cobranças mantém o valor base se faltarem leituras válidas ou se o zero inicial tiver origem automática. Os lançamentos e mensagens já gerados preservam os seus valores; não há migração.
 
 ## 9. Backup e recuperação de desastre
 
@@ -262,3 +266,7 @@ A data da manutenção é civil. A tela, os filtros e a impressão usam o dia ca
 
 ## CNPJ da locadora
 A rota /configuracoes/locadora valida CNPJ numérico ou alfanumérico com os dígitos verificadores da Receita Federal e grava o formato pontuado. Campo vazio é aceito. Registros legados são preservados até a edição. Ao salvar um cadastro legado com CNPJ inválido, corrija o valor ou deixe o campo vazio.
+
+
+## Quilometragem inicial no cadastro
+O POST de cadastro em /veiculos exige quilometragem atual explícita nos fluxos manual e CRLV-e individual. O valor é inteiro não negativo e zero informado é preservado na leitura Cadastro. Sem migração.

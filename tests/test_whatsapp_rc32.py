@@ -8,11 +8,13 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from io import BytesIO
 from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import requests
+from flask import g
 from services.communication_service import CommunicationError, CommunicationService
 from services.whatsapp_catalog import CATALOG
 
@@ -203,6 +205,97 @@ class AppTests(Meta):
         self.db.add_all([self.d, self.v, self.c])
         self.db.commit()
         os.environ["FF_WA_TENANTS"] = str(t)
+
+    def test_vehicle_registration_requires_explicit_odometer_reading(self):
+        client = self.client()
+        plate = "TST1A23"
+        form = {"placa": plate, "marca_modelo": "Carro teste"}
+        with patch.object(ff, "armazenar_documento_cadastro") as storage:
+            for reading in ({}, {"km_atual": ""}, {"km_atual": "-1"}, {"km_atual": "1.5"}, {"km_atual": "2147483648"}):
+                with self.subTest(reading=reading):
+                    response = client.post("/veiculos", data={**form, **reading}, follow_redirects=True)
+                    self.assertIn("Informe a quilometragem atual do painel", response.get_data(as_text=True))
+                    self.assertIsNone(ff.Vehicle.query.filter_by(tenant_id=self.t, placa=plate).first())
+            storage.assert_not_called()
+            for plate, reading in ((plate, 0), ("TST1A24", 6550)):
+                response = client.post("/veiculos", data={**form, "placa": plate, "km_atual": str(reading)})
+                self.assertEqual(response.status_code, 302)
+                vehicle = ff.Vehicle.query.filter_by(tenant_id=self.t, placa=plate).one()
+                self.assertEqual(vehicle.km_atual, reading)
+                odometer = ff.Odometer.query.filter_by(tenant_id=self.t, vehicle_id=vehicle.id, origem="Cadastro").one()
+                self.assertEqual(odometer.km, reading)
+
+        with ff.app.test_request_context():
+            for template, context in (
+                ("veiculos.html", {"items": [], "investidores": []}),
+                ("confirmar_veiculo.html", {"dados": {}, "investidores": []}),
+            ):
+                rendered = ff.render_template(template, **context)
+                self.assertRegex(rendered, r'name="km_atual"[^>]*\brequired\b')
+
+    def test_motorista_cpf_duplicado_no_cadastro_manual_e_cnh(self):
+        client = self.client()
+        tenant_id, driver_id, contract_id = self.t, self.d.id, self.c.id
+        self.d.cpf = "529.982.247-25"
+        self.db.commit()
+        edit_url = f"/motoristas/{driver_id}/editar"
+
+        response = client.post("/motoristas", data={"nome": "Duplicado", "cpf": "52998224725"})
+        self.assertEqual(response.location, edit_url)
+        with patch.object(ff, "storage") as storage, patch.object(ff, "extract_text"), patch.object(
+            ff, "parse_cnh", return_value={"nome": "Importada", "cpf": "52998224725"}
+        ):
+            response = client.post("/motoristas/importar", data={"arquivo": (BytesIO(b"teste"), "cnh.pdf")})
+            self.assertIn('value="52998224725"', response.get_data(as_text=True))
+            temp_key = storage.upload.call_args.args[1]
+            dados = {"nome": "Importada", "_documento_temp_key": temp_key}
+            response = client.post("/motoristas", data={**dados, "cpf": "52998224724"})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(temp_key, response.get_data(as_text=True))
+            response = client.post("/motoristas", data={**dados, "cpf": "52998224725"})
+            self.assertEqual(response.location, edit_url)
+            storage.download.assert_not_called()
+
+        self.assertEqual(ff.Driver.query.filter_by(tenant_id=tenant_id).count(), 1)
+        self.assertEqual(ff.Document.query.filter_by(tenant_id=tenant_id).count(), 0)
+        self.assertEqual(self.db.get(ff.Driver, driver_id).nome, "Ana")
+        self.assertEqual(self.db.get(ff.Contract, contract_id).driver_id, driver_id)
+
+        outra_locadora = ff.Tenant(nome="Outra locadora")
+        self.db.add(outra_locadora)
+        self.db.commit()
+        self.t = outra_locadora.id
+        outro_cliente = self.client()
+        g.pop("_login_user", None)
+        response = outro_cliente.post("/motoristas", data={"nome": "Outro cadastro", "cpf": "52998224725"})
+        self.assertEqual(response.location, "/motoristas")
+        self.assertEqual(ff.Driver.query.filter_by(tenant_id=self.t).one().cpf, "52998224725")
+        self.assertEqual(outro_cliente.post(edit_url, data={"cpf": "52998224725"}).status_code, 404)
+
+    def test_motorista_cpf_valida_alteracoes_e_preserva_cadastros_antigos(self):
+        client = self.client()
+        self.d.cpf = "CPF antigo"
+        outro = ff.Driver(tenant_id=self.t, nome="Outro", cpf="52998224725")
+        self.db.add(outro)
+        self.db.commit()
+        edit_url = f"/motoristas/{self.d.id}/editar"
+        response = client.post(edit_url, data={"nome": "Ana Atualizada", "cpf": "CPF antigo"})
+        self.assertEqual(response.location, "/motoristas")
+        self.assertEqual(self.d.nome, "Ana Atualizada")
+        self.assertEqual(self.d.cpf, "CPF antigo")
+
+        for cpf in ("529.982.247-25", "52998224724", "11111111111", "529 982 247 25"):
+            with self.subTest(cpf=cpf):
+                response = client.post(edit_url, data={"nome": "Mudança indevida", "cpf": cpf})
+                self.assertEqual(response.location, edit_url)
+                self.assertEqual(self.d.nome, "Ana Atualizada")
+
+        response = client.post(edit_url, data={"nome": self.d.nome, "cpf": "123.456.789-09"})
+        self.assertEqual(response.location, "/motoristas")
+        self.assertEqual(self.d.cpf, "123.456.789-09")
+        response = client.post("/motoristas", data={"nome": "Sem CPF", "cpf": ""})
+        self.assertEqual(response.location, "/motoristas")
+        self.assertIsNone(ff.Driver.query.filter_by(tenant_id=self.t, nome="Sem CPF").one().cpf)
 
     def test_locadora_cnpj_validation(self):
         client = self.client()
@@ -562,6 +655,71 @@ class AppTests(Meta):
             self.assertIn('<dt>08/2026</dt>', empty)
             self.assertIn('<dt>01/2027</dt>', empty)
             self.assertIn("/financeiro-locadora?inicio=2026-08-01&amp;fim=2027-01-10", empty)
+
+    def test_owner_history_uses_civil_contract_date_and_correct_event_offsets(self):
+        investor = ff.Investor(tenant_id=self.t, nome="Proprietário teste")
+        other = ff.Tenant(nome="Outra locadora")
+        self.db.add_all([investor, other])
+        self.db.flush()
+        foreign_vehicle = ff.Vehicle(tenant_id=other.id, placa="OUT0001")
+        self.v.investor_id = investor.id
+        self.c.data_inicio = "2026-12-21"
+        access = ff.InvestorAccess(
+            tenant_id=self.t, investor_id=investor.id,
+            email="historico-teste@example.invalid", senha=ff.generate_password_hash("senha-de-teste"), ativo=True,
+        )
+        self.db.add_all([access, foreign_vehicle])
+        for minute, description in ((9, "Reserva teste"), (13, "Ativação teste")):
+            self.db.add(ff.VehicleEvent(
+                tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
+                evento="STATUS_ALTERADO", descricao=description,
+                criado_em=datetime(2026, 12, 21, 17, minute),
+            ))
+        self.db.commit()
+        portal = ff.app.test_client()
+        origin = "https://localhost"
+        login = portal.post("/portal-proprietario/entrar", base_url=origin, data={"email": access.email, "senha": "senha-de-teste"})
+        self.assertEqual(login.location, "/portal-proprietario")
+        url = f"/portal-proprietario/veiculos/{self.v.id}/historico"
+        for suffix in ("", "/imprimir"):
+            page = portal.get(url + suffix, base_url=origin)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("21/12/2026 17:09", page.text)
+            self.assertIn("21/12/2026 17:13", page.text)
+            self.assertNotIn("20/12/2026 21:00", page.text)
+            self.assertGreater(page.text.index("Reserva teste"), page.text.index("Ativação teste"))
+        self.assertIn('data-tipo="Contrato" data-data="2026-12-21"', portal.get(url, base_url=origin).text)
+        self.assertEqual(portal.get(f"/portal-proprietario/veiculos/{foreign_vehicle.id}/historico", base_url=origin).status_code, 404)
+
+    def test_excess_mileage_requires_a_valid_baseline(self):
+        client = self.client()
+        tenant = self.db.get(ff.Tenant, self.t)
+        tenant.cobrar_km_excedente = True
+        self.c.limite_km = 1200
+        self.c.valor_km_excedente = 1
+        self.c.valor_locacao = 700
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        baseline = ff.Odometer(
+            tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
+            km=0, origem="Base da solicitação", data=now - timedelta(days=1),
+        )
+        current = ff.Odometer(
+            tenant_id=self.t, vehicle_id=self.v.id, contract_id=self.c.id,
+            km=130302, origem="Motorista via link", data=now,
+        )
+        self.db.add_all([baseline, current])
+        self.db.commit()
+        preview = ff.calcular_cobranca_semanal(self.c)
+        self.assertTrue(preview["base_km_pendente"])
+        self.assertEqual((preview["total"], preview["valor_excesso"], preview["km_periodo"]), (700, 0, None))
+        self.assertIn("Base de KM a conferir", client.get("/cobrancas").text)
+        baseline.origem = "Atualização manual"
+        current.km = 1302
+        self.db.commit()
+        preview = ff.calcular_cobranca_semanal(self.c)
+        self.assertFalse(preview["base_km_pendente"])
+        self.assertEqual((preview["total"], preview["valor_excesso"]), (802, 102))
+        self.post.assert_not_called()
 
     def test_financeiro_a_receber_separates_due_dates_and_deduplicates(self):
         other = ff.Tenant(nome="Outra locadora")
