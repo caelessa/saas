@@ -1,4 +1,4 @@
-from datetime import datetime, date
+from datetime import datetime, date, time
 from zoneinfo import ZoneInfo
 
 
@@ -235,3 +235,19 @@ def maintenance_indicator(m):
     state = max(states, key=lambda s: {'danger': 3, 'warning': 2, 'ok': 1}.get(s, 0))
     labels = {'danger': 'Vencida', 'warning': 'Atenção', 'ok': 'Em dia'}
     return {'state': state, 'label': labels[state], 'detail': ' · '.join(details)}
+
+
+def maintenance_due_for_rental(maintenance, now, current_km):
+    """Prazo de manutenção alcançado no horário local da locadora."""
+    if maintenance.proxima_km is not None and current_km >= maintenance.proxima_km:
+        return True
+    due_date = _parse_date(maintenance.proxima_data)
+    if due_date is None:
+        return False
+    if due_date != now.date():
+        return due_date < now.date()
+    try:
+        due_time = time.fromisoformat(maintenance.proxima_hora or '')
+    except ValueError:
+        return False
+    return now >= datetime.combine(due_date, due_time, tzinfo=now.tzinfo)

@@ -61,6 +61,12 @@ Em homologação, confira o contrato 54 no histórico e na impressão: vigência
 - O histórico do proprietário abre a impressão na mesma aba. No iPhone, confira “Baixar PDF”, salve ou abra o arquivo e use “Voltar ao histórico”. Realize também o reteste da impressão no navegador de desktop.
 - Para o FJV6H03, a base automática de 136.971 km e o envio de 149.050 km deixaram fora do cálculo a vistoria intermediária de 149.000 km. Confira “Base de KM a conferir” e valor de R$ 800,00 na prévia. Em ambiente isolado com excedente ligado, confirme que uma cobrança nova tem valor de R$ 800,00.
 
+## Bloqueio de locação por manutenção
+- Homologue ativação manual e assinatura pública com manutenção em andamento, prazo vencido por data, KM de manutenção atingido e troca de óleo no limite. Verifique a mensagem e o estado do contrato e do veículo. Após concluir o serviço e liberar o veículo, repita a ativação. Com agendamento futuro e KM dentro do limite, a ativação deve ser permitida.
+
+## Alertas após troca de motorista
+- Reteste com duas contas do Portal do Motorista. A conta anterior deve deixar de ver avisos de óleo e manutenção do veículo transferido. A conta do vínculo atual deve receber os avisos aplicáveis ao seu contrato.
+
 ## Perguntas frequentes sobre manutenções na página Conheça
 - A seção pública explica registro de serviços, avisos pelo WhatsApp, anexos e consulta pelo Portal do Proprietário.
 - Teste local da página sem login confirmou as quatro perguntas e as três anteriores.

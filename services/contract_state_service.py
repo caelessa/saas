@@ -19,10 +19,11 @@ class ContractStateService:
         "Cancelado": set(),
     }
 
-    def __init__(self, session, contract_event_model, vehicle_event_model):
+    def __init__(self, session, contract_event_model, vehicle_event_model, validate_rental):
         self.session=session
         self.contract_event_model=contract_event_model
         self.vehicle_states=VehicleStateService(session,vehicle_event_model)
+        self.validate_rental=validate_rental
 
     def transition(self, *, contract, new_status, user_id, now, vehicle_destination="Disponível"):
         old_status=contract.status or "Rascunho"
@@ -35,6 +36,7 @@ class ContractStateService:
         if new_status in ("Assinado", "Ativo"):
             if not vehicle:
                 raise ContractStateError("O contrato não possui veículo vinculado.")
+            self.validate_rental(contract)
             self.vehicle_states.rent(vehicle=vehicle,contract=contract,driver=driver,user_id=user_id,reason=f"Veículo alugado pelo contrato {contract.numero_contrato}.",now=now)
             if not contract.assinado_em:
                 contract.assinado_em=now
