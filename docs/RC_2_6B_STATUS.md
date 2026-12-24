@@ -51,6 +51,12 @@ Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila 
 - Homologação no Render pendente. Abra o histórico do veículo no iPhone, filtre pela data da manutenção e confira um cartão com os comprovantes. Compare com a tela da locadora e com a impressão.
 
 
+## Sessões persistentes dos portais
+- Cada portal usa um cookie próprio e uma sessão revogável no banco, com validade de 30 dias renovada a cada uso. O primeiro acesso depois da atualização exige login para criar a sessão nesse formato.
+- Sair encerra a sessão deste aparelho. Bloquear ou redefinir o acesso encerra todas as sessões da conta do portal. Os vínculos de contrato e veículo são conferidos pelos fluxos existentes.
+- A tabela é criada pelo procedimento de inicialização existente. Antes de publicar, valide a criação da tabela no PostgreSQL de homologação.
+- Homologação móvel: entre nos dois portais, feche e reabra cada app, depois repita após reiniciar o celular. Confirme Sair, bloqueio, redefinição de senha e persistência de sessão sem acesso a veículos fora do vínculo atual.
+
 ## Baixa de cobrança após encerramento
 - A confirmação de cobrança existente aceita contrato encerrado ou finalizado, com escopo da locadora e preservação do comprovante. A baixa é idempotente para o mesmo registro e cancela lembretes pendentes da competência. Sem migração.
 - Em homologação no Render, confirme o pagamento da cobrança de teste de R$ 900 do contrato encerrado. Confira status Pago e comprovante, permanência do contrato encerrado, redução de R$ 900 no saldo em aberto e aumento único de R$ 900 em Recebimentos.

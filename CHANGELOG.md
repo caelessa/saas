@@ -139,6 +139,9 @@
 - A tela de Quilometragens permite escolher o veículo e enviar a solicitação de KM por WhatsApp. Usa o motorista do contrato ou permite seleção manual quando não houver vínculo.
 - Checklist de homologação: enviar a um motorista de teste, abrir o link e conferir a leitura e a foto no histórico. Conferir também o envio pela tela de Veículos.
 
+## Sessões dos portais do motorista e do proprietário
+- O acesso permanece ativo por 30 dias de inatividade. Sair encerra a sessão do aparelho, e bloquear o acesso ou alterar a senha encerra as sessões daquele acesso.
+
 ## RC 2.6B.3.2 — WhatsApp central
 - Revisão do PR 1. Fila de cobrança e KM revalidada, itens históricos ambíguos preservados para revisão e lembretes válidos até o horário da manutenção. Testes de atraso, concorrência e vencimentos.
 - Catálogo por finalidade e domínio HTTPS configurável. Diagnósticos em Integrações, Automações e administração.
