@@ -1,5 +1,8 @@
 # Changelog
 
+## Sessões dos portais do motorista e do proprietário
+- O acesso permanece ativo por 30 dias de inatividade. Sair encerra a sessão do aparelho, e bloquear o acesso ou alterar a senha encerra as sessões daquele acesso.
+
 ## Download do histórico do veículo no Portal do Proprietário
 - O relatório abre na mesma aba, oferece retorno ao histórico e baixa um PDF gerado pelo Frota Fácil. A versão para impressão no navegador continua disponível.
 
