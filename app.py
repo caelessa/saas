@@ -25,7 +25,7 @@ from services.signature_service import SignatureService, SignatureValidationErro
 from services.whatsapp_catalog import CATALOG, public_origin, valid_link, mileage_params, maintenance_params, oil_params
 from services.communication_service import CommunicationService, CommunicationError
 from services.signature_provider_service import SignatureProviderService, SignatureProviderError
-from services.alert_service import sync_operational_alerts, maintenance_indicator
+from services.alert_service import sync_operational_alerts, maintenance_indicator, maintenance_due_for_rental
 from services.maintenance_notification_service import maintenance_message, reminder_datetime
 from services.odometer_ocr_service import read_odometer
 from services.settlement_calendar import settlement_period
@@ -1102,6 +1102,28 @@ def oil_status(v):
  if remaining <= alert:
   return {'state':'warning','label':f'Faltam {remaining:,} km'.replace(',','.'),'remaining':remaining,'next_km':next_km}
  return {'state':'ok','label':f'Faltam {remaining:,} km'.replace(',','.'),'remaining':remaining,'next_km':next_km}
+
+def validar_manutencao_para_locacao(contrato):
+ veiculo=Vehicle.query.filter_by(id=contrato.vehicle_id,tenant_id=contrato.tenant_id).with_for_update().populate_existing().first()
+ if not veiculo:
+  raise ContractStateError('O contrato não possui veículo válido nesta locadora.')
+ if veiculo.status=='Manutenção':
+  raise ContractStateError(f'Locação bloqueada para {veiculo.placa}. O veículo está em manutenção.')
+ oleo=oil_status(veiculo)
+ if oleo['remaining'] is not None and oleo['remaining']<=0:
+  limite=f"{oleo['next_km']:,}".replace(',','.')
+  raise ContractStateError(f'Locação bloqueada para {veiculo.placa}. A troca de óleo atingiu o limite de {limite} km.')
+ agora=datetime.now(_tenant_zone(contrato.tenant_id))
+ pendentes=Maintenance.query.filter(
+  Maintenance.tenant_id==contrato.tenant_id,Maintenance.vehicle_id==veiculo.id,
+  or_(Maintenance.status.is_(None),Maintenance.status.notin_(['Concluída','Cancelada'])),
+ ).order_by(Maintenance.id).all()
+ for manutencao in pendentes:
+  if manutencao.status=='Em andamento' or maintenance_due_for_rental(manutencao,agora,veiculo.km_atual or 0):
+   raise ContractStateError(f'Locação bloqueada para {veiculo.placa}. Conclua a manutenção pendente: {manutencao.tipo or "Manutenção"}.')
+
+def _contract_state_service():
+ return ContractStateService(db.session,ContractEvent,VehicleEvent,validar_manutencao_para_locacao)
 
 def recalcular_alertas(tenant_id):
  try:
@@ -2546,11 +2568,14 @@ def portal_motorista():
  pendentes=sum(Decimal(str(a.total_amount or 0)) for a in current_audits if (a.payment_status or '').upper()!='PAGO')
  km_requests=MileageRequest.query.filter_by(tenant_id=tenant_id,driver_id=driver_id).order_by(MileageRequest.sent_at.desc()).limit(30).all()
  inspections=Inspection.query.filter_by(tenant_id=tenant_id,driver_id=driver_id).order_by(Inspection.requested_at.desc()).limit(30).all()
- # Manutenções só podem ser exibidas para veículos vinculados a contratos
- # atuais deste motorista. Usar vehicle_ids aqui também incluiria veículos de
- # contratos cancelados ou encerrados e exporia compromissos que já não lhe
- # pertencem.
- maintenances=Maintenance.query.filter(Maintenance.tenant_id==tenant_id,Maintenance.vehicle_id.in_(list(active_vehicle_ids))).order_by(Maintenance.id.desc()).limit(30).all() if active_vehicle_ids else []
+ # Um contrato legado pode permanecer aberto após a troca de motorista.
+ maintenance_vehicles=Vehicle.query.filter(
+  Vehicle.tenant_id==tenant_id,Vehicle.id.in_(active_vehicle_ids),
+  or_(Vehicle.current_driver_id.is_(None),Vehicle.current_driver_id==driver_id),
+  or_(Vehicle.current_contract_id.is_(None),Vehicle.current_contract_id.in_(active_contract_ids)),
+ ).all() if active_vehicle_ids else []
+ maintenance_vehicle_ids={v.id for v in maintenance_vehicles}
+ maintenances=Maintenance.query.filter(Maintenance.tenant_id==tenant_id,Maintenance.vehicle_id.in_(maintenance_vehicle_ids)).order_by(Maintenance.id.desc()).limit(30).all() if maintenance_vehicle_ids else []
 
  # CRLV-e: somente documentos ativos dos veículos vinculados a contratos atuais
  # do motorista. Mantemos apenas o CRLV mais recente por veículo.
@@ -2583,9 +2608,9 @@ def portal_motorista():
    'atual':bool(c and c.id in active_contract_ids),
   }
  pendencias=[]
- if active_vehicle_ids:
-  scheduled_oil={m.vehicle_id for m in Maintenance.query.filter(Maintenance.tenant_id==tenant_id,Maintenance.vehicle_id.in_(active_vehicle_ids),Maintenance.status=='Ativa').all() if _is_oil_service(m.tipo) and (m.proxima_data or m.data)}
-  for v in Vehicle.query.filter(Vehicle.tenant_id==tenant_id,Vehicle.id.in_(active_vehicle_ids)).all():
+ if maintenance_vehicle_ids:
+  scheduled_oil={m.vehicle_id for m in Maintenance.query.filter(Maintenance.tenant_id==tenant_id,Maintenance.vehicle_id.in_(maintenance_vehicle_ids),Maintenance.status=='Ativa').all() if _is_oil_service(m.tipo) and (m.proxima_data or m.data)}
+  for v in maintenance_vehicles:
    oil=oil_status(v)
    if oil['state'] in {'warning','overdue'} and v.id not in scheduled_oil:
     pendencias.append({'tipo':'Troca de óleo necessária','texto':f"{v.placa} · {oil['label']} · Próxima troca: {oil['next_km']:,} km. Entre em contato com a locadora.".replace(',','.'),'url':None})
@@ -5091,7 +5116,7 @@ def enviar_contrato_whatsapp_automatico(c, user_id=None):
    c.enviado_whatsapp_em=agora_sao_paulo_naive()
    if c.status in ('Gerado','Rascunho'):
     try:
-     ContractStateService(db.session,ContractEvent,VehicleEvent).transition(
+     _contract_state_service().transition(
       contract=c,new_status='Enviado',user_id=user_id,now=agora_sao_paulo_naive()
      )
     except (ContractStateError,VehicleStateError):
@@ -5330,7 +5355,7 @@ def contrato_clicksign_status(id):
   # Quando o envelope fecha, consideramos a assinatura externa concluída.
   if status=='closed' and c.status not in ('Assinado','Ativo','Encerrado'):
    now=agora_sao_paulo_naive()
-   states=ContractStateService(db.session,ContractEvent,VehicleEvent)
+   states=_contract_state_service()
    states.transition(contract=c,new_status='Assinado',user_id=current_user.id,now=now)
    states.transition(contract=c,new_status='Ativo',user_id=current_user.id,now=now)
   db.session.commit(); flash(f'Status Clicksign: {status}.','success')
@@ -5345,7 +5370,7 @@ def contrato_status(id):
  novo=(request.form.get('status') or '').strip()
  vehicle_destination=(request.form.get('vehicle_destination') or 'Disponível').strip()
  try:
-  service=ContractStateService(db.session,ContractEvent,VehicleEvent)
+  service=_contract_state_service()
   service.transition(
    contract=c,new_status=novo,user_id=current_user.id,now=agora_sao_paulo_naive(),
    vehicle_destination=vehicle_destination,
@@ -5455,7 +5480,7 @@ def contrato_whatsapp(id):
    c.enviado_whatsapp_em=agora_sao_paulo_naive()
    if c.status in ('Gerado','Rascunho'):
     try:
-     ContractStateService(db.session,ContractEvent,VehicleEvent).transition(contract=c,new_status='Enviado',user_id=current_user.id,now=agora_sao_paulo_naive())
+     _contract_state_service().transition(contract=c,new_status='Enviado',user_id=current_user.id,now=agora_sao_paulo_naive())
     except (ContractStateError,VehicleStateError):
      app.logger.exception('Falha na transição após processamento do WhatsApp: contrato %s',c.id)
    registrar_evento_contrato(db.session,ContractEvent,tenant_id=tid(),contract_id=c.id,user_id=current_user.id,evento='WHATSAPP_PREPARADO',descricao='Mensagem processada: '+result.status,status_novo=c.status)
@@ -5479,7 +5504,7 @@ def contrato_publico(codigo):
   c.visualizado_em=agora_sao_paulo_naive()
   try:
    if c.status in ('Gerado','Enviado'):
-    ContractStateService(db.session,ContractEvent,VehicleEvent).transition(contract=c,new_status='Visualizado',user_id=None,now=agora_sao_paulo_naive())
+    _contract_state_service().transition(contract=c,new_status='Visualizado',user_id=None,now=agora_sao_paulo_naive())
    registrar_evento_contrato(db.session,ContractEvent,tenant_id=c.tenant_id,contract_id=c.id,user_id=None,
     evento='CONTRATO_PUBLICO_ABERTO',descricao=f'Página pública do contrato {c.numero_contrato} visualizada.',status_novo=c.status)
    db.session.commit()
@@ -5556,6 +5581,7 @@ def assinar_contrato_publico(codigo):
   service=SignatureService(storage=storage)
   png_bytes=service.validate_and_decode(assinatura_data)
   service.validate_identity(driver=c.driver,nome=nome,cpf=cpf,aceite=aceite)
+  validar_manutencao_para_locacao(c)
   now=agora_sao_paulo_naive()
   key=f'{c.tenant_id}/documentos/assinaturas/{c.numero_contrato}_{uuid.uuid4().hex[:10]}.png'
   storage.upload(BytesIO(png_bytes),key,'image/png')
@@ -5593,7 +5619,7 @@ def assinar_contrato_publico(codigo):
   c.hash_documento_assinado=hash_pdf_assinado
   c.documento_assinado_id=doc_assinado.id
 
-  states=ContractStateService(db.session,ContractEvent,VehicleEvent)
+  states=_contract_state_service()
   states.transition(contract=c,new_status='Assinado',user_id=None,now=now)
   states.transition(contract=c,new_status='Ativo',user_id=None,now=now)
   registrar_evento_contrato(db.session,ContractEvent,tenant_id=c.tenant_id,contract_id=c.id,user_id=None,

@@ -508,6 +508,71 @@ class AppTests(Meta):
             session["_fresh"] = True
         return client
 
+    def test_contract_activation_blocks_due_maintenance_but_allows_future_schedule(self):
+        client = self.client()
+        self.c.status = "Assinado"
+        self.v.status = "Reservado"
+        self.v.current_contract_id = self.c.id
+        self.v.current_driver_id = self.d.id
+        self.v.km_atual = 1500
+        today = ff.agora_sao_paulo_naive().date()
+        review = ff.Maintenance(tenant_id=self.t, vehicle_id=self.v.id, tipo="Revisão",
+                                status="Ativa", data=(today-timedelta(days=10)).isoformat(),
+                                proxima_data=(today-timedelta(days=1)).isoformat())
+        other = ff.Tenant(nome="Outra locadora")
+        self.db.add_all([review, other])
+        self.db.flush()
+        self.db.add(ff.Maintenance(tenant_id=other.id, vehicle_id=self.v.id, tipo="Outra revisão",
+                                   status="Ativa", proxima_data=review.proxima_data))
+        self.db.commit()
+        url = f"/contratos/{self.c.id}/status"
+
+        def blocked():
+            self.db.commit()
+            self.assertEqual(client.post(url, data={"status": "Ativo"}).status_code, 302)
+            self.assertEqual(self.c.status, "Assinado")
+
+        blocked()
+        review.proxima_data = (today+timedelta(days=1)).isoformat()
+        review.proxima_km = 1500
+        blocked()
+        review.proxima_km = 1600
+        review.status = "Em andamento"
+        blocked()
+        review.status = "Ativa"
+        self.v.status = "Manutenção"
+        blocked()
+        self.v.status = "Reservado"
+        self.v.controlar_oleo = True
+        self.v.ultima_troca_oleo_km = 500
+        self.v.intervalo_oleo_km = 1000
+        blocked()
+
+        self.v.ultima_troca_oleo_km = 1500
+        review.proxima_data = None
+        self.db.commit()
+        self.assertEqual(client.post(url, data={"status": "Ativo"}).status_code, 302)
+        self.assertEqual((self.c.status, self.v.status), ("Ativo", "Alugado"))
+        self.post.assert_not_called()
+
+    def test_public_signing_with_overdue_oil_does_not_store_files_or_activate(self):
+        self.set_oil()
+        self.v.km_atual = 150125
+        self.c.status = "Visualizado"
+        self.c.hash_documento = "hash-ficticio"
+        self.c.codigo_publico = "teste-oleo-vencido"
+        self.db.commit()
+        with patch.object(ff.SignatureService, "validate_and_decode", return_value=b"imagem"), patch.object(ff, "storage") as storage:
+            response = ff.app.test_client().post(
+                "/contrato-publico/teste-oleo-vencido/assinar", base_url=ORIGIN,
+                data={"signatario_nome": "Motorista de teste", "aceite": "1"},
+            )
+            self.assertEqual(response.status_code, 302)
+            storage.upload.assert_not_called()
+        self.assertEqual(self.c.status, "Visualizado")
+        self.assertIsNone(self.c.signature)
+        self.post.assert_not_called()
+
     def test_existing_charge_can_be_paid_after_contract_ends(self):
         client = self.client()
         self.c.status = "Encerrado"
@@ -1461,6 +1526,48 @@ class AppTests(Meta):
             self.assertEqual(client.post(f"/alertas/{alert.id}/whatsapp-motorista").status_code, 302)
             self.check_payload("troca_oleo", ["Ana", "Carro", "ABC1234", str(current), "150100", situation])
         self.assertEqual(self.post.call_count, 3)
+
+    def test_driver_portal_maintenance_respects_current_vehicle_assignment(self):
+        self.set_oil()
+        self.v.km_atual = 150125
+        new_driver = ff.Driver(tenant_id=self.t, nome="Motorista atual")
+        other = ff.Tenant(nome="Outra locadora")
+        self.db.add_all([new_driver, other])
+        self.db.flush()
+        replacement = ff.Contract(tenant_id=self.t, vehicle_id=self.v.id, driver_id=new_driver.id, status="Ativo")
+        self.db.add_all([
+            replacement,
+            ff.Maintenance(tenant_id=self.t, vehicle_id=self.v.id, tipo="Revisão Fictícia",
+                           status="Ativa", data="2026-12-30"),
+            ff.Maintenance(tenant_id=other.id, vehicle_id=self.v.id, tipo="Revisão de outra locadora",
+                           status="Ativa", data="2026-12-30"),
+        ])
+        accounts = [(self.d.id, "anterior@example.invalid"), (new_driver.id, "atual@example.invalid")]
+        for driver_id, email in accounts:
+            self.db.add(ff.DriverAccess(tenant_id=self.t, driver_id=driver_id, email=email,
+                                        senha=ff.generate_password_hash("senha-de-teste"), ativo=True))
+        self.db.flush()
+        self.v.current_contract_id = replacement.id
+        self.v.current_driver_id = new_driver.id
+        self.db.commit()
+
+        def portal(email):
+            client = ff.app.test_client()
+            login = client.post("/portal-motorista/entrar", base_url=ORIGIN,
+                                data={"email": email, "senha": "senha-de-teste"})
+            self.assertEqual(login.location, "/portal-motorista")
+            page = client.get("/portal-motorista", base_url=ORIGIN)
+            self.assertEqual(page.status_code, 200)
+            return page.text
+
+        old_page = portal(accounts[0][1])
+        new_page = portal(accounts[1][1])
+        self.assertNotIn("Troca de óleo necessária", old_page)
+        self.assertNotIn("Revisão Fictícia", old_page)
+        self.assertIn("Troca de óleo necessária", new_page)
+        self.assertIn("Revisão Fictícia", new_page)
+        self.assertNotIn("Revisão de outra locadora", new_page)
+        self.assertEqual(self.c.status, "Ativo")
 
     def test_oil_and_generic_alert(self):
         clock = self.enterContext(patch.object(ff, "datetime", wraps=datetime))

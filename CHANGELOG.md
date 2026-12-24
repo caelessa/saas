@@ -1,5 +1,11 @@
 # Changelog
 
+## Bloqueio de locação por manutenção
+- A entrega e a ativação aguardam a conclusão de manutenção em andamento ou com prazo atingido, inclusive troca de óleo configurada. Uma manutenção futura e dentro do limite de KM permite a locação.
+
+## Alertas de manutenção no Portal do Motorista
+- Alertas de óleo e manutenção respeitam o motorista e o contrato atuais do veículo quando há vínculo registrado.
+
 ## Download do histórico do veículo no Portal do Proprietário
 - O relatório abre na mesma aba, oferece retorno ao histórico e baixa um PDF gerado pelo Frota Fácil. A versão para impressão no navegador continua disponível.
 
