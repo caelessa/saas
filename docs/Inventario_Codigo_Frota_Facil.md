@@ -715,3 +715,10 @@ Metadados centralizados em templates/pwa/portal_identity.html (pwa_role explíci
 
 ## Atalho de troca de óleo — 25/12/2026
 `alerta_abrir` reconhece `oil:<veiculo_id>`; `manutencoes` aceita GET `troca_oleo` com escopo por tenant e POST `origem=troca_oleo` com CSRF, validação da execução e bloqueio do veículo durante a gravação. Reutiliza `_record_oil_service` e `recalcular_alertas`, sem modelo novo. Templates: `alertas.html`, `troca_oleo.html`, `manutencoes.html`. Testes isolados em `tests/test_oil_shortcut.py`.
+
+
+## Baixa manual semanal em lote — 25/12/2026
+- Nova seleção em lote na tela Cobranças: filtro pelos proprietários da locadora (todos, individual ou sem vínculo), selecionar todos da página, total, confirmação e resultado por contrato. Até 100 itens por página/lote. O filtro não altera a tabela de histórico nem os repasses.
+- Cobranças existentes preservam valores e comprovantes; contratos semanais sem cobrança geram a competência como paga pelas regras vigentes. Revalidação por tenant, contrato, motorista, veículo, proprietário, competência, valor e auditoria. Seleções assinadas para usuário/tenant, validade de 30 minutos e CSRF. Bloqueio de contrato e auditoria; uma transação por item; duplicidades, pagamentos já realizados e competências vinculadas a repasse fechado são recusados. Nenhum envio de mensagem; lembretes pendentes da competência são cancelados. Sem alteração de esquema.
+
+- Rotas: GET `/cobrancas`, POST `/cobrancas/baixa-manual-lote`, POST `/cobrancas/<id>/baixa-manual-criar` (compatibilidade). Templates: `cobrancas.html`, `_baixa_manual_lote.html`, `cobrancas_lote.html`. Teste isolado: `tests/test_baixa_manual_lote.py`.

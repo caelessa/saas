@@ -1,0 +1,95 @@
+<section class="card" id="baixa-manual">
+  <div class="section-heading">
+    <div>
+      <h2>Baixa manual de cobranças</h2>
+      <p class="muted">Semana de {{manual.inicio.strftime('%d/%m/%Y')}} a {{manual.fim.strftime('%d/%m/%Y')}}. Registre somente pagamentos efetivamente recebidos. Nenhum WhatsApp será enviado.</p>
+    </div>
+  </div>
+  <form method="get" action="{{url_for('cobrancas',_anchor='baixa-manual')}}" class="inline-form" id="manual-billing-filter">
+    <label for="manual-proprietario">Proprietário
+      <select name="manual_proprietario" id="manual-proprietario">
+        <option value="" {% if not manual.filtro %}selected{% endif %}>Todos os proprietários</option>
+        {% for p in manual.proprietarios %}
+          <option value="{{p.id}}" {% if manual.filtro==p.id|string %}selected{% endif %}>{{p.nome}}</option>
+        {% endfor %}
+        <option value="sem" {% if manual.filtro=='sem' %}selected{% endif %}>Sem proprietário vinculado</option>
+      </select>
+    </label>
+    <button class="secondary" type="submit">Filtrar</button>
+    {% if manual.filtro %}<a class="button secondary" href="{{url_for('cobrancas',_anchor='baixa-manual')}}">Limpar filtro</a>{% endif %}
+  </form>
+  {% if manual.bloqueadas %}
+    <p class="muted">{{manual.bloqueadas}} contrato(s) exigem conferência individual no histórico (por exemplo, cobrança duplicada, vínculo ou valor inválido).</p>
+  {% endif %}
+  {% if manual.rows %}
+    <form method="post" action="{{url_for('baixa_manual_lote')}}" id="manual-billing-form">
+      <input type="hidden" name="csrf" value="{{manual.csrf}}">
+      <input type="hidden" name="manual_proprietario" value="{{manual.filtro}}">
+      <input type="hidden" name="manual_pagina" value="{{manual.pagina}}">
+      <input type="hidden" name="etapa" value="conferir">
+      <div class="section-heading" style="margin-top:12px">
+        <div><strong id="manual-billing-count" aria-live="polite">0 selecionadas</strong> · <strong id="manual-billing-total">R$ 0,00</strong></div>
+        <button type="submit" id="manual-billing-batch">Processar selecionadas</button>
+      </div>
+      <p class="muted">Confira as cobranças antes de confirmar. Até {{manual.limite}} itens por lote; a seleção é limpa ao trocar de página ou proprietário.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th><label class="check"><input type="checkbox" id="manual-billing-all" aria-label="Selecionar todas as cobranças exibidas"> Todas</label></th>
+            <th>Contrato</th><th>Proprietário</th><th>Motorista / veículo</th><th>Placa</th><th>Situação</th><th>Total</th><th>Ação individual</th>
+          </tr></thead>
+          <tbody>
+            {% for row in manual.rows %}
+            <tr>
+              <td><input type="checkbox" name="selecionadas" value="{{row.token}}" data-cents="{{row.cents}}" aria-label="Selecionar cobrança do contrato {{row.contract.id}}"></td>
+              <td>{{row.contract.numero_contrato or row.contract.id}}</td>
+              <td>{{row.owner_name}}</td>
+              <td>{{row.driver_name}}<br><small>{{row.vehicle_label}}</small></td>
+              <td>{{row.plate}}</td>
+              <td>{% if row.audit %}Existente #{{row.audit.id}} · {{row.audit.billing_date.strftime('%d/%m/%Y')}}{% else %}Sem cobrança nesta semana{% endif %}</td>
+              <td><strong>R$ {{row.total|brl}}</strong></td>
+              <td><button class="small secondary" type="submit" name="individual" value="{{row.token}}">{{row.action}}</button></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </form>
+    <div class="section-heading" style="margin-top:12px">
+      <p class="muted">{{manual.quantidade}} contrato(s) elegível(is) · Página {{manual.pagina}} de {{manual.paginas}}</p>
+      {% if manual.paginas>1 %}
+      <div class="inline-form">
+        {% if manual.pagina>1 %}<a class="button secondary" href="{{url_for('cobrancas',manual_proprietario=manual.filtro,manual_pagina=manual.pagina-1,_anchor='baixa-manual')}}">Anterior</a>{% endif %}
+        {% if manual.pagina<manual.paginas %}<a class="button secondary" href="{{url_for('cobrancas',manual_proprietario=manual.filtro,manual_pagina=manual.pagina+1,_anchor='baixa-manual')}}">Próxima</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+    <script>
+    (function(){
+      const form=document.getElementById('manual-billing-form');
+      const all=document.getElementById('manual-billing-all');
+      const batch=document.getElementById('manual-billing-batch');
+      const boxes=Array.from(form.querySelectorAll('input[name="selecionadas"]'));
+      const format=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+      function update(){
+        const checked=boxes.filter(box=>box.checked);
+        const cents=checked.reduce((sum,box)=>sum+Number(box.dataset.cents),0);
+        document.getElementById('manual-billing-count').textContent=checked.length+' selecionada(s)';
+        document.getElementById('manual-billing-total').textContent=format.format(cents/100);
+        all.checked=checked.length===boxes.length;
+        all.indeterminate=checked.length>0&&checked.length<boxes.length;
+        batch.disabled=checked.length===0;
+      }
+      all.addEventListener('change',function(){boxes.forEach(box=>box.checked=all.checked);update();});
+      boxes.forEach(box=>box.addEventListener('change',update));
+      document.getElementById('manual-proprietario').addEventListener('change',function(){
+        boxes.forEach(box=>box.checked=false);update();
+        document.getElementById('manual-billing-filter').submit();
+      });
+      update();
+    })();
+    </script>
+  {% else %}
+    <p>Nenhuma cobrança elegível para baixa manual nesta seleção.</p>
+  {% endif %}
+</section>

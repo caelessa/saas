@@ -278,3 +278,10 @@ O código atual possui manifestos e PNGs em static/pwa/; a ausência registrada 
 
 ## Registro direto da troca de óleo — 25/12/2026
 Central de Alertas e Manutenções > Troca de óleo oferecem “Registrar troca de óleo” para plano configurado; os alertas de óleo também aparecem em Manutenções. O atalho valida o veículo da locadora, informa execução (data, KM efetivo, custo, responsabilidade e oficina) e usa o fluxo de manutenção realizada para atualizar o histórico e a referência do plano. Não cria uma previsão avulsa de manutenção: a próxima troca é última troca + intervalo. Se houver troca ativa, utilize a conclusão existente. O comprovante de serviço histórico pode ser anexado na linha salva. O alerta deixa de ficar ativo quando o novo vencimento não estiver na faixa de atenção. Ver checklist de homologação em RC_2_6B_STATUS.md.
+
+
+## Baixa manual semanal em lote — 25/12/2026
+- Nova seleção em lote na tela Cobranças: filtro pelos proprietários da locadora (todos, individual ou sem vínculo), selecionar todos da página, total, confirmação e resultado por contrato. Até 100 itens por página/lote. O filtro não altera a tabela de histórico nem os repasses.
+- Cobranças existentes preservam valores e comprovantes; contratos semanais sem cobrança geram a competência como paga pelas regras vigentes. Revalidação por tenant, contrato, motorista, veículo, proprietário, competência, valor e auditoria. Seleções assinadas para usuário/tenant, validade de 30 minutos e CSRF. Bloqueio de contrato e auditoria; uma transação por item; duplicidades, pagamentos já realizados e competências vinculadas a repasse fechado são recusados. Nenhum envio de mensagem; lembretes pendentes da competência são cancelados. Sem alteração de esquema.
+
+- Confirmar recebimento não é transferência ao proprietário. Os repasses permanecem em seu módulo próprio. Alterações durante a confirmação invalidam o item, sem impedir os demais. Não processe itens com confirmação incerta antes de conferir o histórico.

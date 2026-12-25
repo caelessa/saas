@@ -4968,7 +4968,8 @@ def cobrancas():
  for audit in auditoria if billing_processing_enabled else []:
   if not audit.receipt_token: garantir_token_comprovante(audit); alterou=True
  if alterou: db.session.commit()
- rendered_html=render_template('cobrancas.html',items=items,hoje=hoje,auditoria=auditoria,tenant=tenant,billing_processing_enabled=billing_processing_enabled)
+ manual=_baixa_manual_contexto(items) if billing_processing_enabled else None
+ rendered_html=render_template('cobrancas.html',items=items,hoje=hoje,auditoria=auditoria,tenant=tenant,billing_processing_enabled=billing_processing_enabled,manual=manual)
  if not billing_processing_enabled:
   aviso=(
    '<div class="container-fluid mt-4"><div class="alert alert-info" role="alert">'
@@ -4984,111 +4985,8 @@ def cobrancas():
   else:
    rendered_html+=aviso
   return rendered_html
- # Baixa manual da competência semanal atual.
- # Busca diretamente no banco (sem o limite visual de 200 registros da auditoria)
- # para que nenhum contrato vigente desapareça da baixa manual por possuir histórico antigo.
  contratos_vigentes_ids={c.id for c in contratos_ativos}
- agora_local=datetime.now(_tenant_zone(tid()))
- inicio_semana=agora_local.date()-timedelta(days=agora_local.weekday())
- fim_semana=inicio_semana+timedelta(days=6)
- pendentes_baixa=BillingAudit.query.filter(
-  BillingAudit.tenant_id==tid(),
-  BillingAudit.contract_id.in_(contratos_vigentes_ids),
-  BillingAudit.billing_date>=inicio_semana,
-  BillingAudit.billing_date<=fim_semana,
-  BillingAudit.payment_status!='PAGO'
- ).order_by(BillingAudit.billing_date.desc(),BillingAudit.id.desc()).all() if contratos_vigentes_ids else []
- if pendentes_baixa:
-  linhas=[]
-  for a in pendentes_baixa:
-   total='R$ {:,.2f}'.format(float(a.total_amount or 0)).replace(',', 'X').replace('.', ',').replace('X', '.')
-   data_ref=a.billing_date.strftime('%d/%m/%Y') if a.billing_date else '-'
-   form_action=url_for('marcar_cobranca_paga',id=a.id)
-   linha=(
-    '<tr>'
-    '<td>'+str(a.id)+'</td>'
-    '<td>'+html.escape(a.driver_name or '-')+'</td>'
-    '<td>'+html.escape(a.vehicle_label or '-')+'</td>'
-    '<td>'+html.escape(a.plate or '-')+'</td>'
-    '<td>'+data_ref+'</td>'
-    '<td>'+total+'</td>'
-    '<td><form method="post" action="'+form_action+'" style="margin:0">'
-    '<input type="hidden" name="payment_method" value="Baixa manual">'
-    '<input type="hidden" name="payment_notes" value="Pagamento confirmado manualmente pela locadora.">'
-    '<button type="submit" class="btn btn-success btn-sm" onclick="return confirm(\'Confirmar pagamento desta cobrança?\')">✓ Marcar como pago</button>'
-    '</form></td>'
-    '</tr>'
-   )
-   linhas.append(linha)
-  painel=(
-   '<div class="container-fluid mt-4"><div class="card shadow-sm"><div class="card-body">'
-   '<h5 class="card-title mb-1">Baixa manual de cobranças existentes</h5>'
-   '<p class="text-muted small">Marca como paga uma cobrança que já existe na auditoria, sem enviar mensagem e sem exigir comprovante.</p>'
-   '<div class="table-responsive"><table class="table table-sm align-middle">'
-   '<thead><tr><th>ID</th><th>Motorista</th><th>Veículo</th><th>Placa</th><th>Data</th><th>Total</th><th>Ação</th></tr></thead>'
-   '<tbody>'+''.join(linhas)+'</tbody></table></div></div></div></div>'
-  )
-  if '</main>' in rendered_html:
-   rendered_html=rendered_html.replace('</main>',painel+'</main>',1)
-  elif '</body>' in rendered_html:
-   rendered_html=rendered_html.replace('</body>',painel+'</body>',1)
-  else:
-   rendered_html=rendered_html+painel
-
- # Contratos vigentes sem BillingAudit da semana atual. Permite criar a competência
- # diretamente como PAGA, sem gerar mensagem, link de comprovante ou fila WhatsApp.
- # Cobranças antigas não impedem que a competência atual apareça aqui.
- contratos_sem_auditoria=[]
- for item in items:
-  c=item['contract']
-  auditoria_semana=BillingAudit.query.filter(
-   BillingAudit.tenant_id==tid(),
-   BillingAudit.contract_id==c.id,
-   BillingAudit.billing_date>=inicio_semana,
-   BillingAudit.billing_date<=fim_semana
-  ).first()
-  if auditoria_semana:
-   continue
-  contratos_sem_auditoria.append(item)
-
- if contratos_sem_auditoria:
-  linhas_sem=[]
-  for item in contratos_sem_auditoria:
-   c=item['contract']
-   info=item['info']
-   total='R$ {:,.2f}'.format(float(info.get('total') or 0)).replace(',', 'X').replace('.', ',').replace('X', '.')
-   motorista=c.driver.nome if c.driver else '-'
-   veiculo=c.vehicle.marca_modelo if c.vehicle else '-'
-   placa=c.vehicle.placa if c.vehicle else '-'
-   form_action=url_for('criar_baixa_manual_cobranca',id=c.id)
-   linha=(
-    '<tr>'
-    '<td>'+str(c.id)+'</td>'
-    '<td>'+html.escape(motorista or '-')+'</td>'
-    '<td>'+html.escape(veiculo or '-')+'</td>'
-    '<td>'+html.escape(placa or '-')+'</td>'
-    '<td>'+total+'</td>'
-    '<td><form method="post" action="'+form_action+'" style="margin:0">'
-    '<button type="submit" class="btn btn-primary btn-sm" onclick="return confirm(\'Criar esta cobrança e marcar como paga, sem enviar mensagem?\')">✓ Criar e marcar como pago</button>'
-    '</form></td>'
-    '</tr>'
-   )
-   linhas_sem.append(linha)
-  periodo_semana=inicio_semana.strftime('%d/%m/%Y')+' a '+fim_semana.strftime('%d/%m/%Y')
-  painel_sem=(
-   '<div class="container-fluid mt-4"><div class="card shadow-sm"><div class="card-body">'
-   '<h5 class="card-title mb-1">Contratos sem cobrança nesta semana</h5>'
-   '<p class="text-muted small">Período '+periodo_semana+'. Cria a cobrança e já registra o pagamento, sem WhatsApp e sem comprovante.</p>'
-   '<div class="table-responsive"><table class="table table-sm align-middle">'
-   '<thead><tr><th>Contrato</th><th>Motorista</th><th>Veículo</th><th>Placa</th><th>Total</th><th>Ação</th></tr></thead>'
-   '<tbody>'+''.join(linhas_sem)+'</tbody></table></div></div></div></div>'
-  )
-  if '</main>' in rendered_html:
-   rendered_html=rendered_html.replace('</main>',painel_sem+'</main>',1)
-  elif '</body>' in rendered_html:
-   rendered_html=rendered_html.replace('</body>',painel_sem+'</body>',1)
-  else:
-   rendered_html=rendered_html+painel_sem
+ inicio_semana,fim_semana=_periodo_semana_tenant(tid())
 
  # Na tabela principal, uma competência já paga deve oferecer a correção da
  # baixa na própria linha. Substitui o formulário "Enviar lembrete" pelo
@@ -7794,83 +7692,263 @@ def marcar_cobranca_paga(id):
  flash(msg,'success')
  return redirect(url_for('cobrancas'))
 
+BAIXA_MANUAL_LOTE_LIMITE=100
+
+def _baixa_manual_proprietarios(tenant_id):
+ return Investor.query.filter_by(tenant_id=tenant_id).order_by(Investor.nome,Investor.id).all()
+
+def _baixa_manual_filtro(valor, proprietarios):
+ valor=(valor or '').strip()
+ if valor not in ('','sem') and valor not in {str(p.id) for p in proprietarios}:
+  abort(400)
+ return valor
+
+def _baixa_manual_matches(filtro, owner_id):
+ return not filtro or (owner_id is None if filtro=='sem' else str(owner_id)==filtro)
+
+def _baixa_manual_centavos(valor):
+ try:
+  amount=Decimal(str(valor))
+  if not amount.is_finite() or not 0<amount<=Decimal('9999999999.99'):
+   return None
+  cents=amount*100
+  if cents!=cents.to_integral_value():
+   return None
+  return int(cents)
+ except (ValueError,ArithmeticError):
+  return None
+
+def _baixa_manual_candidata(c, proprietarios, auditorias, fechada, info=None):
+ # A competência é semanal; registros legados duplicados precisam de conferência individual.
+ if not c or c.status not in ('Assinado','Ativo') or not _wa_same_tenant(c):
+  return None,'Contrato ou vínculo não elegível.'
+ periodicidade=unicodedata.normalize('NFKD',str(c.periodicidade or '')).encode('ascii','ignore').decode('ascii').lower()
+ if periodicidade and 'seman' not in periodicidade:
+  return None,'Contrato não semanal.'
+ owner_id=c.vehicle.investor_id
+ if owner_id is not None and owner_id not in proprietarios:
+  return None,'Proprietário incompatível com a locadora.'
+ if any((a.payment_status or 'PENDENTE').upper()=='PAGO' for a in auditorias):
+  return None,'Competência já paga.'
+ if len(auditorias)>1:
+  return None,'Mais de uma cobrança na competência; confira o histórico.'
+ if fechada:
+  return None,'Competência vinculada a repasse fechado.'
+ audit=auditorias[0] if auditorias else None
+ if audit and ((audit.payment_status or 'PENDENTE').upper() not in ('PENDENTE','COMPROVANTE_RECEBIDO') or audit.paid_at or audit.closed_at):
+  return None,'Situação da cobrança exige conferência.'
+ if audit:
+  total=audit.total_amount
+ else:
+  info=info if info is not None else calcular_cobranca_semanal(c)
+  total=info['total']
+ cents=_baixa_manual_centavos(total)
+ if cents is None:
+  return None,'Valor inválido ou não positivo.'
+ return dict(contract=c,audit=audit,owner_id=owner_id,
+  owner_name=proprietarios.get(owner_id,'Sem proprietário'),
+  cents=cents,total=Decimal(cents)/100,info=info,
+  driver_name=(audit.driver_name if audit else c.driver.nome) or '—',
+  vehicle_label=(audit.vehicle_label if audit else c.vehicle.marca_modelo) or '—',
+  plate=(audit.plate if audit else c.vehicle.placa) or '—',
+  action='Marcar como pago' if audit else 'Criar e marcar como pago'),None
+
+def _baixa_manual_serializer():
+ return URLSafeTimedSerializer(app.secret_key,salt='ff-baixa-manual-lote-v1')
+
+def _baixa_manual_token(row, semana):
+ return _baixa_manual_serializer().dumps(dict(
+  tenant=tid(),user=current_user.id,week=semana.isoformat(),contract=row['contract'].id,
+  audit=row['audit'].id if row['audit'] else None,owner=row['owner_id'],cents=row['cents'],
+  vehicle=row['contract'].vehicle_id,driver=row['contract'].driver_id,
+ ))
+
+def _baixa_manual_contexto(items):
+ t=tid()
+ proprietarios=_baixa_manual_proprietarios(t)
+ nomes={p.id:p.nome for p in proprietarios}
+ filtro=_baixa_manual_filtro(request.args.get('manual_proprietario'),proprietarios)
+ inicio,fim=_periodo_semana_tenant(t)
+ ids=[x['contract'].id for x in items]
+ por_contrato={}
+ fechadas=set()
+ if ids:
+  # Uma consulta da competência, sem depender do limite visual do histórico.
+  for a in BillingAudit.query.filter(BillingAudit.tenant_id==t,BillingAudit.contract_id.in_(ids),
+    BillingAudit.billing_date>=inicio,BillingAudit.billing_date<=fim).all():
+   por_contrato.setdefault(a.contract_id,[]).append(a)
+  fechadas={x.contract_id for x in OwnerSettlementSource.query.filter(
+    OwnerSettlementSource.tenant_id==t,OwnerSettlementSource.contract_id.in_(ids),
+    OwnerSettlementSource.billing_date>=inicio,OwnerSettlementSource.billing_date<=fim).all()}
+ rows=[]
+ bloqueadas=0
+ for item in items:
+  c=item['contract']
+  if not c.vehicle or not _baixa_manual_matches(filtro,c.vehicle.investor_id):
+   continue
+  row,reason=_baixa_manual_candidata(c,nomes,por_contrato.get(c.id,[]),c.id in fechadas,item['info'])
+  if row:
+   rows.append(row)
+  elif reason!='Competência já paga.':
+   bloqueadas+=1
+ # Mantém primeiro as cobranças existentes, depois as que ainda não foram criadas.
+ rows.sort(key=lambda r:(r['audit'] is None,-r['contract'].id))
+ limite=BAIXA_MANUAL_LOTE_LIMITE
+ paginas=max(1,(len(rows)+limite-1)//limite)
+ pagina=max(1,min(request.args.get('manual_pagina',1,type=int),paginas))
+ visiveis=rows[(pagina-1)*limite:pagina*limite]
+ for row in visiveis:
+  row['token']=_baixa_manual_token(row,inicio)
+ return dict(proprietarios=proprietarios,filtro=filtro,inicio=inicio,fim=fim,rows=visiveis,
+  quantidade=len(rows),bloqueadas=bloqueadas,pagina=pagina,paginas=paginas,limite=limite,csrf=_settlement_csrf())
+
+def _baixa_manual_revalidar(t, payload, nomes, filtro, inicio, fim, bloquear=False):
+ # O mesmo bloqueio do contrato é usado pela automação de cobranças e pela baixa individual.
+ q=Contract.query.filter_by(id=payload['contract'],tenant_id=t).populate_existing()
+ c=(q.with_for_update() if bloquear else q).first()
+ if not c or not _wa_same_tenant(c):
+  return None,'Contrato ou vínculo indisponível nesta locadora.'
+ if c.vehicle_id!=payload['vehicle'] or c.driver_id!=payload['driver']:
+  return None,'Veículo ou motorista alterado. Atualize a seleção.'
+ if c.vehicle.investor_id!=payload['owner'] or not _baixa_manual_matches(filtro,c.vehicle.investor_id):
+  return None,'Proprietário alterado. Atualize a seleção.'
+ q=BillingAudit.query.filter(BillingAudit.tenant_id==t,BillingAudit.contract_id==c.id,
+   BillingAudit.billing_date>=inicio,BillingAudit.billing_date<=fim).populate_existing().order_by(BillingAudit.id.asc())
+ auditorias=(q.with_for_update() if bloquear else q).all()
+ fechada=OwnerSettlementSource.query.filter(OwnerSettlementSource.tenant_id==t,
+  OwnerSettlementSource.contract_id==c.id,OwnerSettlementSource.billing_date>=inicio,
+  OwnerSettlementSource.billing_date<=fim).first() is not None
+ row,reason=_baixa_manual_candidata(c,nomes,auditorias,fechada)
+ if not row:
+  return None,reason
+ if (row['audit'].id if row['audit'] else None)!=payload['audit']:
+  return None,'Cobrança mudou desde a seleção. Atualize a tela.'
+ if row['cents']!=payload['cents']:
+  return None,'Valor alterado desde a seleção. Confira novamente.'
+ return row,None
+
+def _baixa_manual_gravar(row, hoje, user_id):
+ c=row['contract']
+ audit=row['audit']
+ pago_em=agora_sao_paulo_naive()
+ if audit is None:
+  info=row['info']
+  audit=BillingAudit(
+   tenant_id=c.tenant_id,contract_id=c.id,driver_name=c.driver.nome,vehicle_label=c.vehicle.marca_modelo,
+   plate=c.vehicle.placa,billing_date=hoje,base_amount=info['valor_base'],km_period=info.get('km_periodo'),
+   km_limit=info.get('limite_km'),km_excess=info.get('km_excedente') or 0,
+   excess_rate=c.valor_km_excedente or 0,excess_amount=info.get('valor_excesso') or 0,
+   total_amount=row['total'],body='Baixa manual criada pela locadora sem envio de mensagem.',
+   template_name=None,provider='manual',status='BAIXA_MANUAL',created_at=pago_em)
+  db.session.add(audit)
+ audit.payment_status='PAGO'; audit.paid_at=pago_em; audit.paid_by_id=user_id
+ audit.payment_method='Baixa manual'
+ audit.payment_notes='Pagamento confirmado manualmente pela locadora, sem comprovante obrigatório no Frota Fácil.'
+ audit.closed_at=pago_em
+ db.session.flush()
+ auditorias_semana=_auditorias_semana_contrato(c.tenant_id,c.id,hoje)
+ _cancelar_lembretes_cobranca_ids(c.tenant_id,[x.id for x in auditorias_semana],
+  'Lembrete cancelado porque a cobrança da competência foi marcada como paga.')
+ return audit
+
+@app.route('/cobrancas/baixa-manual-lote',methods=['POST'])
+@login_required
+def baixa_manual_lote():
+ t=tid()
+ if request.form.get('csrf')!=_settlement_csrf(): abort(403)
+ if not _billing_processing_enabled(t):
+  flash('O processamento de cobranças está desabilitado para esta locadora.','warning')
+  return redirect(url_for('cobrancas'))
+ proprietarios=_baixa_manual_proprietarios(t)
+ nomes={p.id:p.nome for p in proprietarios}
+ filtro=_baixa_manual_filtro(request.form.get('manual_proprietario'),proprietarios)
+ pagina=max(1,request.form.get('manual_pagina',1,type=int))
+ retorno=url_for('cobrancas',manual_proprietario=filtro,manual_pagina=pagina,_anchor='baixa-manual')
+ tokens=[request.form['individual']] if request.form.get('individual') else request.form.getlist('selecionadas')
+ if not 1<=len(tokens)<=BAIXA_MANUAL_LOTE_LIMITE:
+  flash('Selecione de 1 a {} cobranças.'.format(BAIXA_MANUAL_LOTE_LIMITE),'warning')
+  return redirect(retorno)
+ hoje=datetime.now(_tenant_zone(t)).date()
+ inicio,fim=_periodo_semana_tenant(t,hoje)
+ payloads=[]
+ vistos=set()
+ try:
+  for token in tokens:
+   p=_baixa_manual_serializer().loads(token,max_age=1800)
+   if p['tenant']!=t or p['user']!=current_user.id: abort(403)
+   if p['week']!=inicio.isoformat() or not _baixa_manual_matches(filtro,p['owner']):
+    flash('Semana ou filtro alterado. Faça uma nova seleção.','warning')
+    return redirect(retorno)
+   if p['contract'] in vistos: abort(400)
+   vistos.add(p['contract'])
+   payloads.append((p,token))
+ except (BadSignature,SignatureExpired,KeyError,TypeError,ValueError):
+  flash('A seleção é inválida ou expirou. Atualize a tela e selecione novamente.','warning')
+  return redirect(retorno)
+ etapa=request.form.get('etapa','conferir')
+ if etapa=='conferir':
+  rows=[]
+  falhas=[]
+  for p,token in payloads:
+   row,reason=_baixa_manual_revalidar(t,p,nomes,filtro,inicio,fim)
+   if row:
+    row['token']=token; rows.append(row)
+   else:
+    falhas.append(dict(contract_id=p['contract'],reason=reason))
+  return render_template('cobrancas_lote.html',etapa='conferir',rows=rows,falhas=falhas,
+   total=sum((r['total'] for r in rows),Decimal('0')),inicio=inicio,fim=fim,
+   filtro=filtro,pagina=pagina,retorno=retorno,csrf=_settlement_csrf())
+ if etapa!='confirmar' or request.form.get('confirmado')!='1': abort(400)
+ resultados=[]
+ # Commit individual: falha em um veículo não desfaz as baixas válidas do resto do lote.
+ # Ordem fixa dos contratos e bloqueio antes de reler auditorias evitam concorrência com o cron.
+ for p,token in sorted(payloads,key=lambda item:item[0]['contract']):
+  try:
+   if not _billing_processing_enabled(t):
+    db.session.rollback()
+    resultados.append(dict(contract_id=p['contract'],ok=False,reason='Processamento desativado.',total=Decimal('0')))
+    continue
+   row,reason=_baixa_manual_revalidar(t,p,nomes,filtro,inicio,fim,bloquear=True)
+   if not row:
+    db.session.rollback()
+    resultados.append(dict(contract_id=p['contract'],ok=False,reason=reason,total=Decimal('0')))
+    continue
+   audit=_baixa_manual_gravar(row,hoje,current_user.id)
+   result=dict(contract_id=p['contract'],audit_id=audit.id,plate=row['plate'],ok=True,
+    reason='Cobrança criada e paga.' if row['audit'] is None else 'Cobrança existente marcada como paga.',
+    total=row['total'])
+   db.session.commit()
+   resultados.append(result)
+  except Exception:
+   db.session.rollback()
+   app.logger.exception('Falha na baixa manual em lote do contrato %s tenant %s',p['contract'],t)
+   resultados.append(dict(contract_id=p['contract'],ok=False,reason='Não foi possível confirmar a baixa. Confira o histórico antes de tentar novamente.',total=Decimal('0')))
+ return render_template('cobrancas_lote.html',etapa='resultado',resultados=resultados,
+  total=sum((r['total'] for r in resultados if r['ok']),Decimal('0')),inicio=inicio,fim=fim,retorno=retorno)
+
 @app.route('/cobrancas/<int:id>/baixa-manual-criar',methods=['POST'])
 @login_required
 def criar_baixa_manual_cobranca(id):
- if not _billing_processing_enabled(tid()):
-  flash('O processamento de cobranças está desabilitado para esta locadora.','warning'); return redirect(url_for('cobrancas'))
- c=Contract.query.options(joinedload(Contract.driver),joinedload(Contract.vehicle)).filter_by(id=id,tenant_id=tid()).first_or_404()
- if c.status not in ('Assinado','Ativo'):
-  flash('Somente contratos vigentes podem receber baixa manual.','warning')
+ # Compatibilidade com o botão antigo: usa a mesma validação e o mesmo bloqueio.
+ t=tid()
+ if not _billing_processing_enabled(t):
+  flash('O processamento de cobranças está desabilitado para esta locadora.','warning')
   return redirect(url_for('cobrancas'))
- periodicidade=unicodedata.normalize('NFKD',str(c.periodicidade or '')).encode('ascii','ignore').decode('ascii').lower()
- if periodicidade and 'seman' not in periodicidade:
-  flash('A baixa manual rápida desta tela está disponível para contratos semanais.','warning')
-  return redirect(url_for('cobrancas'))
-
- agora_local=datetime.now(_tenant_zone(c.tenant_id))
- hoje=agora_local.date()
- inicio_semana=hoje-timedelta(days=hoje.weekday())
- fim_semana=inicio_semana+timedelta(days=6)
-
- # Trabalha somente com a competência da semana atual. Cobranças antigas não são
- # baixadas por engano e também não impedem a criação da cobrança desta semana.
- audit_semana=BillingAudit.query.filter(
-  BillingAudit.tenant_id==c.tenant_id,
-  BillingAudit.contract_id==c.id,
-  BillingAudit.billing_date>=inicio_semana,
-  BillingAudit.billing_date<=fim_semana
- ).order_by(BillingAudit.id.desc()).first()
- if audit_semana:
-  if (audit_semana.payment_status or 'PENDENTE')=='PAGO':
-   flash('Este contrato já possui cobrança paga nesta semana.','info')
-  else:
-   audit_semana.payment_status='PAGO'
-   audit_semana.paid_at=agora_sao_paulo_naive()
-   audit_semana.paid_by_id=current_user.id
-   audit_semana.payment_method='Baixa manual'
-   audit_semana.payment_notes='Pagamento confirmado manualmente pela locadora, sem comprovante no Frota Fácil.'
-   audit_semana.closed_at=audit_semana.paid_at
-   auditorias_semana=_auditorias_semana_contrato(c.tenant_id,c.id,hoje)
-   _cancelar_lembretes_cobranca_ids(c.tenant_id,[x.id for x in auditorias_semana],'Lembrete cancelado porque a cobrança da competência foi marcada como paga.')
-   db.session.commit()
-   flash('Cobrança desta semana marcada como paga. Lembretes pendentes foram cancelados e nenhuma nova mensagem foi enviada.','success')
-  return redirect(url_for('cobrancas'))
-
- info=calcular_cobranca_semanal(c)
- pago_em=agora_sao_paulo_naive()
- audit=BillingAudit(
-  tenant_id=c.tenant_id,
-  contract_id=c.id,
-  driver_name=c.driver.nome if c.driver else None,
-  vehicle_label=c.vehicle.marca_modelo if c.vehicle else None,
-  plate=c.vehicle.placa if c.vehicle else None,
-  billing_date=hoje,
-  base_amount=info['valor_base'],
-  km_period=info.get('km_periodo'),
-  km_limit=info.get('limite_km'),
-  km_excess=info.get('km_excedente') or 0,
-  excess_rate=c.valor_km_excedente or 0,
-  excess_amount=info.get('valor_excesso') or 0,
-  total_amount=info['total'],
-  body='Baixa manual criada pela locadora sem envio de mensagem.',
-  template_name=None,
-  provider='manual',
-  status='BAIXA_MANUAL',
-  payment_status='PAGO',
-  paid_at=pago_em,
-  paid_by_id=current_user.id,
-  payment_method='Baixa manual',
-  payment_notes='Pagamento confirmado manualmente pela locadora, sem comprovante no Frota Fácil.',
-  closed_at=pago_em,
-  created_at=pago_em
- )
- db.session.add(audit)
- db.session.flush()
- auditorias_semana=_auditorias_semana_contrato(c.tenant_id,c.id,hoje)
- _cancelar_lembretes_cobranca_ids(c.tenant_id,[x.id for x in auditorias_semana],'Lembrete cancelado porque a cobrança da competência foi marcada como paga.')
+ c=Contract.query.filter_by(id=id,tenant_id=t).populate_existing().with_for_update().first_or_404()
+ hoje=datetime.now(_tenant_zone(t)).date()
+ inicio,fim=_periodo_semana_tenant(t,hoje)
+ nomes={p.id:p.nome for p in _baixa_manual_proprietarios(t)}
+ auditorias=BillingAudit.query.filter(BillingAudit.tenant_id==t,BillingAudit.contract_id==id,
+  BillingAudit.billing_date>=inicio,BillingAudit.billing_date<=fim).populate_existing().with_for_update().all()
+ fechada=OwnerSettlementSource.query.filter(OwnerSettlementSource.tenant_id==t,OwnerSettlementSource.contract_id==id,
+  OwnerSettlementSource.billing_date>=inicio,OwnerSettlementSource.billing_date<=fim).first() is not None
+ row,reason=_baixa_manual_candidata(c,nomes,auditorias,fechada)
+ if not row:
+  db.session.rollback()
+  flash(reason,'warning'); return redirect(url_for('cobrancas'))
+ _baixa_manual_gravar(row,hoje,current_user.id)
  db.session.commit()
- flash('Cobrança criada e marcada como paga. Lembretes pendentes foram cancelados e nenhuma nova mensagem foi enviada.','success')
+ flash('Pagamento registrado. Lembretes pendentes foram cancelados; nenhuma nova mensagem foi enviada.','success')
  return redirect(url_for('cobrancas'))
 
 @app.route('/cobrancas/auditoria/<int:id>/reabrir',methods=['POST'])
