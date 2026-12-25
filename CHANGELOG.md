@@ -1,5 +1,8 @@
 # Changelog
 
+## Aluguel semanal no simulador de rentabilidade
+- Veículos alugados com contrato e regra de participação vigentes sugerem a parcela semanal do proprietário, inclusive antes da primeira baixa. O valor pode ser ajustado na simulação.
+
 ## Sessões dos portais do motorista e do proprietário
 - O acesso permanece ativo por 30 dias de inatividade. Sair encerra a sessão do aparelho, e bloquear o acesso ou alterar a senha encerra as sessões daquele acesso.
 
