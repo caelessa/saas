@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block heading %}{% if etapa=='conferir' %}Conferir baixa manual{% else %}Resultado da baixa manual{% endif %}{% endblock %}
+{% block subheading %}Competência de {{inicio.strftime('%d/%m/%Y')}} a {{fim.strftime('%d/%m/%Y')}}{% endblock %}
+{% block content %}
+<a class="button secondary" href="{{retorno}}">Voltar às cobranças</a>
+{% if etapa=='conferir' %}
+<section class="card">
+  <h2>Confirme os pagamentos recebidos</h2>
+  <p>Esta operação registra a baixa financeira. Não realiza transferências bancárias, não envia WhatsApp e não exige comprovante.</p>
+  {% if rows %}
+    <p><strong>{{rows|length}} cobrança(s) · Total R$ {{total|brl}}</strong></p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Contrato</th><th>Proprietário</th><th>Motorista / veículo / placa</th><th>Ação</th><th>Valor</th></tr></thead>
+      <tbody>{% for row in rows %}
+      <tr><td>{{row.contract.numero_contrato or row.contract.id}}</td><td>{{row.owner_name}}</td><td>{{row.driver_name}}<br><small>{{row.vehicle_label}} · {{row.plate}}</small></td><td>{{row.action}}</td><td>R$ {{row.total|brl}}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <form method="post" action="{{url_for('baixa_manual_lote')}}" class="form-grid">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="manual_proprietario" value="{{filtro}}">
+      <input type="hidden" name="manual_pagina" value="{{pagina}}">
+      <input type="hidden" name="etapa" value="confirmar">
+      {% for row in rows %}<input type="hidden" name="selecionadas" value="{{row.token}}">{% endfor %}
+      <label class="check wide"><input type="checkbox" name="confirmado" value="1" required> Confirmo que os pagamentos acima foram efetivamente recebidos pela locadora.</label>
+      <button type="submit">Confirmar {{rows|length}} baixa(s) · R$ {{total|brl}}</button>
+    </form>
+  {% else %}
+    <p>Nenhuma das cobranças selecionadas está disponível. Atualize a seleção.</p>
+  {% endif %}
+  {% if falhas %}
+    <h3>Itens não incluídos nesta confirmação</h3>
+    <ul>{% for f in falhas %}<li>Contrato #{{f.contract_id}}: {{f.reason}}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% else %}
+<section class="card">
+  <h2>Processamento concluído</h2>
+  <p><strong>{{resultados|selectattr('ok')|list|length}} registrada(s)</strong> · {{resultados|rejectattr('ok')|list|length}} não processada(s) · <strong>R$ {{total|brl}} baixados</strong></p>
+  <p class="muted">Cada cobrança válida foi registrada individualmente. Confira os itens não processados no histórico antes de tentar novamente; nenhum WhatsApp foi enviado por este processamento.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Contrato</th><th>Placa</th><th>Cobrança</th><th>Resultado</th><th>Valor baixado</th></tr></thead>
+    <tbody>{% for row in resultados %}
+      <tr><td>#{{row.contract_id}}</td><td>{{row.plate or '—'}}</td><td>{{row.audit_id or '—'}}</td><td><strong>{{'Registrada' if row.ok else 'Não processada'}}</strong><br><small>{{row.reason}}</small></td><td>{% if row.ok %}R$ {{row.total|brl}}{% else %}—{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

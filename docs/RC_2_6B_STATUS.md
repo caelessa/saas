@@ -124,3 +124,15 @@ Em homologação, confira que o cadastro manual e a confirmação de CRLV-e exig
 - [ ] Homologar em banco isolado: alerta próximo/vencido, ação no controle de óleo e Manutenções, execução com KM efetivo, fechamento de agendamento existente, histórico/comprovante, próxima troca e alerta resolvido.
 - [ ] Confirmar que não há novo aviso do ciclo encerrado após a próxima execução da automação; conferir separação entre locadoras, custo e responsabilidade financeira. Mensagens já entregues não são removidas.
 - [ ] Verificar fluxo de manutenção comum e acesso móvel. Sem migração. Reversão pelo commit; preservar serviços registrados.
+
+
+## Baixa manual semanal em lote — 25/12/2026
+- Nova seleção em lote na tela Cobranças: filtro pelos proprietários da locadora (todos, individual ou sem vínculo), selecionar todos da página, total, confirmação e resultado por contrato. Até 100 itens por página/lote. O filtro não altera a tabela de histórico nem os repasses.
+- Cobranças existentes preservam valores e comprovantes; contratos semanais sem cobrança geram a competência como paga pelas regras vigentes. Revalidação por tenant, contrato, motorista, veículo, proprietário, competência, valor e auditoria. Seleções assinadas para usuário/tenant, validade de 30 minutos e CSRF. Bloqueio de contrato e auditoria; uma transação por item; duplicidades, pagamentos já realizados e competências vinculadas a repasse fechado são recusados. Nenhum envio de mensagem; lembretes pendentes da competência são cancelados. Sem alteração de esquema.
+
+### Checklist de homologação (pendente de ambiente com PostgreSQL)
+- [ ] Dois tenants com proprietários distintos: checar filtro, vínculos, seleção individual e todos da página; negar token de outro tenant/usuário.
+- [ ] Confirmar lote misto, total, baixa existente com comprovante, nova cobrança, histórico, repasse não alterado e lembretes cancelados.
+- [ ] Repetir confirmação, alterar valor/vínculo entre seleção e confirmação, concorrer com cron e verificar duplicidades; teste acima de 100 itens.
+- [x] Testes de integração HTTP/ORM e assinatura reais com SQLite temporário e dois tenants fictícios, sem rede externa ou produção. Concorrência PostgreSQL pendente: o ambiente não permite abrir o socket Unix do pgserver.
+- [ ] Executar `FF_TEST_LOCAL_PG=1 python tests/test_baixa_manual_lote.py` em ambiente com PostgreSQL temporário habilitado para validar o bloqueio concorrente antes da homologação real.
