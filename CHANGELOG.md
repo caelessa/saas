@@ -1,5 +1,8 @@
 # Changelog
 
+## Identidade dos aplicativos dos portais — 25/12/2026
+- Ícones próprios do Proprietário e Motorista a partir do logotipo oficial; Apple Touch Icon de 180 px e ícones de manifesto de 192/512 px. Metadados compartilhados nas páginas dos dois portais, nomes curtos distintos e URLs versionadas. IDs e escopos preservados. Nenhuma mudança no banco, sessões ou push.
+
 ## Veículos alugados no Portal do Proprietário
 - O painel mostra quantos veículos da seleção atual estão com status Alugado.
 

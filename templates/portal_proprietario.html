@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<link rel="icon" href="/static/pwa/proprietario-192.png">
+
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Portal do Proprietário · Frota Fácil</title>
 <style>
@@ -22,12 +22,10 @@ main{max-width:1280px;margin:auto;padding:24px}.hero{display:flex;justify-conten
 @media(max-width:850px){.charts{grid-template-columns:1fr}.info{grid-template-columns:1fr}}
 </style>
 
-<link rel="manifest" href="/static/pwa/proprietario.webmanifest">
-<link rel="apple-touch-icon" href="/static/pwa/proprietario-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="FF Proprietário">
 <script defer src="/static/pwa/install.js" data-portal="proprietario"></script>
-<link rel="stylesheet" href="/static/pwa/push.css"><script defer src="/static/pwa/push.js"></script><script defer src="/static/pwa/portal-navigation.js?v=22"></script></head>
+<link rel="stylesheet" href="/static/pwa/push.css"><script defer src="/static/pwa/push.js"></script><script defer src="/static/pwa/portal-navigation.js?v=22"></script>
+{% with pwa_role="proprietario" %}{% include "pwa/portal_identity.html" %}{% endwith %}
+</head>
 <body>
 <header>
 <div class="brand" style="display:flex;align-items:center;gap:10px">

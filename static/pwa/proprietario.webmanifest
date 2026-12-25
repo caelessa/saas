@@ -1,1 +1,24 @@
-{"id": "/portal-proprietario", "name": "Frota F\u00e1cil - Proprietario", "short_name": "Frota F\u00e1cil", "start_url": "/portal-proprietario", "scope": "/portal-proprietario", "display": "standalone", "background_color": "#ffffff", "theme_color": "#17365d", "icons": [{"src": "/static/pwa/proprietario-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/static/pwa/proprietario-512.png", "sizes": "512x512", "type": "image/png"}]}
+{
+  "id": "/portal-proprietario",
+  "name": "Frota Fácil - Proprietário",
+  "short_name": "FF Proprietário",
+  "start_url": "/portal-proprietario",
+  "scope": "/portal-proprietario",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#17365d",
+  "icons": [
+    {
+      "src": "/static/pwa/proprietario-app-v2-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/pwa/proprietario-app-v2-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
