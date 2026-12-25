@@ -1,5 +1,8 @@
 # Changelog
 
+## Veículos alugados no Portal do Proprietário
+- O painel mostra quantos veículos da seleção atual estão com status Alugado.
+
 ## Aluguel semanal no simulador de rentabilidade
 - Veículos alugados com contrato e regra de participação vigentes sugerem a parcela semanal do proprietário, inclusive antes da primeira baixa. O valor pode ser ajustado na simulação.
 

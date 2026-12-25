@@ -33,6 +33,9 @@ Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração indivi
 Catálogo central, KM, vistoria por fotos, manutenção, óleo, cobrança, fila e reenvio. As prévias confirmam as variáveis de manutenção e óleo. Status e categoria reais permanecem pendentes. Ver [checklist e reversão](RC_2_6B_3_2_WHATSAPP.md).
 
 
+## Veículos alugados no Portal do Proprietário
+- Compare o cartão com a seção Estado dos veículos. Filtre uma placa alugada e outra disponível para conferir as contagens 1 e 0. O intervalo de datas dos indicadores financeiros não muda o status atual do veículo.
+
 ## Aluguel semanal nas premissas do simulador de ROI
 - No portal, selecione um veículo alugado com contrato de R$ 1.800,00 e regra vigente de 90% para o proprietário. Confirme sugestão de R$ 1.620,00, edição e restauração do valor. Na visão da frota, confira a soma e a indicação das fontes.
 
