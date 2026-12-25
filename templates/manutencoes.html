@@ -2,6 +2,32 @@
 {% block heading %}Manutenções{% endblock %}
 {% block subheading %}Histórico, custos e próximas revisões por data ou quilometragem com alertas automáticos.{% endblock %}
 {% block content %}
+{% if oil_vehicle %}
+<section class="card" id="maintenance-form">
+  <div class="section-heading"><div><h2>Registrar troca de óleo</h2><p><b>{{oil_vehicle.placa}} — {{oil_vehicle.marca_modelo or 'Veículo'}}</b></p></div><a class="button secondary" href="{{url_for('troca_oleo')}}">Voltar ao controle de óleo</a></div>
+  {% if oil_pending_ids %}
+    <p>Já existe troca de óleo agendada para este veículo. Conclua o registro existente para evitar duplicidade.</p>
+    {% for mid in oil_pending_ids %}<p><a class="button" href="#manutencao-{{mid}}">Concluir troca de óleo agendada #{{mid}}</a></p>{% endfor %}
+  {% else %}
+    <p class="muted">Informe os dados reais do serviço. A próxima troca será calculada automaticamente conforme o intervalo do veículo ({{oil_vehicle.intervalo_oleo_km}} km).</p>
+    <form method="post" action="{{url_for('manutencoes')}}" class="form-grid">
+      <input type="hidden" name="origem" value="troca_oleo">
+      <input type="hidden" name="csrf" value="{{finance_csrf}}">
+      <input type="hidden" name="situacao" value="Realizada">
+      <input type="hidden" name="vehicle_id" value="{{oil_vehicle.id}}">
+      <label>Serviço<select name="tipo" required><option>Troca de óleo</option><option>Troca de óleo e filtro</option></select></label>
+      <label>Data realizada<input type="date" name="data" value="{{hoje_sp}}" max="{{hoje_sp}}" required></label>
+      <label>KM efetivo da troca<input type="number" name="km" min="{{oil_vehicle.ultima_troca_oleo_km}}" max="2147483647" required><small class="muted">KM atual cadastrado: {{oil_vehicle.km_atual if oil_vehicle.km_atual is not none else '—'}}. Informe o KM em que o serviço foi executado.</small></label>
+      <label>Custo (R$)<input name="custo" inputmode="decimal" placeholder="350,00"></label>
+      <label>Responsabilidade financeira<select name="responsabilidade_financeira"><option value="">Não classificada</option><option value="proprietario">Proprietário pagou diretamente</option><option value="adiantamento">Locadora adiantou (reembolso acordado)</option><option value="locadora">Locadora assumiu o custo</option></select></label>
+      <label>Oficina / local<input name="oficina" maxlength="160"></label>
+      <label class="wide">Observações<textarea name="observacoes"></textarea></label>
+      <button type="submit">Confirmar troca de óleo realizada</button>
+    </form>
+    <p class="muted">Após salvar, você poderá anexar o comprovante no histórico da manutenção.</p>
+  {% endif %}
+</section>
+{% else %}
 <section class="card">
   <h2>Registrar manutenção e próxima previsão</h2>
   <form method="post" class="form-grid" id="maintenance-form">
@@ -24,11 +50,12 @@
   </form>
   <p class="muted">Use <b>Já realizada / histórico</b> para cadastrar serviços feitos antes ou fora do Frota Fácil. Esses registros entram diretamente no histórico do veículo e não geram alerta da execução passada.</p>
 </section>
+{% endif %}
 
 {% if alertas %}
 <section class="card">
   <div class="section-heading"><div><h2>Alertas ativos de manutenção</h2><p class="muted">Marcar como lido apenas confirma que o alerta foi visto. Para encerrá-lo, registre a manutenção como concluída.</p></div><a class="button secondary" href="{{url_for('alertas')}}">Abrir Central de Alertas</a></div>
-  {% for a in alertas %}<div class="smart-alert {{a.nivel}}"><div><b>{{a.titulo}}</b><p>{{a.mensagem}}</p></div></div>{% endfor %}
+  {% for a in alertas %}<div class="smart-alert {{a.nivel}}"><div><b>{{a.titulo}}</b><p>{{a.mensagem}}</p></div><a class="button secondary" href="{{url_for('alerta_abrir',id=a.id)}}">{% if a.entidade=='Veículo' and a.source_key==('oil:' ~ a.entidade_id) %}Registrar troca de óleo{% else %}Abrir manutenção{% endif %}</a></div>{% endfor %}
 </section>
 {% endif %}
 
@@ -47,12 +74,12 @@
       <td><span class="alert-status {{st.state}}">{{st.label}}</span>{% if st.detail %}<small class="status-detail">{{st.detail}}</small>{% endif %}</td>
       <td>
         {% if not concluida %}
-        <details class="maintenance-finish">
+        <details class="maintenance-finish"{% if x.id in oil_pending_ids %} open{% endif %}>
           <summary class="button">Concluir manutenção</summary>
           <form method="post" action="{{url_for('concluir_manutencao',id=x.id)}}" class="maintenance-finish-form" enctype="multipart/form-data">
             <strong>Registrar execução</strong>
             <label>Data realizada<input type="date" name="data_realizada" value="{{hoje_sp}}" required></label>
-            <label>Km realizada<input type="number" name="km_realizada" value="{{x.vehicle.km_atual or ''}}"></label>
+            <label>Km realizada<input type="number" name="km_realizada" {% if x.id in oil_pending_ids %}min="0" required{% else %}value="{{x.vehicle.km_atual or ''}}"{% endif %}></label>
             <label>Custo (R$)<input name="custo_realizado" inputmode="decimal" placeholder="350,00"></label><label>Responsabilidade financeira<select name="responsabilidade_financeira"><option value="">Não classificada</option>{% for k,v in [('proprietario','Proprietário pagou diretamente'),('adiantamento','Locadora adiantou (reembolso acordado)'),('locadora','Locadora assumiu o custo')] %}<option value="{{k}}" {% if x is defined and x.responsabilidade_financeira==k %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
             <label>Oficina / fornecedor<input name="oficina" placeholder="Nome da oficina"></label>
             <label class="wide">Observações<textarea name="observacoes_conclusao" placeholder="Serviços executados, peças, garantia..."></textarea></label>
@@ -71,6 +98,9 @@
             <label class="wide">Selecionar arquivos
               <input type="file" name="arquivos" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple>
             </label>
+            {% if x.id in oil_pending_ids %}
+            <p class="muted">A próxima troca de óleo será calculada automaticamente pelo plano do veículo.</p>
+            {% else %}
             <hr>
             <strong>Próxima manutenção (opcional)</strong>
             <small class="muted">Preencha data e/ou km para o sistema criar automaticamente um novo ciclo e novos alertas.</small>
@@ -79,6 +109,7 @@
             <label>Próxima data<input type="date" name="nova_proxima_data"></label>
             <label>Horário<input type="time" name="nova_proxima_hora" value="{{x.proxima_hora or ''}}"></label>
             <label>Alertar dias antes<input type="number" name="novo_alerta_dias_antes" value="{{x.alerta_dias_antes or 7}}" min="0"></label>
+            {% endif %}
             <button type="submit">Confirmar conclusão</button>
           </form>
         </details>

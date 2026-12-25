@@ -712,3 +712,6 @@ Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração indivi
 
 ## Identidade PWA — 25/12/2026
 Metadados centralizados em templates/pwa/portal_identity.html (pwa_role explícito por página); static/pwa/{motorista,proprietario}.webmanifest com short_name por papel e ícones {papel}-app-v2-{180,192,512}.png. Sem rotas, consultas, alterações de modelo ou alterações no service worker.
+
+## Atalho de troca de óleo — 25/12/2026
+`alerta_abrir` reconhece `oil:<veiculo_id>`; `manutencoes` aceita GET `troca_oleo` com escopo por tenant e POST `origem=troca_oleo` com CSRF, validação da execução e bloqueio do veículo durante a gravação. Reutiliza `_record_oil_service` e `recalcular_alertas`, sem modelo novo. Templates: `alertas.html`, `troca_oleo.html`, `manutencoes.html`. Testes isolados em `tests/test_oil_shortcut.py`.

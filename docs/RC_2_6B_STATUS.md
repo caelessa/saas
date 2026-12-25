@@ -117,3 +117,10 @@ Em homologação, confira que o cadastro manual e a confirmação de CRLV-e exig
 - [ ] Chrome/Android: instalar os dois portais e conferir ícones distintos, nome, escopo, abertura, sessão e push.
 - [ ] Validar acesso cruzado entre duas locadoras em homologação real, sem notificações reais nos testes automatizados.
 - Reversão: reverter o commit da identidade, sem restaurar banco nem limpar sessões do servidor.
+
+## Registro direto da troca de óleo — 25/12/2026 (candidata)
+- O alerta do plano de óleo é uma entidade Veículo (`oil:<id>`), não um registro Maintenance. O atalho abre `/manutencoes?troca_oleo=<id>#maintenance-form`, valida tenant e plano e grava manutenção realizada no histórico, ou encaminha para a conclusão de uma troca ativa existente. Configurar plano permanece separado.
+- Testes estáticos: compilação de app.py. Seis testes isolados da rota extraída, serviço de alertas e renderização Jinja com persistência/HTTP simulados e dois tenants fictícios (`tests/test_oil_shortcut.py`). Incluem isolamento, próxima troca, resolução de alerta, duplicidade, dados inválidos e reaproveitamento de agendamento; não exercitam Flask/SQLAlchemy ou WhatsApp reais.
+- [ ] Homologar em banco isolado: alerta próximo/vencido, ação no controle de óleo e Manutenções, execução com KM efetivo, fechamento de agendamento existente, histórico/comprovante, próxima troca e alerta resolvido.
+- [ ] Confirmar que não há novo aviso do ciclo encerrado após a próxima execução da automação; conferir separação entre locadoras, custo e responsabilidade financeira. Mensagens já entregues não são removidas.
+- [ ] Verificar fluxo de manutenção comum e acesso móvel. Sem migração. Reversão pelo commit; preservar serviços registrados.

@@ -36,7 +36,7 @@
           <td>{{ '{:,}'.format(x.ultima_troca_oleo_km).replace(',', '.') ~ ' km' if x.ultima_troca_oleo_km is not none else '—' }}</td>
           <td>{{ '{:,}'.format(oil.next_km).replace(',', '.') ~ ' km' if oil.next_km is not none else '—' }}</td>
           <td><span class="oil-status {{ oil.state }}">{{ oil.label }}</span></td>
-          <td>{% include '_configurar_oleo.html' %}</td>
+          <td>{% if oil.state != 'off' %}<a class="button" href="{{ url_for('manutencoes', troca_oleo=x.id, _anchor='maintenance-form') }}">Registrar troca de óleo</a>{% endif %}{% include '_configurar_oleo.html' %}</td>
         </tr>
       {% endfor %}
       </tbody>

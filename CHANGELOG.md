@@ -1,5 +1,8 @@
 # Changelog
 
+## Registro direto da troca de óleo — 25/12/2026
+- Alertas de óleo e controle de óleo passam a oferecer “Registrar troca de óleo”. O módulo Manutenções exibe também os alertas do plano de óleo, sem simular um agendamento. O atalho registra a execução com veículo pré-selecionado, KM efetivo e data, reaproveita agendamento ativo quando houver e recalcula a próxima troca pelo intervalo configurado. Sem migração ou alteração das regras de notificações.
+
 ## Identidade dos aplicativos dos portais — 25/12/2026
 - Ícones próprios do Proprietário e Motorista a partir do logotipo oficial; Apple Touch Icon de 180 px e ícones de manifesto de 192/512 px. Metadados compartilhados nas páginas dos dois portais, nomes curtos distintos e URLs versionadas. IDs e escopos preservados. Nenhuma mudança no banco, sessões ou push.
 
