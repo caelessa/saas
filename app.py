@@ -6208,13 +6208,38 @@ def excluir_documento_manutencao(maintenance_id,document_id):
 def manutencoes():
  if request.method=='POST':
   vehicle_id=request.form.get('vehicle_id',type=int)
-  if not vehicle_id or not Vehicle.query.filter_by(id=vehicle_id,tenant_id=tid()).first():
+  oil_shortcut=request.form.get('origem')=='troca_oleo'
+  retorno=url_for('manutencoes',troca_oleo=vehicle_id,_anchor='maintenance-form') if oil_shortcut else url_for('manutencoes')
+  vehicle_query=Vehicle.query.filter_by(id=vehicle_id,tenant_id=tid())
+  v=None
+  if oil_shortcut:
+   if request.form.get('csrf')!=_settlement_csrf(): abort(403)
+   v=vehicle_query.with_for_update().first_or_404()
+   if oil_status(v)['state']=='off':
+    flash('Configure o plano de troca de óleo antes de registrar por este atalho.','warning'); return redirect(url_for('troca_oleo'))
+   if request.form.get('situacao')!='Realizada' or not _is_oil_service(request.form.get('tipo')):
+    abort(400)
+   try:
+    realizada=date.fromisoformat(request.form.get('data') or '')
+    if realizada>datetime.now(ZoneInfo('America/Sao_Paulo')).date(): raise ValueError
+   except ValueError:
+    flash('Informe uma data de realização válida, não futura.','danger'); return redirect(retorno)
+   km=request.form.get('km',type=int)
+   if km is None or not 0<=km<=2147483647 or km<v.ultima_troca_oleo_km:
+    flash('Informe o KM efetivo da troca, igual ou superior ao da última troca registrada.','danger'); return redirect(retorno)
+   existentes=Maintenance.query.filter_by(tenant_id=tid(),vehicle_id=v.id).all()
+   if any(_is_oil_service(m.tipo) and (m.status or 'Ativa')=='Ativa' for m in existentes):
+    flash('Já existe uma troca de óleo agendada. Conclua o serviço existente.','warning'); return redirect(retorno)
+   if any(_is_oil_service(m.tipo) and m.status=='Concluída' and m.data==realizada.isoformat() and m.km==km for m in existentes):
+    flash('Esta troca de óleo já está registrada no histórico.','info'); return redirect(url_for('manutencoes'))
+  elif not vehicle_id or not vehicle_query.first():
    flash('Selecione um veículo válido desta locadora.','danger'); return redirect(url_for('manutencoes'))
   custo_txt=(request.form.get('custo') or '').strip()
   try:
    custo=Decimal(custo_txt.replace('.','').replace(',','.')) if custo_txt else Decimal('0')
+   if oil_shortcut and (not custo.is_finite() or not 0<=custo<=Decimal('9999999999.99')): raise ValueError
   except Exception:
-   flash('Custo inválido. Use, por exemplo, 350,00.','danger'); return redirect(url_for('manutencoes'))
+   flash('Custo inválido. Use, por exemplo, 350,00.','danger'); return redirect(retorno)
   situacao=(request.form.get('situacao') or 'Agendada').strip()
   ja_realizada=(situacao == 'Realizada')
   if ja_realizada and _is_oil_service(request.form.get('tipo')):
@@ -6226,8 +6251,8 @@ def manutencoes():
   m=Maintenance(
    responsabilidade_financeira=responsabilidade,
    tenant_id=tid(),vehicle_id=vehicle_id,tipo=request.form['tipo'],
-   data=request.form.get('data'),km=request.form.get('km') or None,custo=custo,
-   proxima_km=request.form.get('proxima_km') or None,proxima_data=request.form.get('proxima_data'),proxima_hora=(request.form.get('proxima_hora') or '').strip() or None,
+   data=realizada.isoformat() if oil_shortcut else request.form.get('data'),km=km if oil_shortcut else (request.form.get('km') or None),custo=custo,
+   proxima_km=None if oil_shortcut else (request.form.get('proxima_km') or None),proxima_data=None if oil_shortcut else request.form.get('proxima_data'),proxima_hora=None if oil_shortcut else ((request.form.get('proxima_hora') or '').strip() or None),
    alerta_km_antes=request.form.get('alerta_km_antes') or 500,
    alerta_dias_antes=request.form.get('alerta_dias_antes') or 7,
    observacoes=request.form.get('observacoes'),oficina=(request.form.get('oficina') or '').strip() or None,
@@ -6279,18 +6304,26 @@ def manutencoes():
   db.session.commit()
   recalcular_alertas(tid())
   flash(('Manutenção já realizada registrada no histórico do veículo.' if ja_realizada else 'Manutenção registrada e monitoramento de alertas ativado.'),'success')
+  if oil_shortcut and oil_status(v)['state'] in ('warning','overdue'):
+   flash('Troca registrada, mas a quilometragem atual ainda exige atenção segundo o plano de óleo. Confira o KM informado.','warning')
   if notification_warning: flash(notification_warning,'warning')
   if redirect_whatsapp:
    return redirect(redirect_whatsapp)
-  return redirect(url_for('manutencoes'))
+  return redirect(url_for('manutencoes',_anchor=f'manutencao-{m.id}') if oil_shortcut else url_for('manutencoes'))
+ oil_vehicle=None
+ if 'troca_oleo' in request.args:
+  oil_vehicle=Vehicle.query.filter_by(id=request.args.get('troca_oleo',type=int),tenant_id=tid()).first_or_404()
+  if oil_status(oil_vehicle)['state']=='off':
+   flash('Configure o plano de troca de óleo antes de registrar por este atalho.','warning'); return redirect(url_for('troca_oleo'))
  # Processa automaticamente a fila vencida quando o gestor acessa o módulo; em produção o mesmo serviço pode ser chamado por cron.
  try: processar_mensagens_agendadas(tid(),limit=50)
  except Exception: app.logger.exception('Falha ao processar lembretes agendados')
  recalcular_alertas(tid())
  items=Maintenance.query.filter_by(tenant_id=tid()).order_by(Maintenance.id.desc()).all()
- alerts=Alert.query.filter(Alert.tenant_id==tid(),Alert.resolvido_em.is_(None),Alert.entidade=='Manutenção').order_by(Alert.criado_em.desc()).all()
+ alerts=Alert.query.filter(Alert.tenant_id==tid(),Alert.resolvido_em.is_(None),or_(Alert.entidade=='Manutenção',(Alert.entidade=='Veículo') & Alert.source_key.like('oil:%'))).order_by(Alert.criado_em.desc()).all()
+ oil_pending_ids=[m.id for m in items if oil_vehicle and m.vehicle_id==oil_vehicle.id and (m.status or 'Ativa')=='Ativa' and _is_oil_service(m.tipo)]
  hoje_sp=datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat()
- return render_template('manutencoes.html',items=items,veiculos=Vehicle.query.filter_by(tenant_id=tid()).all(),alertas=alerts,maintenance_indicator=maintenance_indicator,hoje_sp=hoje_sp,finance_csrf=_settlement_csrf())
+ return render_template('manutencoes.html',items=items,veiculos=Vehicle.query.filter_by(tenant_id=tid()).all(),alertas=alerts,maintenance_indicator=maintenance_indicator,hoje_sp=hoje_sp,finance_csrf=_settlement_csrf(),oil_vehicle=oil_vehicle,oil_pending_ids=oil_pending_ids)
 
 MANUTENCAO_RESPONSABILIDADES = {'proprietario', 'adiantamento', 'locadora'}
 
@@ -7019,6 +7052,9 @@ def alerta_abrir(id):
 
  if a.entidade == 'Veículo' and a.entidade_id:
   v=Vehicle.query.filter_by(id=a.entidade_id,tenant_id=tid()).first()
+  if a.source_key==f'oil:{a.entidade_id}':
+   if not v: abort(404)
+   return redirect(url_for('manutencoes',troca_oleo=v.id,_anchor='maintenance-form'))
   if v:
    return redirect(url_for('editar_veiculo',id=v.id) + '#troca-oleo')
 
