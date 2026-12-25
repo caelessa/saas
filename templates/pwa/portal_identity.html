@@ -1,0 +1,6 @@
+{# Identidade PWA global, independente dos dados e da marca do tenant. #}
+<link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='pwa/' ~ pwa_role ~ '-app-v2-192.png') }}">
+<link rel="manifest" href="{{ url_for('static', filename='pwa/' ~ pwa_role ~ '.webmanifest', v='2') }}">
+<link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='pwa/' ~ pwa_role ~ '-app-v2-180.png') }}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="{{ 'FF Proprietário' if pwa_role == 'proprietario' else 'FF Motorista' }}">

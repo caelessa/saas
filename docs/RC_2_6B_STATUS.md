@@ -107,3 +107,13 @@ Em homologação, tente salvar texto livre como CNPJ e confirme a mensagem de er
 
 ## Quilometragem inicial no cadastro
 Em homologação, confira que o cadastro manual e a confirmação de CRLV-e exigem a quilometragem atual. Em ambiente de teste, valide um veículo com zero explícito e outro com leitura positiva e confira o histórico Cadastro. Cadastros anteriores e a regra de cobrança de excedente permanecem fora desta alteração.
+
+## Identidade dos aplicativos dos portais — 25/12/2026
+- Base de código: 062c69a7484bde67a5b66604da2229d731dea0e5. O código atual já continha os quatro PNGs antigos e os manifestos; as imagens dos dois papéis eram idênticas. A tela de login do proprietário não declarava título/capacidade iOS; várias subpáginas não declaravam manifesto/touch icon. Não há confirmação da causa exata do ícone cinza em aparelho instalado.
+- Nova identidade global por papel, com logotipo oficial, título curto, ícones versionados e include compartilhado. Preservados ID, start_url, scope, display, service worker, push e todos os fluxos existentes. Sem migração e sem alteração de regras de autorização.
+- Testes locais isolados: quatro testes de manifesto, PNGs e templates, incluindo renderização de login dos dois papéis com dois tenants fictícios. Sintaxe JS do service worker existente conferida. Não houve teste com banco, push real ou aparelho físico.
+- [ ] Em ambiente de homologação, verificar HTTP 200 dos manifestos e imagens, MIME e ausência de redirecionamentos.
+- [ ] Safari/iOS: remover somente o atalho antigo, abrir a página principal de cada portal em HTTPS, adicionar à tela inicial e conferir logotipo, nome, abertura, login/sessão e push já existente. O Safari pode exigir nova instalação e novo consentimento de push.
+- [ ] Chrome/Android: instalar os dois portais e conferir ícones distintos, nome, escopo, abertura, sessão e push.
+- [ ] Validar acesso cruzado entre duas locadoras em homologação real, sem notificações reais nos testes automatizados.
+- Reversão: reverter o commit da identidade, sem restaurar banco nem limpar sessões do servidor.

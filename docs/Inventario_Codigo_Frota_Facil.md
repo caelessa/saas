@@ -709,3 +709,6 @@ RC Push 2.1: Em Veículos, solicite foto do painel por WhatsApp, Push ou Ambos. 
 
 ## RC 2.6B.3.1 — candidata
 Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração individual, modos administrativos e consulta Meta. Homologação real pendente.
+
+## Identidade PWA — 25/12/2026
+Metadados centralizados em templates/pwa/portal_identity.html (pwa_role explícito por página); static/pwa/{motorista,proprietario}.webmanifest com short_name por papel e ícones {papel}-app-v2-{180,192,512}.png. Sem rotas, consultas, alterações de modelo ou alterações no service worker.

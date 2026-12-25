@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<link rel="icon" href="/static/pwa/proprietario-192.png">
+
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Histórico {{vehicle.placa}}</title>
 <style>
 body{font-family:Arial,sans-serif;color:#111827;margin:28px;font-size:12px}
@@ -17,6 +17,7 @@ table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1p
 @media(max-width:600px){body{margin:16px}.meta{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{.actions,.print-help{display:none}.table-wrap{overflow:visible}body{margin:10mm}}
 </style>
+{% with pwa_role="proprietario" %}{% include "pwa/portal_identity.html" %}{% endwith %}
 </head>
 <body>
 <nav class="actions" aria-label="Ações do relatório">

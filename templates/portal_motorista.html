@@ -5,16 +5,14 @@
  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
  <meta name="theme-color" content="{{ tenant.cor_primaria if tenant and tenant.cor_primaria else '#ea580c' }}">
  <title>Portal do Motorista</title>
- <link rel="icon" href="/static/pwa/motorista-192.png">
+
  <link rel="stylesheet" href="{{ url_for('static',filename='portal_motorista.css') }}">
  <style>:root{--pm-primary:{{ tenant.cor_primaria if tenant and tenant.cor_primaria else '#ea580c' }};--pm-secondary:{{ tenant.cor_secundaria if tenant and tenant.cor_secundaria else '#0f172a' }};}</style>
 
-<link rel="manifest" href="/static/pwa/motorista.webmanifest">
-<link rel="apple-touch-icon" href="/static/pwa/motorista-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="FF Motorista">
 <script defer src="/static/pwa/install.js" data-portal="motorista"></script>
-<link rel="stylesheet" href="/static/pwa/push.css"><script defer src="/static/pwa/push.js"></script><script defer src="/static/pwa/portal-navigation.js?v=22"></script><script defer src="/static/pwa/push-diagnostic.js?v=23"></script></head>
+<link rel="stylesheet" href="/static/pwa/push.css"><script defer src="/static/pwa/push.js"></script><script defer src="/static/pwa/portal-navigation.js?v=22"></script><script defer src="/static/pwa/push-diagnostic.js?v=23"></script>
+{% with pwa_role="motorista" %}{% include "pwa/portal_identity.html" %}{% endwith %}
+</head>
 <body>
  <div class="pm-shell">
   <header class="pm-topbar">

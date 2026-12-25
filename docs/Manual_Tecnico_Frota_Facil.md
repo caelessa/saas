@@ -272,3 +272,6 @@ A rota /configuracoes/locadora valida CNPJ numérico ou alfanumérico com os dí
 
 ## Quilometragem inicial no cadastro
 O POST de cadastro em /veiculos exige quilometragem atual explícita nos fluxos manual e CRLV-e individual. O valor é inteiro não negativo e zero informado é preservado na leitura Cadastro. Sem migração.
+
+## Identidade PWA dos portais — 25/12/2026
+O código atual possui manifestos e PNGs em static/pwa/; a ausência registrada no snapshot de dezembro era histórica. Os dois portais incluem templates/pwa/portal_identity.html indicando o papel. O include centraliza favicon, manifesto versionado, Apple Touch Icon de 180 px e metadados iOS. O manifesto aponta aos PNGs de 192 e 512 px de cada aplicativo. Os ícones antigos continuam disponíveis para o service worker e instalações anteriores. Conferir os dois aplicativos em aparelho físico após o deploy; reinstalar apenas o atalho se o ícone antigo persistir. Os IDs, escopos, configuração de push e lógica de sessão/tenant não foram alterados. Ver checklist em RC_2_6B_STATUS.md.
