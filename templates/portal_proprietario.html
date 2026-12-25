@@ -51,6 +51,11 @@ main{max-width:1280px;margin:auto;padding:24px}.hero{display:flex;justify-conten
 <div class="kpi"><small>Custos registrados</small><strong>R$ {{ totals.custos|brl }}</strong><em>Manutenções registradas no período</em></div>
 <div class="kpi"><small>Resultado teórico</small><strong>R$ {{ totals.resultado|brl }}</strong><em>Repasse teórico menos custos registrados</em></div>
 <div class="kpi"><small>Veículos</small><strong>{{ vehicles|length }}</strong><em>Vinculados a você</em></div>
+<div class="kpi">
+  <small>Veículos alugados</small>
+  <strong>{{ vehicles|selectattr('vehicle.status', 'equalto', 'Alugado')|list|length }}</strong>
+  <em>Na seleção atual</em>
+</div>
 </div>
 <p class="muted"><strong>Como é calculado:</strong> a previsão usa o valor-base dos contratos e a regra de repasse vigente em cada competência. Excesso de KM não é projetado; ele só entra quando existir cobrança real.</p>
 <section class="panel"><h2>Comparativo de rentabilidade por veículo</h2><p class="muted">A tabela combina os dados operacionais da locadora com o investimento informado por você. O ROI usa o <strong>resultado real do período</strong> (participação sobre cobranças baixadas menos custos) dividido pelo capital próprio informado.</p>
