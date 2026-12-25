@@ -3095,12 +3095,35 @@ def _decimal_portal(valor):
 @owner_portal_required
 def portal_proprietario_simulador_roi():
  tenant_id=g.portal_access.tenant_id; investor_id=g.portal_access.investor_id
- hoje=date.today()
+ hoje=agora_sao_paulo_naive().date()
  dados=resumo_portal_proprietario(tenant_id,investor_id,date(hoje.year,1,1),hoje)
+ alugados={linha['vehicle'].id:linha['vehicle'] for linha in dados['vehicles'] if linha['vehicle'].status=='Alugado'}
+ contratos={}
+ if alugados:
+  data_ref=hoje.isoformat()
+  vigentes=Contract.query.filter(
+   Contract.tenant_id==tenant_id,Contract.vehicle_id.in_(alugados),
+   Contract.status.in_(('Assinado','Ativo')),
+   or_(Contract.data_inicio.is_(None),Contract.data_inicio=='',Contract.data_inicio<=data_ref),
+   or_(Contract.data_fim.is_(None),Contract.data_fim=='',Contract.data_fim>=data_ref),
+  ).order_by(Contract.id.desc()).all()
+  for contrato in vigentes:
+   vinculo=alugados[contrato.vehicle_id].current_contract_id
+   if vinculo is None or vinculo==contrato.id:
+    contratos.setdefault(contrato.vehicle_id,contrato)
+
  registros=[]
  for linha in dados['vehicles']:
   veiculo=linha['vehicle']
   investimento=linha['investment']
+  contrato=contratos.get(veiculo.id)
+  aluguel_contrato=None
+  if contrato and contrato.valor_locacao is not None:
+   regra=regra_proprietario_veiculo_portal(tenant_id,investor_id,veiculo.id,hoje)
+   if regra:
+    semanal={'Diária':Decimal(7),'Diário':Decimal(7),'Quinzenal':Decimal('0.5'),
+             'Mensal':Decimal(12)/Decimal(52)}.get(contrato.periodicidade,Decimal(1))
+    aluguel_contrato=round(contrato.valor_locacao*regra.percentual_proprietario*semanal/Decimal(100),2)
   registros.append({
    'id':veiculo.id,'nome':(veiculo.placa or '')+' — '+(veiculo.marca_modelo or 'Veículo'),
    'compra':float(investimento.valor_aquisicao or 0) if investimento else None,
@@ -3110,6 +3133,7 @@ def portal_proprietario_simulador_roi():
    'saldo_devedor':float(investimento.saldo_devedor or 0) if investimento else None,
    'data_aquisicao':investimento.data_aquisicao.isoformat() if investimento and investimento.data_aquisicao else None,
    'receita_ano':float(linha['repasse_pago']),'custos_ano':float(linha['custos']),
+   'aluguel_contrato':float(aluguel_contrato) if aluguel_contrato is not None else None,
   })
  selecionado=request.args.get('vehicle_id',type=int)
  return render_template('portal_proprietario_simulador_roi.html',tenant=Tenant.query.get(tenant_id),
