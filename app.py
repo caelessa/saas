@@ -4939,7 +4939,16 @@ def visualizar_comprovante_pagamento(id):
  try: data=storage.download(audit.receipt_key)
  except StorageNotFoundError: abort(404)
  except Exception: abort(503)
- return send_file(BytesIO(data),mimetype=audit.receipt_mime or 'application/octet-stream',download_name=audit.receipt_name or f'comprovante-{audit.id}',as_attachment=False)
+ # Só formatos de comprovante admitidos podem ser exibidos; demais arquivos são baixados.
+ permitidos=('application/pdf','image/jpeg','image/png','image/webp')
+ tipo=(audit.receipt_mime or '').strip().lower()
+ if not tipo: tipo=_mimetype_documento(audit.receipt_name)
+ seguro=tipo in permitidos
+ response=send_file(BytesIO(data),mimetype=tipo if seguro else 'application/octet-stream',
+  download_name=audit.receipt_name or f'comprovante-{audit.id}',as_attachment=request.args.get('baixar')=='1' or not seguro)
+ response.headers['X-Content-Type-Options']='nosniff'
+ response.headers['Cache-Control']='private, no-store'
+ return response
 
 @app.route('/cobrancas',methods=['GET','POST'])
 @login_required

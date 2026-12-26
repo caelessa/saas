@@ -1,5 +1,8 @@
 # Changelog
 
+## Visualização de comprovantes de pagamento na locadora — 25/12/2026
+- Em Cobranças > Histórico e conferência, Visualizar abre o mesmo diálogo local dos portais, com Voltar, Fechar (X) e Baixar. Mantém a página, os campos e a seleção ao fechar. O comprovante continua protegido por login e tenant; `baixar=1` força download. PDF, JPEG, PNG e WEBP podem ser exibidos; tipos legados não reconhecidos são baixados como arquivo. Respostas privadas sem cache e `nosniff`. Nenhuma mudança em baixas, repasses, uploads ou banco.
+
 ## Baixa manual semanal em lote — 25/12/2026
 - Nova seleção em lote na tela Cobranças: filtro pelos proprietários da locadora (todos, individual ou sem vínculo), selecionar todos da página, total, confirmação e resultado por contrato. Até 100 itens por página/lote. O filtro não altera a tabela de histórico nem os repasses.
 - Cobranças existentes preservam valores e comprovantes; contratos semanais sem cobrança geram a competência como paga pelas regras vigentes. Revalidação por tenant, contrato, motorista, veículo, proprietário, competência, valor e auditoria. Seleções assinadas para usuário/tenant, validade de 30 minutos e CSRF. Bloqueio de contrato e auditoria; uma transação por item; duplicidades, pagamentos já realizados e competências vinculadas a repasse fechado são recusados. Nenhum envio de mensagem; lembretes pendentes da competência são cancelados. Sem alteração de esquema.
