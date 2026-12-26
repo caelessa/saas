@@ -722,3 +722,8 @@ Metadados centralizados em templates/pwa/portal_identity.html (pwa_role explíci
 - Cobranças existentes preservam valores e comprovantes; contratos semanais sem cobrança geram a competência como paga pelas regras vigentes. Revalidação por tenant, contrato, motorista, veículo, proprietário, competência, valor e auditoria. Seleções assinadas para usuário/tenant, validade de 30 minutos e CSRF. Bloqueio de contrato e auditoria; uma transação por item; duplicidades, pagamentos já realizados e competências vinculadas a repasse fechado são recusados. Nenhum envio de mensagem; lembretes pendentes da competência são cancelados. Sem alteração de esquema.
 
 - Rotas: GET `/cobrancas`, POST `/cobrancas/baixa-manual-lote`, POST `/cobrancas/<id>/baixa-manual-criar` (compatibilidade). Templates: `cobrancas.html`, `_baixa_manual_lote.html`, `cobrancas_lote.html`. Teste isolado: `tests/test_baixa_manual_lote.py`.
+
+
+## Visualização de comprovantes de pagamento na locadora — 25/12/2026
+- Em Cobranças > Histórico e conferência, Visualizar abre o mesmo diálogo local dos portais, com Voltar, Fechar (X) e Baixar. Mantém a página, os campos e a seleção ao fechar. O comprovante continua protegido por login e tenant; `baixar=1` força download. PDF, JPEG, PNG e WEBP podem ser exibidos; tipos legados não reconhecidos são baixados como arquivo. Respostas privadas sem cache e `nosniff`. Nenhuma mudança em baixas, repasses, uploads ou banco.
+- Reuso de `templates/portal_document_viewer.html` e `static/pwa/document-viewer.js` por `templates/cobrancas.html`. Rota GET `/cobrancas/auditoria/<id>/comprovante` suporta `baixar=1`.

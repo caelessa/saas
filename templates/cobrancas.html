@@ -130,7 +130,7 @@
       </td>
       <td>
         {% if a.receipt_key %}
-          <a class="button small secondary" target="_blank" href="{{url_for('visualizar_comprovante_pagamento',id=a.id)}}">Visualizar</a>
+          <a class="button small secondary" data-ff-document data-ff-download="{{url_for('visualizar_comprovante_pagamento',id=a.id,baixar=1)}}" href="{{url_for('visualizar_comprovante_pagamento',id=a.id)}}">Visualizar</a>
         {% else %}
           <span>-</span>
         {% endif %}
@@ -159,4 +159,5 @@
     {% endfor %}
   </table>
 </section>
+{% include 'portal_document_viewer.html' %}
 {% endblock %}

@@ -136,3 +136,9 @@ Em homologação, confira que o cadastro manual e a confirmação de CRLV-e exig
 - [ ] Repetir confirmação, alterar valor/vínculo entre seleção e confirmação, concorrer com cron e verificar duplicidades; teste acima de 100 itens.
 - [x] Testes de integração HTTP/ORM e assinatura reais com SQLite temporário e dois tenants fictícios, sem rede externa ou produção. Concorrência PostgreSQL pendente: o ambiente não permite abrir o socket Unix do pgserver.
 - [ ] Executar `FF_TEST_LOCAL_PG=1 python tests/test_baixa_manual_lote.py` em ambiente com PostgreSQL temporário habilitado para validar o bloqueio concorrente antes da homologação real.
+
+
+## Visualização de comprovantes de pagamento na locadora — 25/12/2026
+- Em Cobranças > Histórico e conferência, Visualizar abre o mesmo diálogo local dos portais, com Voltar, Fechar (X) e Baixar. Mantém a página, os campos e a seleção ao fechar. O comprovante continua protegido por login e tenant; `baixar=1` força download. PDF, JPEG, PNG e WEBP podem ser exibidos; tipos legados não reconhecidos são baixados como arquivo. Respostas privadas sem cache e `nosniff`. Nenhuma mudança em baixas, repasses, uploads ou banco.
+- [ ] Homologar no iPhone (Chrome/Safari/PWA) e desktop: abrir comprovante de pagamento PDF e imagem, voltar/fechar sem perder posição/seleção; baixar; negar URL direta de outra locadora. PDF multipágina pode depender do visualizador nativo; o download permanece disponível.
+- [x] Cinco testes HTTP/ORM locais aprovados (SQLite temporário, dois tenants, armazenamento simulado); renderização do diálogo, PDF/imagens, download, tipo não permitido e acesso indevido. Compilação Python e sintaxe JS OK. Regressão de baixa em lote: nove testes aprovados; teste de concorrência PostgreSQL continua pendente. Nenhum registro ou arquivo de produção acessado.
