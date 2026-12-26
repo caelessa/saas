@@ -4040,6 +4040,12 @@ def _help_sections(knowledge):
 def _help_topic(question,sections):
  # Compare os nomes e as intenções dos tópicos. Palavras dos exemplos e
  # instruções de outros fluxos não participam da escolha do assunto.
+ # O nome do produto não deve prevalecer sobre uma tarefa específica.
+ without_brand=re.sub(r'\bfrota\s+f[aá]cil\b',' ',question,flags=re.I)
+ if without_brand!=question:
+  specific_topic=_help_topic(without_brand,sections)
+  if specific_topic:
+   return specific_topic
  question_terms=_help_terms(question)
  metadata={}
  frequencies=Counter()
