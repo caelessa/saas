@@ -22,6 +22,7 @@ from services.contract_service import gerar_numero_contrato, registrar_evento_co
 from services.contract_state_service import ContractStateService, ContractStateError
 from services.vehicle_state_service import VehicleStateService, VehicleStateError
 from services.pdf_service import gerar_pdf_contrato, gerar_pdf_historico_veiculo
+from services.signature_evidence import render_signature_evidence, combine_signed_document, EvidenceExportError
 from services.signature_service import SignatureService, SignatureValidationError
 from services.whatsapp_catalog import CATALOG, public_origin, valid_link, mileage_params, maintenance_params, oil_params
 from services.communication_service import CommunicationService, CommunicationError
@@ -5275,6 +5276,37 @@ def contrato_detalhe(id):
  signature_cfg=_integration_config(signature_item)
  signature_ready,signature_message=SignatureProviderService.readiness(SignatureProviderService.from_integration(signature_item))
  return render_template('contrato_detalhe.html',c=c,eventos=eventos,documento=documento,signature=c.signature,signature_cfg=signature_cfg,signature_ready=signature_ready,signature_message=signature_message)
+
+
+@app.route('/contratos/<int:id>/evidencias')
+@login_required
+def contrato_evidencias(id):
+ # Evidence contains personal data not included in the public validation link.
+ # Require an administrator of this exact tenant; never replace a signed PDF.
+ if current_user.perfil!='admin': abort(403)
+ c=Contract.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ sig=Signature.query.filter_by(tenant_id=tid(),contract_id=c.id,driver_id=c.driver_id).first_or_404()
+ try:
+  link=public_origin()+url_for('validar_contrato_publico',codigo=c.codigo_publico,verificar=1) if c.codigo_publico else None
+ except CommunicationError:
+  link=None
+ combined=request.args.get('com_contrato')=='1'
+ if combined and not c.arquivo_pdf_assinado: abort(404)
+ data=render_signature_evidence(c,sig,link,combined=combined)
+ if combined:
+  try:
+   signed=storage.download(c.arquivo_pdf_assinado)
+  except StorageNotFoundError: abort(404)
+  try:
+   data=combine_signed_document(signed,c.hash_documento_assinado,data)
+  except EvidenceExportError as exc:
+   flash(str(exc),'warning')
+   return redirect(url_for('contrato_detalhe',id=c.id))
+ filename=secure_filename(c.numero_contrato or f'contrato-{c.id}') + ('_COPIA_COM_EVIDENCIAS.pdf' if combined else '_EVIDENCIAS.pdf')
+ response=send_file(BytesIO(data),as_attachment=True,download_name=filename,mimetype='application/pdf',max_age=0)
+ response.headers['Cache-Control']='private, no-store, max-age=0'
+ response.headers['X-Content-Type-Options']='nosniff'
+ return response
 
 
 @app.route('/integracoes/clicksign/testar',methods=['POST'])
