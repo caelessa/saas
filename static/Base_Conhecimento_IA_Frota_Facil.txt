@@ -1,5 +1,5 @@
 BASE DE CONHECIMENTO DO ASSISTENTE FROTA FÁCIL
-Revisão 14/12/2026
+Revisão 26/12/2026
 Escopo: uso da versão atual da plataforma pela locadora, pelo motorista, pelo proprietário e por visitantes.
 
 REGRAS DE RESPOSTA
@@ -54,12 +54,20 @@ Em Proprietários, use Enviar acesso ao portal ou Reenviar link do portal na lin
 Para gerenciar o acesso, abra Acesso ao portal. Use Redefinir acesso somente quando for preciso invalidar o acesso anterior e iniciar nova ativação. Se um veículo não aparecer no portal, confira o vínculo com o proprietário correto.
 
 [O QUE O PROPRIETÁRIO VÊ]
-Intenções: portal proprietário, indicadores, veículos, resultado, repasses, ROI, rentabilidade.
+Intenções: portal proprietário, informações do proprietário, indicadores do portal, gráficos por veículo, resultado teórico, resultado real, ranking de ROI, rentabilidade por veículo, desempenho por veículo, histórico do proprietário, filtro por situação, veículos alugados, veículos disponíveis.
+O Portal do Proprietário é um acesso exclusivo para acompanhar os veículos vinculados ao próprio cadastro. Pode ser instalado na tela inicial do celular como aplicativo web.
+O painel apresenta quantidade de veículos e alugados, receita teórica (locações previstas pelos contratos), repasse teórico (participação prevista), participação sobre cobranças baixadas, custos registrados e resultado teórico. O resultado real é a participação sobre cobranças baixadas menos os custos registrados no período; não é o total efetivamente transferido ao proprietário. O previsto e o realizado são separados.
+Em Comparativo de rentabilidade por veículo, consulte valores, custos, resultado real, capital próprio, ROI do período, rentabilidade mensal e payback quando calculáveis. Os gráficos de composição e evolução mensal comparam o previsto e o realizado.
+Em Desempenho por veículo, consulte Resultado teórico por veículo, Resultado real por veículo e Ranking de ROI no período. São barras horizontais com todas as placas e valores visíveis, ordenados do maior para o menor, incluindo veículos com resultado zero. Verde indica positivo, vermelho negativo e cinza zero. Sem ROI significa que não há capital próprio válido informado, não retorno zero. Use Situação atual para escolher Todos, Alugados ou Disponíveis; este filtro afeta apenas esses três gráficos, não os totais do portal. O filtro geral de Veículo, Pesquisar placa e as datas De e Até, com Aplicar filtros, abrange o painel inteiro.
+Em Estado dos veículos, consulte placa, modelo, status, motorista, KM atual, contrato, alertas, próxima manutenção e indicadores por carro. Abra Histórico do veículo para consultar a linha do tempo de contratos, ocorrências, manutenções, documentos e comprovantes disponíveis; o histórico permite Imprimir ou baixar PDF. Use Investimento para informar os dados de capital próprio usados no ROI, e Relatório para o relatório de rentabilidade individual. O Simulador de rentabilidade permite testar cenários sem alterar dados reais.
+Em Transferências da locadora, clique em Meus repasses e comprovantes para consultar repasses registrados, valores devidos, pagos e saldo, detalhamento por período e comprovantes quando anexados. Repasse registrado é distinto da participação sobre cobranças baixadas.
+O proprietário só vê dados vinculados ao próprio acesso. Os dados e cálculos dependem dos registros da locadora e, no caso do ROI, do investimento informado.
 O Portal do Proprietário mostra os veículos vinculados, histórico, repasses, custos e indicadores de rentabilidade quando disponíveis. Use Veículo, Pesquisar placa e o período para filtrar e clique em Aplicar filtros. O histórico de transferências e comprovantes fica em Meus repasses e comprovantes.
 Os valores previstos e realizados aparecem separadamente. O proprietário só vê os dados vinculados ao seu acesso.
 
 [CONTRATOS]
-Intenções: criar contrato, gerar contrato, enviar assinatura, PDF assinado, cancelar contrato, alterar status.
+Intenções: criar contrato, gerar contrato, enviar assinatura, PDF assinado, certificado de evidências, IP da assinatura, hash da assinatura, trilha de assinatura, cancelar contrato, alterar status.
+Em Contratos gerados > Abrir, localize Assinatura eletrônica quando houver assinatura pelo mecanismo próprio do Frota Fácil. A seção mostra signatário, data e horário, IP registrado e hash da assinatura. O administrador da locadora pode clicar em Baixar certificado de evidências; quando houver PDF assinado e hash armazenados, também pode usar Baixar PDF assinado + evidências. O certificado apresenta os registros disponíveis do aceite, CPF confirmado, IP da conexão, navegador/dispositivo (User-Agent), hashes SHA-256, declaração de aceite e QR Code de consulta quando disponível. Registros antigos ausentes não são inventados. A cópia combinada acrescenta o certificado ao final, preservando o PDF assinado armazenado. IP e User-Agent não identificam inequivocamente a pessoa ou o aparelho. O certificado não é ICP-Brasil e contém dados de acesso restrito ao administrador.
 Abra Contratos. Em Novo contrato, selecione Motorista, Veículo e Modelo, informe datas, periodicidade, vencimento e valores conforme o acordo e clique em Preencher e gerar contrato. Motorista, veículo e modelo ativo devem estar disponíveis.
 Em Contratos gerados, clique em Abrir. Confira o documento e use Enviar por WhatsApp para mandar o link de assinatura. Quando o PDF assinado estiver disponível, a tela exibe Baixar PDF assinado.
 Gerado indica que o documento foi preparado; Assinado indica assinatura confirmada; Ativo indica contrato em operação. Para encerrar ou cancelar, use a seção Alterar status, escolha a opção aplicável e confira a situação do veículo após o encerramento.
@@ -79,7 +87,9 @@ A opção Cobrar KM excedente define se o excesso calculado entra no total cobra
 No WhatsApp central, o modelo de KM excedente sem link de comprovante só serve para vencimento na segunda-feira; para outros dias, esse envio exige a variante com link de comprovante.
 
 [DAR BAIXA EM COBRANÇA]
-Intenções: marcar como pago, baixa manual, pagamento confirmado, Pix, confirmar pagamento.
+Intenções: marcar como pago, baixa manual, pagamento confirmado, Pix, confirmar pagamento, baixa em lote, cobranças em lote, processar selecionadas, filtro por proprietário, criar e marcar como pago.
+Em Cobranças > Baixa manual de cobranças, é possível registrar recebimentos da semana sem WhatsApp nem comprovante. Escolha Proprietário (Todos os proprietários, um proprietário ou Sem proprietário vinculado) e use Filtrar. Marque as cobranças efetivamente recebidas ou Todas para selecionar os itens exibidos na página. Confira o número selecionado e o total; clique em Processar selecionadas ou use a ação individual exibida na linha. A seleção é limpa ao trocar de página ou proprietário.
+Em Conferir baixa manual, confira contrato, proprietário, placa, valores e itens não incluídos. Marque Confirmo que os pagamentos acima foram efetivamente recebidos pela locadora e clique em Confirmar baixa(s), conforme quantidade e valor do botão. Em Resultado da baixa manual, confira as registradas e não processadas antes de repetir qualquer operação. O fluxo cria a cobrança quando elegível ou baixa a cobrança existente, não realiza transferência bancária e não exige comprovante. Não registre recebimento não confirmado. Contratos bloqueados exigem conferência individual no histórico.
 Em Cobranças > Histórico e conferência, localize a cobrança. Selecione o meio de pagamento, acrescente observação se necessário e clique em Confirmar pagamento. Confira se o status passou a Pago. A confirmação registra um pagamento recebido e encerra os lembretes daquela cobrança.
 Se não encontrar a cobrança no histórico, confira o contrato e a competência antes de confirmar qualquer baixa.
 
@@ -115,7 +125,8 @@ Em Configurações > Automações e mensagens, a opção Ativar triagem assistid
 A IA sinaliza possíveis avarias para revisão. Se houver uma vistoria anterior, a análise pode usar as imagens anteriores; sem referência, não é possível dizer que a avaria é nova. A triagem não aprova nem reprova a vistoria e não impede a conclusão após o envio completo.
 
 [MANUTENÇÕES]
-Intenções: cadastrar manutenção, agendar, concluir, comprovante, nota fiscal, troca de óleo, custo.
+Intenções: cadastrar manutenção, agendar, concluir, comprovante, nota fiscal, troca de óleo, alerta de óleo vencido, registrar troca de óleo, concluir troca de óleo, custo.
+Para registrar uma troca de óleo efetivamente realizada, em Alertas, Manutenções (alertas) ou Troca de óleo (controle de óleo), clique em Registrar troca de óleo na linha correspondente. Confira o veículo e selecione Serviço, informe Data realizada e KM efetivo da troca, e preencha custo, responsabilidade financeira, oficina e observações quando aplicáveis. Clique em Confirmar troca de óleo realizada. Se já houver serviço agendado, use Concluir troca de óleo agendada para evitar duplicidade. O sistema registra o histórico, atualiza o controle de óleo e a próxima quilometragem de troca conforme o intervalo configurado, atualiza a quilometragem do veículo quando a leitura for superior e resolve o alerta conforme a nova previsão. Anexe comprovantes depois pelo histórico.
 Em Manutenções, use Registrar manutenção e próxima previsão. Selecione Agendada / futura ou Já realizada / histórico, escolha veículo e serviço e informe data ou KM, custo e outros campos aplicáveis. Clique em Registrar manutenção. Quando for agendamento, confira Próxima data e Horário agendado. Marque Enviar confirmação da manutenção ao motorista por WhatsApp e Enviar lembrete 1 dia antes quando quiser usar cada opção.
 No histórico, abra Concluir manutenção, confira data, KM, custo e oficina. Anexe comprovantes quando disponíveis e use Confirmar conclusão. PDF, JPG, JPEG, PNG e WEBP são aceitos até 15 MB por arquivo. O anexo é opcional.
 Para acrescentar arquivo mais tarde, use Comprovantes de manutenção no menu ou Anexar comprovante na linha da manutenção. Os avisos de troca de óleo dependem do controle de óleo e da quilometragem configurados.
