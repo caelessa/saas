@@ -6,6 +6,11 @@
     </div>
   </div>
   <form method="get" action="{{url_for('cobrancas',_anchor='baixa-manual')}}" class="inline-form" id="manual-billing-filter">
+    <label for="manual-semana">Competência semanal (selecione uma data da semana)
+      <input type="date" name="manual_semana" id="manual-semana" value="{{manual.inicio.isoformat()}}" min="2000-01-03" max="{{manual.hoje.isoformat()}}" required>
+    </label>
+    <a class="button secondary" href="{{url_for('cobrancas',manual_semana=manual.anterior.isoformat(),manual_proprietario=manual.filtro,_anchor='baixa-manual')}}">Semana anterior</a>
+    {% if manual.retro %}<a class="button secondary" href="{{url_for('cobrancas',manual_proprietario=manual.filtro,_anchor='baixa-manual')}}">Semana atual</a>{% endif %}
     <label for="manual-proprietario">Proprietário
       <select name="manual_proprietario" id="manual-proprietario">
         <option value="" {% if not manual.filtro %}selected{% endif %}>Todos os proprietários</option>
@@ -16,14 +21,18 @@
       </select>
     </label>
     <button class="secondary" type="submit">Filtrar</button>
-    {% if manual.filtro %}<a class="button secondary" href="{{url_for('cobrancas',_anchor='baixa-manual')}}">Limpar filtro</a>{% endif %}
+    {% if manual.filtro %}<a class="button secondary" href="{{url_for('cobrancas',manual_semana=manual.inicio.isoformat(),_anchor='baixa-manual')}}">Limpar filtro</a>{% endif %}
   </form>
+  {% if manual.retro %}
+    <p class="muted"><strong>Competência anterior:</strong> cobranças existentes mantêm o valor original. Se não havia cobrança, será sugerido somente o aluguel cadastrado no contrato, sem recalcular KM excedente de semanas passadas. Confira os valores reais antes de confirmar. A data efetiva do recebimento será informada na confirmação.</p>
+  {% endif %}
   {% if manual.bloqueadas %}
     <p class="muted">{{manual.bloqueadas}} contrato(s) exigem conferência individual no histórico (por exemplo, cobrança duplicada, vínculo ou valor inválido).</p>
   {% endif %}
   {% if manual.rows %}
     <form method="post" action="{{url_for('baixa_manual_lote')}}" id="manual-billing-form">
       <input type="hidden" name="csrf" value="{{manual.csrf}}">
+      <input type="hidden" name="manual_semana" value="{{manual.inicio.isoformat()}}">
       <input type="hidden" name="manual_proprietario" value="{{manual.filtro}}">
       <input type="hidden" name="manual_pagina" value="{{manual.pagina}}">
       <input type="hidden" name="etapa" value="conferir">
@@ -31,7 +40,7 @@
         <div><strong id="manual-billing-count" aria-live="polite">0 selecionadas</strong> · <strong id="manual-billing-total">R$ 0,00</strong></div>
         <button type="submit" id="manual-billing-batch">Processar selecionadas</button>
       </div>
-      <p class="muted">Confira as cobranças antes de confirmar. Até {{manual.limite}} itens por lote; a seleção é limpa ao trocar de página ou proprietário.</p>
+      <p class="muted">Confira as cobranças antes de confirmar. Até {{manual.limite}} itens por lote; a seleção é limpa ao trocar de página, competência ou proprietário.</p>
       <div class="table-wrap">
         <table>
           <thead><tr>
@@ -59,8 +68,8 @@
       <p class="muted">{{manual.quantidade}} contrato(s) elegível(is) · Página {{manual.pagina}} de {{manual.paginas}}</p>
       {% if manual.paginas>1 %}
       <div class="inline-form">
-        {% if manual.pagina>1 %}<a class="button secondary" href="{{url_for('cobrancas',manual_proprietario=manual.filtro,manual_pagina=manual.pagina-1,_anchor='baixa-manual')}}">Anterior</a>{% endif %}
-        {% if manual.pagina<manual.paginas %}<a class="button secondary" href="{{url_for('cobrancas',manual_proprietario=manual.filtro,manual_pagina=manual.pagina+1,_anchor='baixa-manual')}}">Próxima</a>{% endif %}
+        {% if manual.pagina>1 %}<a class="button secondary" href="{{url_for('cobrancas',manual_semana=manual.inicio.isoformat(),manual_proprietario=manual.filtro,manual_pagina=manual.pagina-1,_anchor='baixa-manual')}}">Anterior</a>{% endif %}
+        {% if manual.pagina<manual.paginas %}<a class="button secondary" href="{{url_for('cobrancas',manual_semana=manual.inicio.isoformat(),manual_proprietario=manual.filtro,manual_pagina=manual.pagina+1,_anchor='baixa-manual')}}">Próxima</a>{% endif %}
       </div>
       {% endif %}
     </div>
@@ -82,10 +91,10 @@
       }
       all.addEventListener('change',function(){boxes.forEach(box=>box.checked=all.checked);update();});
       boxes.forEach(box=>box.addEventListener('change',update));
-      document.getElementById('manual-proprietario').addEventListener('change',function(){
+      ['manual-proprietario','manual-semana'].forEach(id=>document.getElementById(id).addEventListener('change',function(){
         boxes.forEach(box=>box.checked=false);update();
         document.getElementById('manual-billing-filter').submit();
-      });
+      }));
       update();
     })();
     </script>
