@@ -136,3 +136,12 @@ Em homologação, confira que o cadastro manual e a confirmação de CRLV-e exig
 - [ ] Repetir confirmação, alterar valor/vínculo entre seleção e confirmação, concorrer com cron e verificar duplicidades; teste acima de 100 itens.
 - [x] Testes de integração HTTP/ORM e assinatura reais com SQLite temporário e dois tenants fictícios, sem rede externa ou produção. Concorrência PostgreSQL pendente: o ambiente não permite abrir o socket Unix do pgserver.
 - [ ] Executar `FF_TEST_LOCAL_PG=1 python tests/test_baixa_manual_lote.py` em ambiente com PostgreSQL temporário habilitado para validar o bloqueio concorrente antes da homologação real.
+
+
+## Cobranças — competência retroativa (29/12/2026)
+- Cobranças > Baixa manual: selecione uma data da competência ou Semana anterior; a semana atual é padrão. Seleção, confirmação, paginação e ações individuais mantêm a competência. Período semanal de segunda a domingo, inclusive virada do ano.
+- A competência passada usa auditorias existentes sem recalcular valores. Para cobrança inexistente, exige vigência contratual comprovada e, se encerrado, evento de encerramento; usa o aluguel-base cadastrado para conferência, sem reconstruir excesso de KM histórico. Não há snapshot de valor para cobrança nunca gerada; divergências devem ser conferidas, não presumidas. Vínculo histórico de proprietário divergente bloqueia. 
+- Data efetiva de recebimento é informada na confirmação (uma por lote); quando anterior à baixa, paid_at guarda data declarada com hora 00:00 e nota de que não há hora informada; closed_at/created_at registram execução real. Repasses continuam por data de recebimento, com regra vigente na competência. Nunca confirmar antes de receber. Nenhum WhatsApp enviado; cancela apenas lembretes da competência escolhida.
+- Mantidos bloqueios, CSRF, tokens assinados, isolamento de tenants, prevenção de duplicidades e preservação de repasses fechados; sem migração.
+- [x] SQLite temporário com duas locadoras fictícias: 12 testes aprovados, 1 concorrência PostgreSQL ignorado (socket Unix negado). Virada do ano e baixa retroativa cobertas.
+- [ ] Homologação real: escolher semana anterior, conferir valores, registrar apenas recebimentos efetivos, verificar histórico, saldo, repasses e retorno ao filtro da semana anterior.

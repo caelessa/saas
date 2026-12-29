@@ -11,10 +11,11 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from threading import Barrier
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 
 class BatchTests(unittest.TestCase):
+    fixture_id = 10000
     @classmethod
     def setUpClass(cls):
         global ff
@@ -47,7 +49,8 @@ class BatchTests(unittest.TestCase):
         self.db = ff.db.session
         self.addCleanup(self.db.remove)
         self.week, _ = ff._periodo_semana_tenant(0)
-        a, b = ff.Tenant(nome="Locadora A"), ff.Tenant(nome="Locadora B")
+        type(self).fixture_id += 2
+        a, b = ff.Tenant(id=type(self).fixture_id,nome="Locadora A"), ff.Tenant(id=type(self).fixture_id+1,nome="Locadora B")
         self.db.add_all([a, b]); self.db.flush()
         self.t, self.other = a.id, b.id
         self.ua = ff.User(tenant_id=self.t, nome="Admin A", email=f"a{self.t}@test.invalid", senha="fake")
@@ -99,10 +102,10 @@ class BatchTests(unittest.TestCase):
             sess["_fresh"] = True
         return client
 
-    def selection(self, owner="", client=None, page=1):
+    def selection(self, owner="", client=None, page=1, week=None):
         client = client or self.client
         with ff.app.app_context():
-            res = client.get("/cobrancas", query_string={"manual_proprietario": owner, "manual_pagina": page})
+            res = client.get("/cobrancas", query_string={"manual_proprietario": owner, "manual_pagina": page, **({"manual_semana":week.isoformat()} if week else {})})
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         tokens = re.findall(r'name="selecionadas" value="([^"]+)"', html)
@@ -257,6 +260,81 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(len(page2),3)
         self.assertFalse(set(rows)&set(page2))
         self.assertEqual(self.send(list(rows.values())+list(page2.values()),csrf).status_code,302)
+
+    def test_retroactive_previous_week_receipt_and_duplicate_protection(self):
+        previous=self.week-timedelta(days=7)
+        for c in (self.c1,self.c2,self.c3,self.c4,self.cb):
+            c.data_inicio=(previous-timedelta(days=7)).isoformat()
+            c.dia_vencimento="Sexta-feira"
+        self.c3.status="Encerrado"
+        self.db.add(ff.ContractEvent(tenant_id=self.t,contract_id=self.c3.id,
+            evento="STATUS_ALTERADO",status_anterior="Ativo",status_novo="Encerrado",
+            criado_em=datetime.combine(previous+timedelta(days=5),datetime.min.time())))
+        self.c4.data_inicio=self.week.isoformat()
+        old=self.make_audit(self.c1,"801.23",when=previous)
+        old_queue=self.queue(self.t,old.id,"AGENDADA")
+        self.c2.limite_km=100
+        self.c2.valor_km_excedente=Decimal("5")
+        self.db.add(ff.InvestorVehicleRule(tenant_id=self.t,vehicle_id=self.c2.vehicle_id,investor_id=self.p1.id,percentual_proprietario=90,percentual_locadora=10,vigencia_inicio=previous))
+        self.db.commit()
+        rows,csrf,html=self.selection(week=previous)
+        self.assertEqual(set(rows),{self.c1.id,self.c2.id,self.c3.id})
+        self.assertIn("Competência anterior",html)
+        self.assertIn("Semana anterior",html)
+        tokens=list(rows.values())
+        form=dict(manual_semana=previous.isoformat(),recebido_em=(previous+timedelta(days=6)).isoformat())
+        preview=self.send(tokens,csrf,**form).get_data(as_text=True)
+        self.assertIn("2.401,33",preview)
+        self.assertIn("Data efetiva do recebimento",preview)
+        self.assertFalse(self.audits(self.c2))
+        self.assertEqual(self.send(tokens,csrf,stage="confirmar",**{**form,"recebido_em":(previous-timedelta(days=1)).isoformat()}).status_code,400)
+        self.assertEqual(self.send(tokens,csrf,stage="confirmar").status_code,302)
+        result=self.send(tokens,csrf,stage="confirmar",**form).get_data(as_text=True)
+        self.assertIn("3 registrada(s)",result)
+        self.db.expire_all()
+        new=self.audits(self.c2)[0]
+        self.assertTrue(previous<=new.billing_date<=previous+timedelta(days=6))
+        self.assertEqual(new.paid_at.date(),previous+timedelta(days=6))
+        self.assertGreaterEqual(new.closed_at.date(),self.week)
+        self.assertEqual(new.total_amount,Decimal("900.10"))
+        old_period=SimpleNamespace(start=previous,end=self.week)
+        current_period=SimpleNamespace(start=self.week,end=self.week+timedelta(days=7))
+        self.assertEqual(ff._settlement_preview(self.t,self.p1.id,old_period,[self.c2.vehicle_id])[3],Decimal("810.09"))
+        self.assertEqual(ff._settlement_preview(self.t,self.p1.id,current_period,[self.c2.vehicle_id])[3],Decimal("0"))
+        self.assertIsNone(new.km_period)
+        self.assertEqual(old.total_amount,Decimal("801.23"))
+        self.assertEqual(old.payment_status,"PAGO")
+        self.assertEqual(old_queue.status,"CANCELADA")
+        self.assertEqual(self.audit.payment_status,"PENDENTE")
+        self.assertEqual(self.q1.status,"AGENDADA")
+        self.assertEqual(self.other_audit.payment_status,"PENDENTE")
+        self.assertEqual(self.selection(week=previous)[0],{})
+        self.assertIn("0 registrada(s)",self.send(tokens,csrf,stage="confirmar",**form).get_data(as_text=True))
+        self.assertEqual(len(self.audits(self.c2)),1)
+        # O mesmo contrato permanece elegível para a semana corrente.
+        self.assertIn(self.c2.id,self.selection()[0])
+
+    def test_retroactive_rejects_unknown_closed_history_and_other_owner(self):
+        previous=self.week-timedelta(days=7)
+        for c in (self.c1,self.c2,self.c3,self.c4):
+            c.data_inicio=previous.isoformat()
+        self.c1.status="Encerrado" # sem evento de encerramento
+        self.c2.data_fim=(previous-timedelta(days=1)).isoformat()
+        self.db.add(ff.InvestorVehicleRule(tenant_id=self.t,vehicle_id=self.c3.vehicle_id,
+            investor_id=self.p1.id,percentual_proprietario=90,percentual_locadora=10,
+            vigencia_inicio=previous))
+        self.db.commit()
+        rows,_,_=self.selection(week=previous)
+        self.assertEqual(set(rows),{self.c4.id})
+        self.assertEqual(self.client.get("/cobrancas?manual_semana=invalid").status_code,400)
+        self.assertEqual(self.client.get("/cobrancas?manual_semana=2099-01-01").status_code,400)
+
+    def test_week_crosses_year(self):
+        self.assertIn("Competência semanal",ff._help_context("Como processo a semana anterior?"))
+        start,end=ff._periodo_semana_tenant(self.t,date(2026,12,30))
+        self.assertEqual((start,end),(date(2026,12,28),date(2027,1,3)))
+        start,end=ff._periodo_semana_tenant(self.t,date(2026,12,24))
+        self.assertEqual((start,end),(date(2026,12,21),date(2026,12,27)))
 
     def test_concurrent_double_confirmation(self):
         if not self.pg:
