@@ -12,15 +12,21 @@
     <div class="table-wrap"><table>
       <thead><tr><th>Contrato</th><th>Proprietário</th><th>Motorista / veículo / placa</th><th>Ação</th><th>Valor</th></tr></thead>
       <tbody>{% for row in rows %}
-      <tr><td>{{row.contract.numero_contrato or row.contract.id}}</td><td>{{row.owner_name}}</td><td>{{row.driver_name}}<br><small>{{row.vehicle_label}} · {{row.plate}}</small></td><td>{{row.action}}</td><td>R$ {{row.total|brl}}</td></tr>
+      <tr><td>{{row.contract.numero_contrato or row.contract.id}}</td><td>{{row.owner_name}}</td><td>{{row.driver_name}}<br><small>{{row.vehicle_label}} · {{row.plate}}</small></td><td>{{row.action}}{% if row.billing_ref %}<br><small>Competência: {{row.billing_ref.strftime('%d/%m/%Y')}}</small>{% endif %}</td><td>R$ {{row.total|brl}}</td></tr>
       {% endfor %}</tbody>
     </table></div>
     <form method="post" action="{{url_for('baixa_manual_lote')}}" class="form-grid">
       <input type="hidden" name="csrf" value="{{csrf}}">
+      <input type="hidden" name="manual_semana" value="{{inicio.isoformat()}}">
       <input type="hidden" name="manual_proprietario" value="{{filtro}}">
       <input type="hidden" name="manual_pagina" value="{{pagina}}">
       <input type="hidden" name="etapa" value="confirmar">
       {% for row in rows %}<input type="hidden" name="selecionadas" value="{{row.token}}">{% endfor %}
+      {% if retro %}<p class="wide muted">Para cobranças novas da semana anterior, confira o valor-base do contrato: não há recálculo de KM excedente. Valores de cobranças existentes são preservados.</p>{% endif %}
+      <label>Data efetiva do recebimento (para todos os itens)
+        <input type="date" name="recebido_em" value="{{hoje.isoformat()}}" min="{{inicio.isoformat()}}" max="{{hoje.isoformat()}}" required>
+      </label>
+      <p class="wide muted">O repasse considera a data efetiva do recebimento, não a competência do aluguel. Se houve recebimentos em dias diferentes, processe lotes separados.</p>
       <label class="check wide"><input type="checkbox" name="confirmado" value="1" required> Confirmo que os pagamentos acima foram efetivamente recebidos pela locadora.</label>
       <button type="submit">Confirmar {{rows|length}} baixa(s) · R$ {{total|brl}}</button>
     </form>
