@@ -4,6 +4,8 @@ on:
     paths:
       - 'app.py'
       - 'services/fines_deposits.py'
+      - 'services/fine_ocr.py'
+      - 'services/document_reader.py'
       - 'tests/**'
       - 'templates/**'
       - '.github/workflows/financial-ledger-tests.yml'
@@ -21,3 +23,5 @@ jobs:
       - run: pip install -r requirements.txt pgserver==0.1.4
       - run: FF_TEST_LOCAL_PG=1 python tests/test_settlement_adjustments.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_baixa_manual_lote.py
+      - run: python tests/test_fine_ocr.py
+      - run: FF_TEST_LOCAL_PG=1 python tests/test_fines_deposits.py

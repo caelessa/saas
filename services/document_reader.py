@@ -216,6 +216,14 @@ def extract_text(file_storage, document_type=None):
         normalized = _normalize(digital_text)
         upper = normalized.upper()
 
+        if document_type == "fine":
+            # Traffic notices are not CNH documents. Prefer the digital text,
+            # and use full-page OCR (rather than the CNH-specific crops) otherwise.
+            from services.fine_ocr import parse_fine_notice
+            if parse_fine_notice(normalized):
+                return normalized
+            return _normalize(normalized + "\n\n--- OCR DA IMAGEM ---\n" + _ocr_crlv_pdf(data))
+
         if document_type == "crlv":
             markers = (
                 "CÓDIGO RENAVAM", "CODIGO RENAVAM", "CHASSI",

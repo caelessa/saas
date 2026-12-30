@@ -241,3 +241,9 @@ Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração indivi
 - Coluna Veículo apresenta placa e marca/modelo em duas linhas; em telas estreitas mantém três colunas, com repasse líquido e bruto quando houver ajuste. PDF também inclui o modelo.
 - Novos snapshots registram o modelo; históricos antigos são enriquecidos somente na leitura, por auditoria vinculada ou cadastro atual restrito ao mesmo tenant, proprietário e placa. Exibe a origem quando o cadastro atual é usado. Sem regravar snapshots, alterar valores ou migrar o banco.
 - SQLite: teste de histórico, modelo congelado, cadastro atual, isolamento e PDF aprovado; homologação visual no iPhone pendente.
+
+
+## OCR de notificações de trânsito — 30/12/2026
+- `services/fine_ocr.py` extrai campos explicitamente rotulados de notificações, inclusive rótulos concatenados de PDFs digitais SENATRAN. `document_reader.py` usa a camada textual primeiro e OCR genérico da primeira página como fallback, sem recortes de CNH. `fine_new` propõe valores apenas em campos vazios; placa com correspondência única na locadora; não presume data de vencimento, contrato ou quitação. O formulário exige conferência e nova seleção do anexo antes do cadastro. Sem migração, gravação na prévia ou alteração financeira.
+- Testes: sete casos do parser e três testes HTTP/ORM (incluindo PDF sintético, duas locadoras, preservação de entradas, cadastro explícito e regressão multas/cauções) aprovados em SQLite e PostgreSQL temporário. Texto fornecido pelo usuário reproduzido localmente, sem persistir dados pessoais em testes ou código.
+- [ ] Homologar a notificação original em produção: placa, órgão, AIT, data/hora, valor, descrição e prazo de indicação; vencimento ausente deve ficar vazio; anexar original e confirmar vínculo histórico somente após conferência. PDFs escaneados e outros layouts exigem reteste; campos não reconhecidos são manuais.

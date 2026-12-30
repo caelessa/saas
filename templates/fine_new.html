@@ -15,7 +15,13 @@
  <label>Prazo de pagamento<input type="date" name="payment_due" value="{{values.get('payment_due','')}}"></label>
  <label>Notificação (PDF/JPG/PNG até 10 MB)<input type="file" name="notification" accept=".pdf,.jpg,.jpeg,.png"></label>
  <button type="submit" name="action" value="ocr" formnovalidate>Ler documento (OCR)</button>
- {% if ocr_attempted %}<div class="wide"><p>Confira o texto extraído, preencha os campos e selecione novamente o anexo para salvar. Nenhum dado foi gravado.</p><textarea rows="10" readonly>{{extracted or 'Não foi possível extrair texto. Preencha manualmente.'}}</textarea></div>{% endif %}
+ {% if ocr_attempted %}<div class="wide" role="status">
+ {% if ocr_filled %}<p><strong>{{ocr_filled|length}} campo(s) preenchido(s) pela leitura:</strong> {{ocr_filled|join(', ')}}.</p>
+ {% else %}<p><strong>Nenhum campo novo preenchido.</strong> Confira a leitura ou complete manualmente.</p>{% endif %}
+ {% for warning in ocr_warnings %}<p>{{warning}}</p>{% endfor %}
+ <p>Confira todos os campos e selecione novamente a notificação para anexá-la ao cadastro. Nenhum dado foi gravado.</p>
+ <details><summary>Ver texto extraído</summary><textarea rows="10" readonly>{{extracted or 'Não foi possível extrair texto. Preencha manualmente.'}}</textarea></details>
+ </div>{% endif %}
  <button type="submit" name="action" value="save">Cadastrar e conferir vínculo</button>
  </form>
 </section>
