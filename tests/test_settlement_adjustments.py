@@ -1,7 +1,7 @@
 import json,uuid
 from datetime import timedelta
 from decimal import Decimal
-import test_fines_deposits as fixtures
+import fines_deposits_fixture as fixtures
 
 class AdjustmentTests(fixtures.FineTests):
     def test_concurrent_adjustments(self):
@@ -66,3 +66,11 @@ class AdjustmentTests(fixtures.FineTests):
 if __name__=='__main__':
     import unittest
     unittest.main()
+else:
+    del AdjustmentTests
+    import subprocess,sys,unittest
+    from pathlib import Path
+    class AdjustmentSubprocessTests(unittest.TestCase):
+        def test_adjustments_integration(self):
+            result=subprocess.run([sys.executable,str(Path(__file__).resolve())],capture_output=True,text=True,timeout=180)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
