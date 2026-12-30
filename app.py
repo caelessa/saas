@@ -671,7 +671,7 @@ def model_rows(model, tenant_id):
 
 def tenant_backup_payload(tenant_id):
  tenant=Tenant.query.get(tenant_id)
- models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment]
+ models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,TrafficFine,DepositEvent]
  return {
   'formato':'frota-facil-tenant-backup-v1',
   'gerado_em_utc':datetime.now(timezone.utc).isoformat(),
@@ -1657,7 +1657,10 @@ def importar_motorista():
 @app.route('/motoristas/excluir/<int:id>',methods=['POST'])
 @login_required
 def excluir_motorista(id):
- x=Driver.query.filter_by(id=id,tenant_id=tid()).first_or_404(); db.session.delete(x); db.session.commit(); return redirect(url_for('motoristas'))
+ x=Driver.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ if TrafficFine.query.filter_by(tenant_id=tid(),driver_id=x.id).first() or DepositEvent.query.join(Contract,DepositEvent.contract_id==Contract.id).filter(DepositEvent.tenant_id==tid(),Contract.tenant_id==tid(),Contract.driver_id==x.id).first():
+  flash('Motorista com histórico de multa ou caução não pode ser excluído.','warning'); return redirect(url_for('motoristas'))
+ db.session.delete(x); db.session.commit(); return redirect(url_for('motoristas'))
 
 def regra_proprietario_veiculo(vehicle_id, referencia=None):
  referencia=referencia or date.today()
@@ -3711,6 +3714,8 @@ def editar_veiculo(id):
 @login_required
 def excluir_veiculo(id):
  v=Vehicle.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ if TrafficFine.query.filter_by(tenant_id=tid(),vehicle_id=v.id).first():
+  flash('Veículo com histórico de multas não pode ser excluído.','danger'); return redirect(url_for('veiculos'))
  if v.status in ('Reservado','Alugado','Devolução') or Contract.query.filter(Contract.tenant_id==tid(),Contract.vehicle_id==v.id,Contract.status.in_(['Rascunho','Gerado','Enviado','Visualizado','Assinado','Ativo'])).first():
   flash('Não é possível excluir um veículo reservado, alugado ou com contrato vigente.','danger')
   return redirect(url_for('veiculos'))
@@ -8523,6 +8528,36 @@ class OwnerSettlementPayment(db.Model):
  nonce=db.Column(db.String(64),nullable=False,unique=True)
  snapshot_row_index=db.Column(db.Integer)
 
+class OwnerSettlementAdjustment(db.Model):
+ __tablename__='owner_settlement_adjustment'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ settlement_id=db.Column(db.Integer,db.ForeignKey('owner_settlement.id'),nullable=False,index=True)
+ snapshot_row_index=db.Column(db.Integer,nullable=False)
+ amount=db.Column(db.Numeric(14,2),nullable=False) # Crédito positivo; desconto negativo.
+ category=db.Column(db.String(30),nullable=False)
+ responsibility=db.Column(db.String(30),nullable=False)
+ description=db.Column(db.String(500),nullable=False)
+ reference=db.Column(db.String(120),nullable=False)
+ origin_key=db.Column(db.String(160))
+ fine_id=db.Column(db.Integer,db.ForeignKey('traffic_fine.id'),index=True)
+ contract_id=db.Column(db.Integer,db.ForeignKey('contract.id'))
+ effective_date=db.Column(db.Date,nullable=False)
+ receipt_key=db.Column(db.String(255))
+ receipt_name=db.Column(db.String(255))
+ created_at=db.Column(db.DateTime,nullable=False)
+ created_by=db.Column(db.Integer,nullable=False)
+ reversal_of=db.Column(db.Integer,db.ForeignKey('owner_settlement_adjustment.id'),unique=True)
+ nonce=db.Column(db.String(32),nullable=False)
+ __table_args__=(db.UniqueConstraint('tenant_id','nonce'),db.UniqueConstraint('tenant_id','origin_key'),db.CheckConstraint('amount <> 0'))
+
+_SETTLEMENT_ADJUSTMENT_CATEGORIES={'manutencao':'Manutenção','multa':'Multa','pedagio':'Pedágio','avaria':'Avaria','aluguel':'Correção de aluguel','outro':'Outro'}
+
+def _settlement_fine_conflict(t,fid):
+ rows=OwnerSettlementAdjustment.query.filter_by(tenant_id=t,fine_id=fid).all()
+ reversed_ids={r.reversal_of for r in rows if r.reversal_of}
+ return any(r.amount<0 and not r.reversal_of and r.id not in reversed_ids for r in rows)
+
 class OwnerSettlementCalendar(db.Model):
  __tablename__='owner_settlement_calendar'
  tenant_id=db.Column(db.Integer,db.ForeignKey('tenant.id'),primary_key=True)
@@ -8579,7 +8614,7 @@ def _settlement_preview(t, investor, period, vehicle_ids=None):
  vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor)
  if vehicle_ids is not None:
   vehicles=vehicles.filter(Vehicle.id.in_(vehicle_ids))
- rows={v.id:dict(vehicle_id=v.id,plate=v.placa,received='0.00',share='0.00',items=[],blocked=False)
+ rows={v.id:dict(vehicle_id=v.id,plate=v.placa,model=v.marca_modelo or '',received='0.00',share='0.00',items=[],blocked=False)
        for v in vehicles.order_by(Vehicle.placa)}
  contracts=Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id.in_(list(rows) or [-1])).all()
  cmap={c.id:c.vehicle_id for c in contracts}
@@ -8618,7 +8653,7 @@ def _settlement_preview(t, investor, period, vehicle_ids=None):
 def _settlement_forecast(t, investor, period):
  # Projeção contratual semanal, sem criar cobranças ou lançamentos.
  vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor).all()
- rows={v.id:dict(plate=v.placa,received='0.00',share='0.00',items=[]) for v in vehicles}
+ rows={v.id:dict(plate=v.placa,model=v.marca_modelo or '',received='0.00',share='0.00',items=[]) for v in vehicles}
  issues=[]
  contracts=Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id.in_(list(rows) or [-1]),func.lower(func.trim(Contract.status)).in_(['assinado','ativo'])).all()
  for c in contracts:
@@ -8652,6 +8687,38 @@ def _settlement_csrf():
  if not session.get('settlement_csrf'): session['settlement_csrf']=uuid.uuid4().hex
  return session['settlement_csrf']
 
+def _settlement_vehicle_labels(record, rows):
+ # Snapshots legados não continham modelo. Enriquecimento apenas na leitura,
+ # com fonte histórica vinculada ao fechamento ou cadastro atual autorizado.
+ missing=[r for r in rows if not r.get('model')]
+ if not missing: return
+ ids={item.get('id') for row in missing for item in row.get('items',[]) if item.get('id')}
+ audits={}
+ if ids:
+  audits={a.id:a for a in BillingAudit.query.join(OwnerSettlementSource,
+   db.and_(OwnerSettlementSource.audit_id==BillingAudit.id,
+           OwnerSettlementSource.tenant_id==BillingAudit.tenant_id))
+   .filter(BillingAudit.tenant_id==record.tenant_id,
+    OwnerSettlementSource.settlement_id==record.id,BillingAudit.id.in_(ids)).all()}
+ vehicles=Vehicle.query.filter(Vehicle.tenant_id==record.tenant_id,
+  Vehicle.investor_id==record.investor_id,
+  Vehicle.id.in_([r.get('vehicle_id') for r in missing if r.get('vehicle_id')])).all()
+ current={v.id:v for v in vehicles}
+ for row in missing:
+  for item in row.get('items',[]):
+   a=audits.get(item.get('id'))
+   if a and a.plate and a.plate==row.get('plate') and a.vehicle_label:
+    label=a.vehicle_label
+    # Algumas telas antigas compunham "placa · modelo · contrato".
+    if label.startswith(a.plate+' · '): label=label.split(' · ')[1]
+    row['model']=label
+    break
+  if not row.get('model'):
+   v=current.get(row.get('vehicle_id'))
+   if v and v.placa==row.get('plate') and v.marca_modelo:
+    row['model']=v.marca_modelo
+    row['model_current']=True
+
 def _settlement_balances(record):
  # A ordem dos snapshots é permanente. Cada pagamento com placa referencia
  # uma linha desta lista, mesmo após um fechamento complementar.
@@ -8663,16 +8730,28 @@ def _settlement_balances(record):
  for supplement in supplements:
   rows.extend(json.loads(supplement.snapshot))
   total+=supplement.total
+ _settlement_vehicle_labels(record,rows)
  payments=OwnerSettlementPayment.query.filter_by(
   tenant_id=record.tenant_id,settlement_id=record.id
  ).order_by(OwnerSettlementPayment.id).all()
+ adjustments=OwnerSettlementAdjustment.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id).order_by(OwnerSettlementAdjustment.id).all()
+ gross=total
+ revised={a.reversal_of for a in adjustments if a.reversal_of}
+ for idx,row in enumerate(rows):
+  delta=sum((a.amount for a in adjustments if a.snapshot_row_index==idx),Decimal('0'))
+  row['adjustment']=str(delta)
+  row['net']=str(Decimal(row['share'])+delta)
+ total+=sum((a.amount for a in adjustments),Decimal('0'))
  paid=sum((p.amount for p in payments),Decimal('0'))
  balance=total-paid
  paid_by_row=Counter()
  for payment in payments:
   paid_by_row[payment.snapshot_row_index]+=payment.amount
- limits={idx:min(balance,Decimal(row['share'])-paid_by_row[idx]) for idx,row in enumerate(rows)}
- return dict(rows=rows,total=total,payments=payments,paid=paid,balance=balance,limits=limits)
+ limits={idx:min(balance,Decimal(row['net'])-paid_by_row[idx]) for idx,row in enumerate(rows)}
+ return dict(rows=rows,total=total,gross=gross,payments=payments,paid=paid,balance=balance,limits=limits,
+  paid_by_row=paid_by_row,adjustments=adjustments,revised=revised,adjustment_nonce=uuid.uuid4().hex,reversal_nonces={a.id:uuid.uuid4().hex for a in adjustments},
+  debits=-sum((a.amount for a in adjustments if a.amount<0),Decimal('0')),
+  credits=sum((a.amount for a in adjustments if a.amount>0),Decimal('0')))
 
 
 def _settlement_history(t,i,schedules):
@@ -8781,7 +8860,160 @@ def owner_settlements():
   received=sum((Decimal(r['received']) for r in rows),Decimal('0'))
   groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(selectable) and period.end<=today,selectable=selectable))
  totals={k:sum((g[k] for g in groups),Decimal('0')) for k in ('received','total','paid','balance')}
- return render_template('owner_settlements.html',groups=groups,week=week,reference=reference,period=period,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals,future=future)
+ return render_template('owner_settlements.html',groups=groups,week=week,reference=reference,period=period,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals,future=future,categories=_SETTLEMENT_ADJUSTMENT_CATEGORIES)
+
+def _adjustment_text(field,limit):
+ value=request.form.get(field,'').strip()
+ if not value or len(value)>limit: abort(400,'Campo inválido: '+field)
+ return value
+
+@app.post('/repasses/<int:sid>/ajustes')
+@login_required
+def owner_settlement_adjust(sid):
+ if current_user.perfil!='admin' or request.form.get('csrf')!=_settlement_csrf(): abort(403)
+ t=tid()
+ Tenant.query.filter_by(id=t).with_for_update().first_or_404()
+ x=OwnerSettlement.query.filter_by(tenant_id=t,id=sid).first_or_404()
+ h=_settlement_balances(x)
+ nonce=_adjustment_text('nonce',32)
+ if not re.fullmatch('[a-f0-9]{32}',nonce): abort(400)
+ target=url_for('owner_settlements',week=x.week.isoformat(),owner=x.investor_id)
+ if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,nonce=nonce).first(): return redirect(target)
+ reason=_adjustment_text('description',500)
+ today=agora_sao_paulo_naive().date()
+ rev=request.form.get('reversal','')
+ key=None; name=None; data=None
+ if rev:
+  old=OwnerSettlementAdjustment.query.filter_by(tenant_id=t,settlement_id=sid,id=request.form.get('reversal',type=int)).first_or_404()
+  if old.reversal_of or old.id in h['revised']: abort(409,'Já estornado.')
+  idx=old.snapshot_row_index; amount=-old.amount; category=old.category; responsibility=old.responsibility
+  ref=old.reference; origin=None; fine_id=old.fine_id; contract_id=old.contract_id; effective=today; reversal=old.id
+ else:
+  idx=request.form.get('snapshot_row_index',type=int)
+  if idx not in h['limits']: abort(400)
+  try:
+   amount=_settlement_money(request.form.get('amount','').replace(',','.'))
+   effective=date.fromisoformat(request.form.get('effective',''))
+   if not amount.is_finite() or not 0<amount<=Decimal('9999999999.99') or effective>today: raise ValueError()
+  except Exception: abort(400,'Valor ou data inválida.')
+  kind=request.form.get('kind')
+  if kind not in ('debit','credit'): abort(400)
+  if kind=='debit': amount=-amount
+  category=request.form.get('category')
+  if category not in _SETTLEMENT_ADJUSTMENT_CATEGORIES: abort(400)
+  responsibility=request.form.get('responsibility')
+  if responsibility not in ('proprietario','locadora') or (amount<0 and responsibility!='proprietario'): abort(400,'Desconto exige responsabilidade do proprietário.')
+  if request.form.get('confirmed')!='1': abort(400,'Confirme a conferência e ausência de duplicidade.')
+  ref=_adjustment_text('reference',120)
+  origin='DOC:'+re.sub(r'[^A-Z0-9]','',unicodedata.normalize('NFKD',ref).encode('ascii','ignore').decode().upper())
+  if origin=='DOC:': abort(400)
+  fine_id=None; contract_id=None
+  if category=='multa':
+   fine_id=request.form.get('fine_id',type=int)
+   f=TrafficFine.query.filter_by(tenant_id=t,id=fine_id,vehicle_id=h['rows'][idx]['vehicle_id'],investor_id=x.investor_id).first_or_404()
+   origin='FINE:'+str(f.id)
+   contract_id=f.contract_id
+   if amount<0:
+    events=DepositEvent.query.filter_by(tenant_id=t,fine_id=f.id).all()
+    reversed_ids={e.reversal_of for e in events if e.reversal_of}
+    if any(e.kind in ('abatimento','cobranca_multa') and e.id not in reversed_ids for e in events): abort(409,'Multa já cobrada do motorista ou caução.')
+    paid=[e.amount for e in events if e.kind=='quitacao_multa' and e.id not in reversed_ids]
+    if not paid or -amount>sum(paid): abort(409,'Registre a quitação comprovada da multa antes do desconto.')
+  if request.form.get('contract_id'):
+   submitted=request.form.get('contract_id',type=int)
+   if fine_id:
+    if submitted!=contract_id: abort(400,'Contrato incompatível com a multa.')
+   else:
+    # Só vincula contratos que efetivamente compõem a linha congelada.
+    aids=[item['id'] for item in h['rows'][idx]['items']]
+    audit=BillingAudit.query.filter(BillingAudit.tenant_id==t,BillingAudit.id.in_(aids),BillingAudit.contract_id==submitted).first_or_404()
+    Contract.query.filter_by(tenant_id=t,id=audit.contract_id,vehicle_id=h['rows'][idx]['vehicle_id']).first_or_404()
+    contract_id=submitted
+  if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first(): abort(409,'Referência já utilizada; confira o histórico.')
+  reversal=None
+  upload=request.files.get('receipt')
+  if not upload or not upload.filename: abort(400,'Comprovante obrigatório.')
+  name=secure_filename(upload.filename); ext=Path(name).suffix.lower(); data=upload.read(10*1024*1024+1)
+  signatures={'.pdf':b'%PDF-','.png':b'\x89PNG\r\n\x1a\n','.jpg':b'\xff\xd8\xff','.jpeg':b'\xff\xd8\xff'}
+  if ext not in signatures or not data.startswith(signatures[ext]) or len(data)>10*1024*1024: abort(400,'Comprovante inválido.')
+ if amount<0 and (h['balance']+amount<0 or Decimal(h['rows'][idx]['net'])+amount<h['paid_by_row'][idx]):
+  abort(409,'Ajuste excede o saldo disponível. Não altera transferências já registradas.')
+ if data:
+  key=f'{t}/repasses/ajustes/{uuid.uuid4().hex}{ext}'
+  storage.upload(BytesIO(data),key,'application/octet-stream')
+ db.session.add(OwnerSettlementAdjustment(tenant_id=t,settlement_id=sid,snapshot_row_index=idx,amount=amount,
+  category=category,responsibility=responsibility,description=reason,reference=ref,origin_key=origin,fine_id=fine_id,contract_id=contract_id,
+  effective_date=effective,receipt_key=key,receipt_name=name,created_at=agora_sao_paulo_naive(),created_by=current_user.id,
+  reversal_of=reversal,nonce=nonce))
+ try: db.session.commit()
+ except Exception:
+  db.session.rollback()
+  if key:
+   try: storage.delete(key)
+   except Exception: pass
+  raise
+ flash('Ajuste registrado. O fechamento original foi preservado.','success')
+ return redirect(target)
+
+def _adjustment_receipt(t,aid,investor=None):
+ a=OwnerSettlementAdjustment.query.filter_by(tenant_id=t,id=aid).first_or_404()
+ if investor is not None: OwnerSettlement.query.filter_by(tenant_id=t,id=a.settlement_id,investor_id=investor).first_or_404()
+ if not a.receipt_key: abort(404)
+ response=_settlement_receipt_response(a)
+ response.headers['Cache-Control']='private, no-store'
+ response.headers['X-Content-Type-Options']='nosniff'
+ return response
+
+@app.get('/repasses/ajustes/<int:aid>/comprovante')
+@login_required
+def owner_adjustment_receipt(aid):
+ return _adjustment_receipt(tid(),aid)
+
+@app.get('/portal-proprietario/repasses/ajustes/<int:aid>/comprovante')
+@owner_portal_required
+def owner_adjustment_receipt_portal(aid):
+ return _adjustment_receipt(g.portal_access.tenant_id,aid,g.portal_access.investor_id)
+
+def _settlement_pdf(t,sid,investor=None):
+ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+ from reportlab.lib.styles import getSampleStyleSheet
+ from xml.sax.saxutils import escape
+ q=OwnerSettlement.query.filter_by(tenant_id=t,id=sid)
+ if investor is not None: q=q.filter_by(investor_id=investor)
+ x=q.first_or_404()
+ i=Investor.query.filter_by(tenant_id=t,id=x.investor_id).first_or_404()
+ h=_settlement_balances(x); period=settlement_period(x.week,_settlement_calendars(t))
+ styles=getSampleStyleSheet(); story=[]
+ def line(value,style='BodyText'):
+  story.extend([Paragraph(escape(str(value)),styles[style]),Spacer(1,5)])
+ def money(value): return 'R$ '+brl(value)
+ line('Frota Fácil — Demonstrativo de repasse','Title')
+ line(i.nome+' | '+period.start.strftime('%d/%m/%Y')+' a '+period.last_day.strftime('%d/%m/%Y'))
+ line('Bruto '+money(h['gross'])+' | Descontos '+money(h['debits'])+' | Créditos '+money(h['credits']))
+ line('Líquido '+money(h['total'])+' | Transferido '+money(h['paid'])+' | Saldo '+money(h['balance']))
+ line('Veículos','Heading2')
+ for r in h['rows']: line(r['plate']+(' — '+r['model']+(' (cadastro atual)' if r.get('model_current') else '') if r.get('model') else ' — Modelo não informado')+' | Recebido '+money(r['received'])+' | Bruto '+money(r['share'])+' | Líquido '+money(r['net']))
+ line('Ajustes e estornos','Heading2')
+ for a in h['adjustments']:
+  line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | {a.effective_date:%d/%m/%Y} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
+ if not h['adjustments']: line('Sem ajustes.')
+ line('Transferências registradas','Heading2')
+ for p in h['payments']: line(f'{p.paid_at:%d/%m/%Y} | {money(p.amount)}'+(' | Comprovante anexado' if p.receipt_key else ''))
+ line('Este demonstrativo não comprova transferência bancária. Consulte os comprovantes anexados.')
+ buf=BytesIO(); SimpleDocTemplate(buf,title='Demonstrativo de repasse').build(story); buf.seek(0)
+ response=send_file(buf,mimetype='application/pdf',as_attachment=True,download_name=f'repasse-{x.week}-{sid}.pdf')
+ response.headers['Cache-Control']='private, no-store'
+ return response
+
+@app.get('/repasses/<int:sid>/demonstrativo')
+@login_required
+def owner_settlement_pdf(sid):
+ return _settlement_pdf(tid(),sid)
+
+@app.get('/portal-proprietario/repasses/<int:sid>/demonstrativo')
+@owner_portal_required
+def owner_settlement_pdf_portal(sid):
+ return _settlement_pdf(g.portal_access.tenant_id,sid,g.portal_access.investor_id)
 
 @app.route('/portal-proprietario/repasses')
 @owner_portal_required
@@ -8851,5 +9083,9 @@ def ff_push_km(rid):
  return result
 
 send_driver_push=register_push(app, db, driver_portal_required, owner_portal_required, _push_km_latest)
+from services.fines_deposits import register as register_fines_deposits
+TrafficFine, DepositEvent = register_fines_deposits(app, db, Contract, ContractEvent, Vehicle, Driver, Investor,
+ InvestorVehicleRule, Tenant, driver_portal_required, owner_portal_required, _settlement_csrf,
+ agora_sao_paulo_naive, storage, extract_text, StorageNotFoundError, _settlement_fine_conflict)
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)

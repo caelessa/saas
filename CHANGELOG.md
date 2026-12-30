@@ -1,5 +1,8 @@
 # Changelog
 
+## Multas e cauções — candidata 30/12/2026
+- Cadastro por veículo e auto com revisão do contrato histórico, anexos, prévia OCR, indicação, recebimento e quitação independentes. Extrato de caução por contrato com saldo efetivo, abatimentos, devoluções e estornos; ressarcimento separado ao proprietário. Portais com controle por vínculo. Duas novas tabelas, sem alterar cobranças e repasses anteriores.
+
 ## Baixa manual semanal em lote — 25/12/2026
 - Nova seleção em lote na tela Cobranças: filtro pelos proprietários da locadora (todos, individual ou sem vínculo), selecionar todos da página, total, confirmação e resultado por contrato. Até 100 itens por página/lote. O filtro não altera a tabela de histórico nem os repasses.
 - Cobranças existentes preservam valores e comprovantes; contratos semanais sem cobrança geram a competência como paga pelas regras vigentes. Revalidação por tenant, contrato, motorista, veículo, proprietário, competência, valor e auditoria. Seleções assinadas para usuário/tenant, validade de 30 minutos e CSRF. Bloqueio de contrato e auditoria; uma transação por item; duplicidades, pagamentos já realizados e competências vinculadas a repasse fechado são recusados. Nenhum envio de mensagem; lembretes pendentes da competência são cancelados. Sem alteração de esquema.
@@ -229,3 +232,12 @@ Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração indivi
 - A competência passada usa auditorias existentes sem recalcular valores. Para cobrança inexistente, exige vigência contratual comprovada e, se encerrado, evento de encerramento; usa o aluguel-base cadastrado para conferência, sem reconstruir excesso de KM histórico. Não há snapshot de valor para cobrança nunca gerada; divergências devem ser conferidas, não presumidas. Vínculo histórico de proprietário divergente bloqueia. 
 - Data efetiva de recebimento é informada na confirmação (uma por lote); quando anterior à baixa, paid_at guarda data declarada com hora 00:00 e nota de que não há hora informada; closed_at/created_at registram execução real. Repasses continuam por data de recebimento, com regra vigente na competência. Nunca confirmar antes de receber. Nenhum WhatsApp enviado; cancela apenas lembretes da competência escolhida.
 - Mantidos bloqueios, CSRF, tokens assinados, isolamento de tenants, prevenção de duplicidades e preservação de repasses fechados; sem migração.
+
+## Ajustes de repasse — candidata 30/12/2026
+- Registro documentado de débito/crédito por linha congelada, responsável, categoria, referência única, contrato opcional e multa vinculada. Estorno por contrapartida; limites líquidos; auditoria e isolamento. Portal, PDF e CSV líquido. Não altera cobranças, snapshots ou PIX. Caução mantém fluxo separado. Não há conciliação bancária automática; a referência e declaração cobrem duplicidade genérica, e a multa tem bloqueio bilateral.
+- SQLite: cenários de ajuste, multa/caução e baixa manual passaram; concorrência PostgreSQL local bloqueada pela restrição de sockets. Candidata não publicada até validação.
+
+## Portal do proprietário — identificação dos veículos nos repasses
+- Coluna Veículo apresenta placa e marca/modelo em duas linhas; em telas estreitas mantém três colunas, com repasse líquido e bruto quando houver ajuste. PDF também inclui o modelo.
+- Novos snapshots registram o modelo; históricos antigos são enriquecidos somente na leitura, por auditoria vinculada ou cadastro atual restrito ao mesmo tenant, proprietário e placa. Exibe a origem quando o cadastro atual é usado. Sem regravar snapshots, alterar valores ou migrar o banco.
+- SQLite: teste de histórico, modelo congelado, cadastro atual, isolamento e PDF aprovado; homologação visual no iPhone pendente.

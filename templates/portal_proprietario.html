@@ -57,7 +57,7 @@ main{max-width:1280px;margin:auto;padding:24px}.hero{display:flex;justify-conten
 </header>
 <main>
 {% set push_role="proprietario" %}{% include "push_panel.html" %}
-<section class="panel"><h2>Transferências da locadora</h2><a class="history-btn" href="{{url_for('owner_settlements_portal')}}">Meus repasses e comprovantes</a></section>
+<section class="panel"><h2>Transferências da locadora</h2><a class="history-btn" href="{{url_for('owner_settlements_portal')}}">Meus repasses e comprovantes</a> <a class="history-btn secondary-btn" href="{{url_for('owner_fines_deposits')}}">Multas dos veículos</a></section>
 <div class="hero">
 <div><h1>Olá, {{ investor.nome }}</h1><p class="muted">Visão teórica dos seus veículos no período, com comparação entre o previsto pelo contrato e o efetivamente pago.</p></div>
 <form method="get" class="filters"><label>Veículo<select name="vehicle_id"><option value="">Todos os veículos</option>{% for v in available_vehicles %}<option value="{{v.id}}" {% if vehicle_id==v.id %}selected{% endif %}>{{v.placa}} — {{v.marca_modelo or 'Veículo'}}</option>{% endfor %}</select></label><label>Pesquisar placa<input type="search" name="placa" value="{{placa or ''}}" placeholder="Ex.: ABC1D23" maxlength="10" autocomplete="off"></label><label>De<input type="date" name="inicio" value="{{inicio}}"></label><label>Até<input type="date" name="fim" value="{{fim}}"></label><button>Aplicar filtros</button>{% if vehicle_id or placa %}<a href="{{url_for('portal_proprietario',inicio=inicio,fim=fim)}}" style="padding:9px 14px;border-radius:8px;background:#e2e8f0;color:#334155;text-decoration:none;font-weight:700">Limpar veículo/placa</a>{% endif %}</form>

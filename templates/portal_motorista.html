@@ -24,6 +24,7 @@
   </header>
 
   <main>
+<section class="pm-card"><a class="pm-action secondary" href="{{url_for('driver_fines_deposits')}}">Multas e cauções</a></section>
 {% set push_role="motorista" %}{% include "push_panel.html" %}
    <section class="pm-hero" id="inicio"><p class="pm-eyebrow">Olá,</p><h1>{{ driver.nome.split()[0] }}</h1></section>
    {% with msgs=get_flashed_messages(with_categories=true) %}{% for cat,msg in msgs %}<div class="pm-flash {{ cat }}" role="alert">{{ msg }}</div>{% endfor %}{% endwith %}
