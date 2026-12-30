@@ -83,6 +83,50 @@ class FineTests(unittest.TestCase):
         ff.db.session.commit()
         client=ff.app.test_client();client.set_cookie("ff_portal_"+role,token,path="/portal-"+role)
         return client
+    def test_ocr_preview(self):
+        from test_fine_ocr import NOTICE, EXPECTED
+        from reportlab.pdfgen import canvas
+        from html.parser import HTMLParser
+        class ReadForm(HTMLParser):
+            def __init__(self):
+                super().__init__();self.values={};self.select=None
+            def handle_starttag(self, tag, attrs):
+                a=dict(attrs)
+                if tag=='input' and a.get('name'):
+                    self.values[a['name']]=a.get('value','')
+                if tag=='select': self.select=a.get('name')
+                if tag=='option' and self.select and 'selected' in a:
+                    self.values[self.select]=a.get('value','')
+            def handle_endtag(self,tag):
+                if tag=='select': self.select=None
+        # Identical plate on two tenants must select only the current tenant's vehicle.
+        self.v.placa='ABC1D23';self.tenant[1][4].placa='ABC1D23';ff.db.session.commit()
+        def document(text):
+            buf=BytesIO();pdf=canvas.Canvas(buf);box=pdf.beginText(25,800);box.setFont('Helvetica',9);box.setLeading(11)
+            for line in text.splitlines(): box.textLine(line)
+            pdf.drawText(box);pdf.save();buf.seek(0);return buf,'notice.pdf'
+        # The real PDF text layer is read, without the CNH-specific OCR.
+        with patch('services.document_reader._ocr_crlv_pdf',side_effect=AssertionError('Digital text must be enough')):
+            response=self.post('/multas/nova',action='ocr',notification=document(NOTICE))
+        self.assertEqual(response.status_code,200)
+        html=response.get_data(as_text=True);form=ReadForm();form.feed(html)
+        for key in ('auto','agency','amount','happened','identification_due'):
+            self.assertEqual(form.values[key],EXPECTED[key])
+        self.assertIn(EXPECTED['description'], html)
+        self.assertEqual(form.values['vehicle'],str(self.v.id));self.assertEqual(form.values['payment_due'],'')
+        self.assertEqual(ff.TrafficFine.query.filter_by(tenant_id=self.t.id).count(),0)
+        self.assertEqual(ff.DepositEvent.query.filter_by(tenant_id=self.t.id).count(),0)
+        response=self.post('/multas/nova',action='ocr',amount='99.99',notification=document(NOTICE.replace('ABC1D23','ZZZ9Z99')))
+        html=response.get_data(as_text=True);form=ReadForm();form.feed(html)
+        self.assertEqual(form.values['amount'],'99.99');self.assertNotIn('vehicle',form.values)
+        self.assertIn('não há correspondência única',html.lower());self.assertIn('valor já preenchido foi preservado',html)
+        # Explicit save remains a separate action with normal validation and attachment.
+        response=self.post('/multas/nova',action='save',vehicle=self.v.id,happened=EXPECTED['happened'],agency=EXPECTED['agency'],auto=EXPECTED['auto'],description=EXPECTED['description'],amount=EXPECTED['amount'],identification_due=EXPECTED['identification_due'],notification=document(NOTICE))
+        self.assertEqual(response.status_code,302)
+        f=ff.TrafficFine.query.filter_by(tenant_id=self.t.id).one()
+        self.assertEqual(f.vehicle_id,self.v.id);self.assertIsNone(f.payment_due);self.assertIsNotNone(f.notification_key)
+        self.assertEqual(self.tenant[1][-1].get(f'/multas/{f.id}').status_code,404)
+
     def test_full_flow(self):
         f=self.fine()
         self.assertIn("0,00",self.client.get(f"/caucoes/{self.c.id}").get_data(as_text=True))

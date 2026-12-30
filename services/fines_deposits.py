@@ -12,6 +12,7 @@ from flask import abort, flash, g, redirect, render_template, request, send_file
 from flask_login import current_user, login_required
 from werkzeug.utils import secure_filename
 from werkzeug.datastructures import FileStorage
+from services.fine_ocr import parse_fine_notice
 
 ZERO = Decimal("0.00")
 TYPES = {
@@ -281,11 +282,32 @@ def register(app, db, Contract, ContractEvent, Vehicle, Driver, Investor, Invest
             if not name:
                 abort(400, "Selecione um documento.")
             try:
-                txt = extract_text(FileStorage(stream=BytesIO(data), filename=name)) or ""
+                txt = extract_text(FileStorage(stream=BytesIO(data), filename=name), document_type="fine") or ""
             except Exception:
                 txt = ""
+            parsed = parse_fine_notice(txt)
+            values = request.form.to_dict()
+            filled, warnings = [], []
+            plate = parsed.pop("plate", None)
+            if plate:
+                matches = [v for v in vehicles if re.sub(r"[^A-Z0-9]", "", (v.placa or "").upper()) == plate]
+                if len(matches) == 1:
+                    parsed["vehicle"] = str(matches[0].id)
+                else:
+                    warnings.append(f"Placa lida: {plate}. Não há correspondência única entre os veículos desta locadora.")
+            labels = {"vehicle": "Veículo", "happened": "Data e hora da infração", "agency": "Órgão autuador",
+                "auto": "Auto de infração", "description": "Descrição", "amount": "Valor original",
+                "identification_due": "Prazo de indicação", "payment_due": "Prazo de pagamento"}
+            for key, value in parsed.items():
+                if not values.get(key, "").strip():
+                    values[key] = value
+                    filled.append(labels[key])
+                elif values[key].strip() != value:
+                    warnings.append(f"{labels[key]}: o valor já preenchido foi preservado; confira com o documento.")
+            if not values.get("payment_due") and "payment_due" not in parsed:
+                warnings.append("Prazo de pagamento não identificado. A data de defesa ou de indicação não é o vencimento.")
             return render_template("fine_new.html", vehicles=vehicles, csrf=csrf(), extracted=txt[:12000],
-                values=request.form, ocr_attempted=True)
+                values=values, ocr_attempted=True, ocr_filled=filled, ocr_warnings=warnings)
         lock(t)
         v = Vehicle.query.filter_by(tenant_id=t, id=request.form.get("vehicle", type=int)).first_or_404()
         try:
