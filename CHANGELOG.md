@@ -236,3 +236,8 @@ Ver docs/RC_2_6B_3_1_WHATSAPP.md. Correção de locadora sem integração indivi
 ## Ajustes de repasse — candidata 30/12/2026
 - Registro documentado de débito/crédito por linha congelada, responsável, categoria, referência única, contrato opcional e multa vinculada. Estorno por contrapartida; limites líquidos; auditoria e isolamento. Portal, PDF e CSV líquido. Não altera cobranças, snapshots ou PIX. Caução mantém fluxo separado. Não há conciliação bancária automática; a referência e declaração cobrem duplicidade genérica, e a multa tem bloqueio bilateral.
 - SQLite: cenários de ajuste, multa/caução e baixa manual passaram; concorrência PostgreSQL local bloqueada pela restrição de sockets. Candidata não publicada até validação.
+
+## Portal do proprietário — identificação dos veículos nos repasses
+- Coluna Veículo apresenta placa e marca/modelo em duas linhas; em telas estreitas mantém três colunas, com repasse líquido e bruto quando houver ajuste. PDF também inclui o modelo.
+- Novos snapshots registram o modelo; históricos antigos são enriquecidos somente na leitura, por auditoria vinculada ou cadastro atual restrito ao mesmo tenant, proprietário e placa. Exibe a origem quando o cadastro atual é usado. Sem regravar snapshots, alterar valores ou migrar o banco.
+- SQLite: teste de histórico, modelo congelado, cadastro atual, isolamento e PDF aprovado; homologação visual no iPhone pendente.

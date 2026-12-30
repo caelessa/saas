@@ -26,6 +26,43 @@ class AdjustmentTests(fixtures.FineTests):
         ff.db.session.expire_all()
         self.assertEqual(ff._settlement_balances(x)["balance"],Decimal("320"))
  
+    def test_vehicle_label_history_and_portal(self):
+        ff=fixtures.ff
+        week=self.today-timedelta(days=self.today.weekday()+7)
+        other_vehicle=self.tenant[1][4]
+        other_vehicle.marca_modelo="Do not expose other tenant"
+        self.v.marca_modelo="Modelo cadastrado"
+        audit=ff.BillingAudit(tenant_id=self.t.id,contract_id=self.c.id,billing_date=week,
+              plate=self.v.placa,vehicle_label="Modelo histórico",body="",total_amount=Decimal("1000"))
+        ff.db.session.add(audit);ff.db.session.flush()
+        rows=[dict(vehicle_id=self.v.id,plate=self.v.placa,received="1000",share="820",items=[{"id":audit.id}]),
+              dict(vehicle_id=self.v.id,plate=self.v.placa,received="0",share="0",items=[]),
+              dict(vehicle_id=other_vehicle.id,plate=other_vehicle.placa,received="0",share="0",items=[]),
+              dict(vehicle_id=self.v.id,plate=self.v.placa,model="Modelo congelado",received="0",share="0",items=[])]
+        original=json.dumps(rows)
+        x=ff.OwnerSettlement(tenant_id=self.t.id,investor_id=self.i.id,week=week,snapshot=original,total=Decimal("820"),created_at=self.when,created_by=self.u.id)
+        ff.db.session.add(x);ff.db.session.flush()
+        ff.db.session.add(ff.OwnerSettlementSource(tenant_id=self.t.id,settlement_id=x.id,contract_id=self.c.id,billing_date=week,audit_id=audit.id))
+        ff.db.session.commit()
+        balances=ff._settlement_balances(x)
+        self.assertEqual(balances["rows"][0]["model"],"Modelo histórico")
+        self.assertEqual(balances["rows"][1]["model"],"Modelo cadastrado")
+        self.assertTrue(balances["rows"][1]["model_current"])
+        self.assertNotIn("model",balances["rows"][2])
+        self.assertEqual(balances["rows"][3]["model"],"Modelo congelado")
+        self.assertEqual(x.snapshot,original)
+        self.assertEqual(balances["total"],Decimal("820"))
+        portal=self.portal("proprietario",self.tenant[0])
+        html=portal.get("/portal-proprietario/repasses").get_data(as_text=True)
+        self.assertIn("Modelo histórico",html)
+        self.assertIn("Modelo cadastrado (cadastro atual)",html)
+        self.assertIn("Modelo congelado",html)
+        self.assertNotIn("Do not expose other tenant",html)
+        self.assertIn("Modelo não informado",html)
+        self.assertEqual(portal.get(f"/portal-proprietario/repasses/{x.id}/demonstrativo").status_code,200)
+        ff.db.session.refresh(x)
+        self.assertEqual(x.snapshot,original)
+
     def test_adjustment(self):
         ff=fixtures.ff
         week=self.today-timedelta(days=self.today.weekday()+7)

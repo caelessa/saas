@@ -8614,7 +8614,7 @@ def _settlement_preview(t, investor, period, vehicle_ids=None):
  vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor)
  if vehicle_ids is not None:
   vehicles=vehicles.filter(Vehicle.id.in_(vehicle_ids))
- rows={v.id:dict(vehicle_id=v.id,plate=v.placa,received='0.00',share='0.00',items=[],blocked=False)
+ rows={v.id:dict(vehicle_id=v.id,plate=v.placa,model=v.marca_modelo or '',received='0.00',share='0.00',items=[],blocked=False)
        for v in vehicles.order_by(Vehicle.placa)}
  contracts=Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id.in_(list(rows) or [-1])).all()
  cmap={c.id:c.vehicle_id for c in contracts}
@@ -8653,7 +8653,7 @@ def _settlement_preview(t, investor, period, vehicle_ids=None):
 def _settlement_forecast(t, investor, period):
  # Projeção contratual semanal, sem criar cobranças ou lançamentos.
  vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=investor).all()
- rows={v.id:dict(plate=v.placa,received='0.00',share='0.00',items=[]) for v in vehicles}
+ rows={v.id:dict(plate=v.placa,model=v.marca_modelo or '',received='0.00',share='0.00',items=[]) for v in vehicles}
  issues=[]
  contracts=Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id.in_(list(rows) or [-1]),func.lower(func.trim(Contract.status)).in_(['assinado','ativo'])).all()
  for c in contracts:
@@ -8687,6 +8687,38 @@ def _settlement_csrf():
  if not session.get('settlement_csrf'): session['settlement_csrf']=uuid.uuid4().hex
  return session['settlement_csrf']
 
+def _settlement_vehicle_labels(record, rows):
+ # Snapshots legados não continham modelo. Enriquecimento apenas na leitura,
+ # com fonte histórica vinculada ao fechamento ou cadastro atual autorizado.
+ missing=[r for r in rows if not r.get('model')]
+ if not missing: return
+ ids={item.get('id') for row in missing for item in row.get('items',[]) if item.get('id')}
+ audits={}
+ if ids:
+  audits={a.id:a for a in BillingAudit.query.join(OwnerSettlementSource,
+   db.and_(OwnerSettlementSource.audit_id==BillingAudit.id,
+           OwnerSettlementSource.tenant_id==BillingAudit.tenant_id))
+   .filter(BillingAudit.tenant_id==record.tenant_id,
+    OwnerSettlementSource.settlement_id==record.id,BillingAudit.id.in_(ids)).all()}
+ vehicles=Vehicle.query.filter(Vehicle.tenant_id==record.tenant_id,
+  Vehicle.investor_id==record.investor_id,
+  Vehicle.id.in_([r.get('vehicle_id') for r in missing if r.get('vehicle_id')])).all()
+ current={v.id:v for v in vehicles}
+ for row in missing:
+  for item in row.get('items',[]):
+   a=audits.get(item.get('id'))
+   if a and a.plate and a.plate==row.get('plate') and a.vehicle_label:
+    label=a.vehicle_label
+    # Algumas telas antigas compunham "placa · modelo · contrato".
+    if label.startswith(a.plate+' · '): label=label.split(' · ')[1]
+    row['model']=label
+    break
+  if not row.get('model'):
+   v=current.get(row.get('vehicle_id'))
+   if v and v.placa==row.get('plate') and v.marca_modelo:
+    row['model']=v.marca_modelo
+    row['model_current']=True
+
 def _settlement_balances(record):
  # A ordem dos snapshots é permanente. Cada pagamento com placa referencia
  # uma linha desta lista, mesmo após um fechamento complementar.
@@ -8698,6 +8730,7 @@ def _settlement_balances(record):
  for supplement in supplements:
   rows.extend(json.loads(supplement.snapshot))
   total+=supplement.total
+ _settlement_vehicle_labels(record,rows)
  payments=OwnerSettlementPayment.query.filter_by(
   tenant_id=record.tenant_id,settlement_id=record.id
  ).order_by(OwnerSettlementPayment.id).all()
@@ -8959,7 +8992,7 @@ def _settlement_pdf(t,sid,investor=None):
  line('Bruto '+money(h['gross'])+' | Descontos '+money(h['debits'])+' | Créditos '+money(h['credits']))
  line('Líquido '+money(h['total'])+' | Transferido '+money(h['paid'])+' | Saldo '+money(h['balance']))
  line('Veículos','Heading2')
- for r in h['rows']: line(r['plate']+' | Recebido '+money(r['received'])+' | Bruto '+money(r['share'])+' | Líquido '+money(r['net']))
+ for r in h['rows']: line(r['plate']+(' — '+r['model']+(' (cadastro atual)' if r.get('model_current') else '') if r.get('model') else ' — Modelo não informado')+' | Recebido '+money(r['received'])+' | Bruto '+money(r['share'])+' | Líquido '+money(r['net']))
  line('Ajustes e estornos','Heading2')
  for a in h['adjustments']:
   line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | {a.effective_date:%d/%m/%Y} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
