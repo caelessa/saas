@@ -43,7 +43,7 @@ def normalized(value):
 
 
 def register(app, db, Contract, ContractEvent, Vehicle, Driver, Investor, InvestorVehicleRule, Tenant,
-             driver_required, owner_required, csrf, now, storage, extract_text, storage_not_found):
+             driver_required, owner_required, csrf, now, storage, extract_text, storage_not_found, owner_adjustment_conflict):
     class TrafficFine(db.Model):
         __tablename__ = "traffic_fine"
         id = db.Column(db.Integer, primary_key=True)
@@ -402,6 +402,8 @@ def register(app, db, Contract, ContractEvent, Vehicle, Driver, Investor, Invest
         if kind in ("abatimento", "devolucao") and amount > balance(events(t, cid=cid)):
             abort(409, "Saldo insuficiente.")
         if f:
+            if kind in ("cobranca_multa", "abatimento") and owner_adjustment_conflict(t, f.id):
+                abort(409, "Multa já descontada do repasse do proprietário.")
             summ = fine_summary(f, events(t, fid=f.id))
             if kind in ("cobranca_multa", "abatimento") and amount > summ["remaining"]:
                 abort(409, "Valor superior ao saldo da multa.")

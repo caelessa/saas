@@ -13,10 +13,19 @@ class FineTests(unittest.TestCase):
         global ff
         tmp=tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
-        cls.enterClassContext(patch.dict(os.environ,{"DATABASE_URL":"sqlite:///"+tmp.name+"/db.sqlite","SECRET_KEY":"test-only"},clear=True))
+        uri="sqlite:///"+tmp.name+"/db.sqlite"
+        if os.getenv("FF_TEST_LOCAL_PG")=="1":
+            import pgserver
+            pg=pgserver.get_server(tmp.name,cleanup_mode="stop")
+            cls.addClassCleanup(pg.cleanup)
+            uri=pg.get_uri()
+        cls.enterClassContext(patch.dict(os.environ,{"DATABASE_URL":uri,"SECRET_KEY":"test-only"},clear=True))
         cls.enterClassContext(patch("requests.sessions.Session.request",side_effect=AssertionError("No network")))
         import app as ff
+        assert ff.app.config["SQLALCHEMY_DATABASE_URI"]==uri
         ff.app.testing=True
+        with ff.app.app_context():
+            cls.addClassCleanup(ff.db.engine.dispose)
         from flask.testing import FlaskClient
         class IsolatedClient(FlaskClient):
             def open(self,*args,**kwargs):
