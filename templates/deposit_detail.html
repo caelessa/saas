@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block heading %}Extrato de caução{% endblock %}
+{% block content %}
+<style>@media print{form,button,.button,details,nav,aside{display:none!important}.card{break-inside:avoid}}</style>
+<a class="button secondary" href="{{url_for('fines_deposits')}}">Voltar</a>
+<section class="card">
+ <h2>{{c.numero_contrato or c.id}} · {{c.vehicle.placa if c.vehicle else '—'}}</h2>
+ <p>{{c.driver.nome if c.driver else '—'}} · {{c.status}}</p>
+ <p>Valor contratado: R$ {{(c.caucao or 0)|brl}}</p><h3>Saldo disponível: R$ {{balance|brl}}</h3>
+ <p class="muted">Não presumimos recebimento pelo valor contratado. Saldo calculado exclusivamente pelos lançamentos confirmados.</p>
+</section>
+<section class="card"><h2>Movimentar caução</h2>
+ <form method="post" action="{{url_for('deposit_movement')}}" enctype="multipart/form-data" class="form-grid">
+ <input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="nonce" value="{{nonce}}"><input type="hidden" name="contract" value="{{c.id}}">
+ <label>Tipo<select name="kind"><option value="recebimento">Recebimento / complementação</option><option value="abatimento">Abatimento</option><option value="devolucao">Devolução</option></select></label>
+ <label>Valor R$<input name="amount" inputmode="decimal" required></label>
+ <label>Data efetiva<input type="date" name="effective" value="{{today}}" max="{{today}}" required></label>
+ <label>Categoria do abatimento<select name="category"><option value="">Selecione se abatimento</option>{% for k,v in categories.items() if k!='multa' %}<option value="{{k}}">{{v}}</option>{% endfor %}</select></label>
+ <label>Destinação do abatimento<select name="destination"><option value="">Selecione se abatimento</option><option value="locadora">Locadora</option><option value="proprietario">Proprietário</option><option value="orgao">Órgão</option></select></label>
+ <label class="wide">Motivo / referência à cláusula do contrato<textarea name="reason" maxlength="500" required></textarea></label>
+ <label>Comprovante (obrigatório para abatimento)<input type="file" name="receipt" accept=".pdf,.jpg,.jpeg,.png"></label>
+ <label class="check wide"><input type="checkbox" name="clause_confirmed" value="1"> Para abatimento: conferi autorização expressa no contrato.</label>
+ <p class="wide muted">Para multas, abra a multa cadastrada e registre o abatimento por lá. Este extrato não altera cobranças nem repasses; não registre o mesmo ingresso como novo recebimento bancário.</p><button>Registrar movimentação</button></form>
+</section>
+<section class="card"><h2>Extrato completo</h2><button type="button" onclick="window.print()">Imprimir demonstrativo</button>
+ <div class="table-wrap"><table><thead><tr><th>Data</th><th>Movimentação</th><th>Anterior</th><th>Variação</th><th>Saldo</th><th>Motivo / destino</th><th></th></tr></thead><tbody>
+ {% for r in rows %}{% set e=r.event %}<tr><td>{{e.effective_date.strftime('%d/%m/%Y')}}</td><td>{{types[e.kind]}}{% if e.reversal_of %} #{{e.reversal_of}}{% endif %}{% if e.id in reversed_ids %} (estornado){% endif %}{% if e.category %} · {{categories[e.category]}}{% endif %}{% if e.fine_id %} · <a href="{{url_for('fine_detail',fid=e.fine_id)}}">Multa #{{e.fine_id}}</a>{% endif %}</td><td>R$ {{r.before|brl}}</td><td>R$ {{r.delta|brl}}</td><td>R$ {{r.after|brl}}</td><td>{{e.reason}} · {{e.destination or '—'}}<br><small>#{{e.id}} · {{e.created_at.strftime('%d/%m/%Y %H:%M')}} · Usuário #{{e.created_by}}</small>{% if e.receipt_key %}<br><a href="{{url_for('fine_document',kind='movimento',rid=e.id)}}">Baixar comprovante</a>{% endif %}</td><td>{% if e.kind!='estorno' and e.id not in reversed_ids %}<details><summary>Estornar</summary><form action="{{url_for('deposit_reverse',eid=e.id)}}" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input name="reason" maxlength="500" required placeholder="Justificativa"><button>Confirmar estorno</button></form></details>{% endif %}</td></tr>
+ {% else %}<tr><td colspan="7">Nenhuma movimentação.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card"><h2>Ressarcimentos ao proprietário</h2><p class="muted">Controle separado do aluguel e do repasse semanal. Registre apenas transferência efetivamente realizada.</p>
+{% for a in allocations %}<p>Abatimento #{{a.event.id}} · {{a.owner.nome if a.owner else '—'}} · Devido R$ {{a.event.amount|brl}} · Pago R$ {{a.paid|brl}} · Pendente R$ {{a.pending|brl}}</p>
+{% if a.pending>0 %}<form method="post" enctype="multipart/form-data" action="{{url_for('deposit_reimburse',eid=a.event.id)}}" class="form-grid"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="nonce" value="{{nonce}}"><label>Valor transferido R$<input name="amount" inputmode="decimal" required></label><label>Data efetiva<input name="effective" type="date" value="{{today}}" required></label><label>Observação<input name="reason" maxlength="500" required></label><label>Comprovante<input type="file" name="receipt" accept=".pdf,.jpg,.jpeg,.png" required></label><button>Registrar ressarcimento</button></form>{% endif %}{% else %}<p>Nenhum abatimento destinado ao proprietário.</p>{% endfor %}
+{% for e in reimbursements %}<p>{{types[e.kind]}} #{{e.id}} · R$ {{e.amount|brl}} · {{e.effective_date}} · {{e.reason}}{% if e.id in reversed_ids %} (estornado){% endif %} {% if e.receipt_key %}<a href="{{url_for('fine_document',kind='movimento',rid=e.id)}}">Comprovante</a>{% endif %}</p>{% if e.kind!='estorno' and e.id not in reversed_ids %}<form method="post" action="{{url_for('deposit_reverse',eid=e.id)}}"><input type="hidden" name="csrf" value="{{csrf}}"><input name="reason" maxlength="500" required placeholder="Motivo do estorno"><button>Estornar ressarcimento</button></form>{% endif %}{% endfor %}
+</section>
+{% endblock %}

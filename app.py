@@ -671,7 +671,7 @@ def model_rows(model, tenant_id):
 
 def tenant_backup_payload(tenant_id):
  tenant=Tenant.query.get(tenant_id)
- models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment]
+ models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,TrafficFine,DepositEvent]
  return {
   'formato':'frota-facil-tenant-backup-v1',
   'gerado_em_utc':datetime.now(timezone.utc).isoformat(),
@@ -1657,7 +1657,10 @@ def importar_motorista():
 @app.route('/motoristas/excluir/<int:id>',methods=['POST'])
 @login_required
 def excluir_motorista(id):
- x=Driver.query.filter_by(id=id,tenant_id=tid()).first_or_404(); db.session.delete(x); db.session.commit(); return redirect(url_for('motoristas'))
+ x=Driver.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ if TrafficFine.query.filter_by(tenant_id=tid(),driver_id=x.id).first() or DepositEvent.query.join(Contract,DepositEvent.contract_id==Contract.id).filter(DepositEvent.tenant_id==tid(),Contract.tenant_id==tid(),Contract.driver_id==x.id).first():
+  flash('Motorista com histórico de multa ou caução não pode ser excluído.','warning'); return redirect(url_for('motoristas'))
+ db.session.delete(x); db.session.commit(); return redirect(url_for('motoristas'))
 
 def regra_proprietario_veiculo(vehicle_id, referencia=None):
  referencia=referencia or date.today()
@@ -3711,6 +3714,8 @@ def editar_veiculo(id):
 @login_required
 def excluir_veiculo(id):
  v=Vehicle.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ if TrafficFine.query.filter_by(tenant_id=tid(),vehicle_id=v.id).first():
+  flash('Veículo com histórico de multas não pode ser excluído.','danger'); return redirect(url_for('veiculos'))
  if v.status in ('Reservado','Alugado','Devolução') or Contract.query.filter(Contract.tenant_id==tid(),Contract.vehicle_id==v.id,Contract.status.in_(['Rascunho','Gerado','Enviado','Visualizado','Assinado','Ativo'])).first():
   flash('Não é possível excluir um veículo reservado, alugado ou com contrato vigente.','danger')
   return redirect(url_for('veiculos'))
@@ -8851,5 +8856,9 @@ def ff_push_km(rid):
  return result
 
 send_driver_push=register_push(app, db, driver_portal_required, owner_portal_required, _push_km_latest)
+from services.fines_deposits import register as register_fines_deposits
+TrafficFine, DepositEvent = register_fines_deposits(app, db, Contract, ContractEvent, Vehicle, Driver, Investor,
+ InvestorVehicleRule, Tenant, driver_portal_required, owner_portal_required, _settlement_csrf,
+ agora_sao_paulo_naive, storage, extract_text, StorageNotFoundError)
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)

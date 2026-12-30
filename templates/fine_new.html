@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block heading %}Cadastrar multa{% endblock %}
+{% block content %}
+<a class="button secondary" href="{{url_for('fines_deposits')}}">Voltar</a>
+<section class="card">
+ <form method="post" enctype="multipart/form-data" class="form-grid">
+ <input type="hidden" name="csrf" value="{{csrf}}">
+ <label>Veículo pela placa<select name="vehicle" required><option value="">Selecione</option>{% for v in vehicles %}<option value="{{v.id}}" {% if values.get('vehicle','')|string==v.id|string %}selected{% endif %}>{{v.placa}} · {{v.marca_modelo}}</option>{% endfor %}</select></label>
+ <label>Data e hora da infração<input type="datetime-local" name="happened" value="{{values.get('happened','')}}" required></label>
+ <label>Órgão autuador (código ou nome oficial)<input name="agency" maxlength="150" value="{{values.get('agency','')}}" required></label>
+ <label>Auto de infração<input name="auto" maxlength="80" value="{{values.get('auto','')}}" required></label>
+ <label class="wide">Descrição<textarea name="description" maxlength="500" required>{{values.get('description','')}}</textarea></label>
+ <label>Valor original R$<input name="amount" inputmode="decimal" value="{{values.get('amount','')}}" required></label>
+ <label>Prazo de indicação<input type="date" name="identification_due" value="{{values.get('identification_due','')}}"></label>
+ <label>Prazo de pagamento<input type="date" name="payment_due" value="{{values.get('payment_due','')}}"></label>
+ <label>Notificação (PDF/JPG/PNG até 10 MB)<input type="file" name="notification" accept=".pdf,.jpg,.jpeg,.png"></label>
+ <button type="submit" name="action" value="ocr" formnovalidate>Ler documento (OCR)</button>
+ {% if ocr_attempted %}<div class="wide"><p>Confira o texto extraído, preencha os campos e selecione novamente o anexo para salvar. Nenhum dado foi gravado.</p><textarea rows="10" readonly>{{extracted or 'Não foi possível extrair texto. Preencha manualmente.'}}</textarea></div>{% endif %}
+ <button type="submit" name="action" value="save">Cadastrar e conferir vínculo</button>
+ </form>
+</section>
+{% endblock %}

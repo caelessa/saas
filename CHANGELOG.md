@@ -1,5 +1,8 @@
 # Changelog
 
+## Multas e cauções — candidata 30/12/2026
+- Cadastro por veículo e auto com revisão do contrato histórico, anexos, prévia OCR, indicação, recebimento e quitação independentes. Extrato de caução por contrato com saldo efetivo, abatimentos, devoluções e estornos; ressarcimento separado ao proprietário. Portais com controle por vínculo. Duas novas tabelas, sem alterar cobranças e repasses anteriores.
+
 ## Baixa manual semanal em lote — 25/12/2026
 - Nova seleção em lote na tela Cobranças: filtro pelos proprietários da locadora (todos, individual ou sem vínculo), selecionar todos da página, total, confirmação e resultado por contrato. Até 100 itens por página/lote. O filtro não altera a tabela de histórico nem os repasses.
 - Cobranças existentes preservam valores e comprovantes; contratos semanais sem cobrança geram a competência como paga pelas regras vigentes. Revalidação por tenant, contrato, motorista, veículo, proprietário, competência, valor e auditoria. Seleções assinadas para usuário/tenant, validade de 30 minutos e CSRF. Bloqueio de contrato e auditoria; uma transação por item; duplicidades, pagamentos já realizados e competências vinculadas a repasse fechado são recusados. Nenhum envio de mensagem; lembretes pendentes da competência são cancelados. Sem alteração de esquema.

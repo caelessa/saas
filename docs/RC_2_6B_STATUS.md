@@ -145,3 +145,9 @@ Em homologação, confira que o cadastro manual e a confirmação de CRLV-e exig
 - Mantidos bloqueios, CSRF, tokens assinados, isolamento de tenants, prevenção de duplicidades e preservação de repasses fechados; sem migração.
 - [x] SQLite temporário com duas locadoras fictícias: 12 testes aprovados, 1 concorrência PostgreSQL ignorado (socket Unix negado). Virada do ano e baixa retroativa cobertas.
 - [ ] Homologação real: escolher semana anterior, conferir valores, registrar apenas recebimentos efetivos, verificar histórico, saldo, repasses e retorno ao filtro da semana anterior.
+
+## Candidata — Multas e cauções (30/12/2026)
+- [x] Modelos aditivos TrafficFine e DepositEvent, rotas autenticadas e contratos históricos, anexo privado, extrato e estorno não destrutivo.
+- [x] Quitação ao órgão, recebimento do motorista, indicação e ressarcimento ao proprietário independentes; financeiro semanal permanece inalterado.
+- [x] Testes HTTP/ORM locais (SQLite, duas locadoras, portais, anexos, duplicidade, estorno, saldo e cláusula restritiva); sem mensagens reais.
+- [ ] Revisar concorrência no PostgreSQL, OCR de documento real, layout móvel, histórico real e evidência no ambiente de homologação. Não há integração SENATRAN, correção de cadastro/vínculo de multa ou quitação parcial. Não publicar automaticamente.

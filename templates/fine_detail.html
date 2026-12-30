@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block heading %}Multa · {{f.plate}}{% endblock %}
+{% block content %}
+<a class="button secondary" href="{{url_for('fines_deposits')}}">Voltar</a>
+<section class="card">
+ <h2>{{f.agency}} · {{f.auto_number}}</h2><p>{{f.description}} · {{f.happened_at.strftime('%d/%m/%Y %H:%M')}}</p>
+ <p>Prazo indicação: {{f.identification_due or 'Não informado'}} · Prazo pagamento: {{f.payment_due or 'Não informado'}}</p>
+ <p>Original: <strong>R$ {{f.amount|brl}}</strong> · Recebido do motorista: <strong>R$ {{summary.charged|brl}}</strong> · Pago ao órgão: <strong>R$ {{summary.paid|brl}}</strong></p>
+ <p>{{'Indicação registrada' if summary.identified else 'Indicação pendente'}} · {{'Quitação registrada' if summary.settled else 'Quitação pendente'}}</p>
+ {% if f.notification_key %}<a href="{{url_for('fine_document',kind='multa',rid=f.id)}}">Baixar notificação</a>{% endif %}
+ {% if contract %}<p>Contrato confirmado: {{contract.numero_contrato}} · {{contract.driver.nome}}</p><a class="button secondary" href="{{url_for('deposit_detail',cid=contract.id)}}">Extrato do caução</a>
+ {% else %}
+ <h3>Conferir contrato e motorista</h3>
+ {% if candidates %}<form method="post" class="form-grid"><input type="hidden" name="csrf" value="{{csrf}}">
+ <label>Contrato compatível com data e hora<select name="contract" required><option value="">Selecione</option>{% for c in candidates %}<option value="{{c.id}}">{{c.numero_contrato}} · {{c.driver.nome}} · {{c.status}}</option>{% endfor %}</select></label>
+ <label class="check wide"><input type="checkbox" name="confirmed" value="1" required> Conferi o vínculo e a data da infração. Isto não indica oficialmente o condutor.</label><button>Confirmar vínculo</button></form>
+ {% else %}<p>Nenhum contrato compatível documentado. A multa permanece vinculada somente ao veículo; não será atribuída ao motorista atual por suposição.</p>{% endif %}{% endif %}
+</section>
+<section class="card">
+ <h2>Registrar movimentação</h2>
+ <form method="post" action="{{url_for('deposit_movement')}}" enctype="multipart/form-data" class="form-grid">
+ <input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="nonce" value="{{nonce}}"><input type="hidden" name="fine" value="{{f.id}}">
+ <label>Tipo<select name="kind" required><option value="quitacao_multa">Quitação ao órgão autuador</option>{% if contract %}<option value="identificacao">Indicação do condutor realizada</option><option value="cobranca_multa">Recebimento direto do motorista</option><option value="abatimento">Abater do caução</option>{% endif %}</select></label>
+ <label>Valor R$ (dispensado para indicação)<input name="amount" inputmode="decimal"></label>
+ <label>Data efetiva<input type="date" name="effective" value="{{today}}" max="{{today}}" required></label>
+ <label>Destino do abatimento (apenas para caução)<select name="destination"><option value="">Selecione se abatimento</option><option value="orgao">Órgão autuador</option><option value="locadora">Locadora</option><option value="proprietario">Proprietário</option></select></label>
+ <label class="wide">Justificativa / cláusula contratual quando aplicável<textarea name="reason" maxlength="500" required></textarea></label>
+ <label>Comprovante (obrigatório para indicação, quitação ou abatimento)<input type="file" name="receipt" accept=".pdf,.jpg,.jpeg,.png"></label>
+ <label class="check wide"><input type="checkbox" name="clause_confirmed" value="1"> Para abatimento: conferi autorização expressa no contrato.</label>
+ <p class="muted wide">A indicação e a quitação são registros de atos já realizados, não comunicação com SENATRAN. O abatimento não quita a multa no órgão nem transfere ao proprietário.</p><button>Registrar</button></form>
+</section>
+<section class="card"><h2>Histórico</h2><div class="table-wrap"><table><thead><tr><th>Data efetiva</th><th>Tipo</th><th>Valor</th><th>Justificativa / destino</th><th>Comprovante</th><th></th></tr></thead><tbody>
+ {% for e in rows %}<tr><td>{{e.effective_date.strftime('%d/%m/%Y')}}</td><td>{{types[e.kind]}}{% if e.reversal_of %} de #{{e.reversal_of}}{% endif %}{% if e.id in reversed_ids %} (estornado){% endif %}</td><td>R$ {{e.amount|brl}}</td><td>{{e.reason}} {{e.destination or ''}}<br><small>Registro #{{e.id}} · {{e.created_at.strftime('%d/%m/%Y %H:%M')}} · Usuário #{{e.created_by}}</small></td><td>{% if e.receipt_key %}<a href="{{url_for('fine_document',kind='movimento',rid=e.id)}}">Baixar</a>{% endif %}</td><td>{% if e.kind!='estorno' and e.id not in reversed_ids %}<details><summary>Estornar</summary><form method="post" action="{{url_for('deposit_reverse',eid=e.id)}}"><input type="hidden" name="csrf" value="{{csrf}}"><input name="reason" maxlength="500" placeholder="Motivo do estorno" required><button>Confirmar estorno</button></form></details>{% endif %}</td></tr>
+ {% else %}<tr><td colspan="6">Nenhuma movimentação.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

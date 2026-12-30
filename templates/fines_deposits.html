@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block heading %}Multas e cauções{% endblock %}
+{% block content %}
+<section class="card">
+ <form method="get" class="form-grid">
+  <label>Veículo<select name="vehicle"><option value="">Todos</option>{% for v in vehicles %}<option value="{{v.id}}" {% if v_id==v.id %}selected{% endif %}>{{v.placa}} · {{v.marca_modelo}}</option>{% endfor %}</select></label>
+  <button>Filtrar</button>
+ </form>
+ <p><strong>Saldo de cauções dos contratos filtrados: R$ {{total|brl}}</strong></p>
+ <p class="muted">Caução é controlado à parte dos aluguéis e dos repasses. Só registre movimentações efetivas.</p>
+ <a class="button" href="{{url_for('fine_new',vehicle=v_id or '')}}">Cadastrar multa</a>
+</section>
+<section class="card"><h2>Multas por veículo</h2>
+ <div class="table-wrap"><table><thead><tr><th>Placa</th><th>Infração / auto</th><th>Valor original</th><th>Condutor</th><th>Recebido do motorista</th><th>Quitação</th><th>Vencimento</th><th></th></tr></thead><tbody>
+ {% for f,s in fines %}<tr><td>{{f.plate}}</td><td>{{f.happened_at.strftime('%d/%m/%Y %H:%M')}}<br>{{f.description}}<br>{{f.agency}} · {{f.auto_number}}</td><td>R$ {{f.amount|brl}}</td><td>{{'Indicação registrada' if s.identified else ('Vínculo confirmado' if f.contract_id else 'Vínculo pendente')}}</td><td>R$ {{s.charged|brl}}</td><td>{{'Quitação registrada' if s.settled else 'Pendente'}}</td><td>{{f.payment_due.strftime('%d/%m/%Y') if f.payment_due else '—'}}</td><td><a class="button secondary" href="{{url_for('fine_detail',fid=f.id)}}">Abrir</a></td></tr>
+ {% else %}<tr><td colspan="8">Nenhuma multa cadastrada.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="card"><h2>Cauções por contrato</h2>
+ <p class="muted">O valor contratado é referência; saldo depende dos recebimentos, abatimentos e devoluções registrados.</p>
+ <div class="table-wrap"><table><thead><tr><th>Contrato</th><th>Placa</th><th>Motorista</th><th>Contratado</th><th>Saldo</th><th></th></tr></thead><tbody>
+ {% for c,b in contracts %}<tr><td>{{c.numero_contrato or c.id}}</td><td>{{c.vehicle.placa if c.vehicle else '—'}}</td><td>{{c.driver.nome if c.driver else '—'}}</td><td>R$ {{(c.caucao or 0)|brl}}</td><td>R$ {{b|brl}}</td><td><a class="button secondary" href="{{url_for('deposit_detail',cid=c.id)}}">Extrato</a></td></tr>
+ {% else %}<tr><td colspan="6">Nenhum contrato com caução.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}
