@@ -149,6 +149,7 @@
           <button class="small">Confirmar pagamento</button>
         </form>
         {% else %}
+        {% if billing_processing_enabled and current_user.perfil=='admin' %}<a class="button small" href="{{url_for('billing_correction',aid=a.id)}}">Retificar valor{% if corrections.get(a.id) %} ({{corrections[a.id]}}){% endif %}</a>{% endif %}
         <form method="post" action="{{url_for('reabrir_cobranca',id=a.id)}}">
           <button class="small secondary">Reabrir</button>
         </form>

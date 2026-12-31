@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block heading %}Retificar cobrança paga{% endblock %}
+{% block content %}
+<section class="card">
+<a href="{{url_for('cobrancas')}}">Voltar às cobranças</a>
+<h2>{{a.plate}} · {{a.vehicle_label or ''}}</h2>
+<p>Competência {{a.billing_date.strftime('%d/%m/%Y')}} · Baixa original {{a.paid_at|sp_datetime if a.paid_at else 'sem data'}}</p>
+<p>Aluguel baixado: <strong>R$ {{a.base_amount|brl}}</strong> · Total recebido registrado: <strong>R$ {{a.total_amount|brl}}</strong></p>
+<p>Planeje uma correção sem alterar o caixa. Confirme apenas se o valor efetivamente recebido na baixa original estava registrado incorretamente. Não use esta rotina para um novo recebimento em outra data.</p>
+{% if preview %}
+<h3>Conferência da retificação</h3>
+{% set p=preview %}{% include '_billing_correction_summary.html' %}
+<p>{{p.reference}} · {{p.description}}</p>
+{% if blocked %}<p>O desconto pode exceder o saldo do repasse já transferido. Você pode salvar a previsão, mas não confirmar até regularizar o excedente.</p>{% endif %}
+<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="plan"><input type="hidden" name="token" value="{{token}}"><button>Salvar previsão de retificação</button> <a href="{{url_for('billing_correction',aid=a.id)}}">Cancelar</a></form>
+{% elif not pending %}
+<form method="post">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="preview">
+<label>Aluguel bruto correto, sem KM excedente ou comissão<input required name="new_base" inputmode="decimal" placeholder="0,00"></label>
+<label>Referência única da correção<input required name="reference" maxlength="120" placeholder="Ex.: correção da semana + placa"></label>
+<label>Motivo<textarea required name="description" maxlength="500"></textarea></label>
+<button>Calcular diferença</button>
+</form>
+{% endif %}
+</section>
+<section class="card"><h2>Histórico de retificações</h2>
+{% for r,p in history %}
+<div style="padding:14px 0;border-bottom:1px solid #ddd">
+<strong>#{{r.id}} · {{'Prevista — aguardando confirmação' if r.status=='PENDENTE' else 'Confirmada' if r.status=='CONFIRMADA' else 'Cancelada'}}</strong>
+<p>{{r.reference}} · {{r.description}}</p>
+{% include '_billing_correction_summary.html' %}
+<small>Registrada {{r.created_at|sp_datetime}} · usuário #{{r.created_by}}{% if r.resolved_at %} · resolvida {{r.resolved_at|sp_datetime}} · usuário #{{r.resolved_by}}{% endif %}</small>
+{% if r.status=='PENDENTE' %}
+<form method="post">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="correction_id" value="{{r.id}}">
+<label><input type="checkbox" name="confirmed" value="1"> Confirmo que o valor correto já foi efetivamente recebido na data da baixa original, que não se trata de um pagamento novo e que não existe crédito/desconto duplicado.</label>
+<button name="action" value="confirm" onclick="return this.form.confirmed.checked || (alert('Confirme o recebimento original.'),false)">Confirmar retificação</button>
+<button class="secondary" name="action" value="cancel">Cancelar previsão</button>
+</form>
+{% endif %}
+</div>
+{% else %}<p>Nenhuma retificação registrada.</p>{% endfor %}
+</section>
+{% endblock %}

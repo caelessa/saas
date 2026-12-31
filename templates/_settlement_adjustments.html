@@ -1,5 +1,12 @@
 <p><strong>Repasse bruto:</strong> R$ {{h.gross|brl}} · Descontos: R$ {{h.debits|brl}} · Créditos: R$ {{h.credits|brl}} · <strong>Líquido: R$ {{h.total|brl}}</strong></p>
 <p><a href="{{url_for('owner_settlement_pdf_portal' if portal else 'owner_settlement_pdf',sid=h.record.id)}}">Baixar demonstrativo PDF</a></p>
+{% for row in h.rows %}
+{% set rects=row.get('corrections',[])|list %}
+{% for item in row['items'] %}{% set _=rects.extend(item.get('corrections',[])) %}{% endfor %}
+{% if rects %}<h4>Retificações de aluguel · {{row.plate}}</h4>
+{% for cor in rects %}<p>{{cor.reference}} · {{cor.description}}<br>Aluguel registrado R$ {{cor.before|brl}} → R$ {{cor.after|brl}} · Diferença de repasse R$ {{cor.share_delta|brl}}</p>{% endfor %}
+{% endif %}
+{% endfor %}
 {% if h.adjustments %}
 <h4>Ajustes e estornos</h4>
 {% for a in h.adjustments %}
@@ -7,7 +14,7 @@
 <strong>{{h.rows[a.snapshot_row_index].plate}} · {{'Desconto' if a.amount<0 else 'Crédito'}} R$ {{a.amount|abs|brl}}</strong>
 <p>{{a.effective_date.strftime('%d/%m/%Y')}} · {{a.category|capitalize}} · Responsabilidade: {{a.responsibility}} · Ref. {{a.reference}}<br>{{a.description}}{% if a.contract_id %} · Contrato #{{a.contract_id}}{% endif %}{% if a.fine_id %} · Multa #{{a.fine_id}}{% endif %}{% if a.reversal_of %} · Estorno #{{a.reversal_of}}{% elif a.id in h.revised %} · Estornado{% endif %}</p>
 {% if a.receipt_key %}<a href="{{url_for('owner_adjustment_receipt_portal' if portal else 'owner_adjustment_receipt',aid=a.id)}}">Baixar comprovante</a>{% endif %}
-{% if not portal and current_user.perfil=='admin' and not a.reversal_of and a.id not in h.revised %}
+{% if not portal and current_user.perfil=='admin' and not a.reversal_of and a.id not in h.revised and not (a.origin_key or '').startswith('RECT:') %}
 <form method="post" action="{{url_for('owner_settlement_adjust',sid=h.record.id)}}" onsubmit="return confirm('Confirma o estorno deste ajuste?')">
 <input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="nonce" value="{{h.reversal_nonces[a.id]}}">
 <input type="hidden" name="reversal" value="{{a.id}}"><label>Motivo do estorno <input name="description" maxlength="500" required></label><button>Estornar ajuste</button></form>

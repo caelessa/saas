@@ -1,0 +1,11 @@
+<dl style="display:grid;grid-template-columns:1fr auto;gap:6px;max-width:540px">
+<dt>Aluguel registrado</dt><dd>R$ {{p.before|brl}}</dd>
+<dt>Aluguel correto</dt><dd>R$ {{p.after|brl}}</dd>
+<dt>Diferença no aluguel</dt><dd>R$ {{p.difference|brl}}</dd>
+<dt>KM excedente preservado</dt><dd>R$ {{p.excess|brl}}</dd>
+<dt>Total após correção</dt><dd>R$ {{p.total_after|brl}}</dd>
+{% if p.pct is not none %}<dt>Participação histórica do proprietário</dt><dd>{{p.pct}}%</dd>
+<dt>Repasse anterior</dt><dd>R$ {{p.share_before|brl}}</dd>
+<dt>Repasse corrigido</dt><dd>R$ {{p.share_after|brl}}</dd>
+<dt><strong>Diferença de repasse</strong></dt><dd><strong>R$ {{p.share_delta|brl}}</strong></dd>{% endif %}
+</dl>
