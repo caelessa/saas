@@ -9477,7 +9477,12 @@ def billing_correction(aid):
    return redirect(url_for('billing_correction',aid=aid))
   else: abort(400)
  history=[(r,json.loads(r.calculation)) for r in BillingCorrection.query.filter_by(tenant_id=t,audit_id=aid).order_by(BillingCorrection.id.desc()).all()]
- return render_template('billing_correction.html',a=a,csrf=_settlement_csrf(),history=history,pending=pending,preview=preview,token=token,blocked=blocked)
+ # The optional informational calculator must not prevent a legitimate correction.
+ from werkzeug.exceptions import NotFound, Conflict
+ hours_context=None
+ try: hours_context=_settlement_hours_context(t,aid)
+ except (NotFound, Conflict): pass
+ return render_template('billing_correction.html',a=a,csrf=_settlement_csrf(),history=history,pending=pending,preview=preview,token=token,blocked=blocked,hours_context=hours_context)
 
 # Conferência de paralisação pós-repasse: estritamente informativa, sem movimentação.
 @app.get('/repasses/conferir-horas')
@@ -9507,11 +9512,7 @@ def settlement_hours_index():
   if a and x: rows.append((a,x))
  return render_template('settlement_hours_index.html',rows=rows,maintenance=m)
 
-@app.route('/repasses/conferir-horas/<int:aid>',methods=['GET','POST'])
-@login_required
-def settlement_hours(aid):
- if current_user.perfil!='admin': abort(403)
- t=tid()
+def _settlement_hours_context(t,aid):
  a=BillingAudit.query.filter_by(tenant_id=t,id=aid,payment_status='PAGO').first_or_404()
  c=Contract.query.filter_by(tenant_id=t,id=a.contract_id).first_or_404()
  if not _wa_same_tenant(c): abort(404)
@@ -9528,22 +9529,35 @@ def settlement_hours(aid):
  # rent when available. Otherwise the recorded base is only a suggested value.
  original=(item.get('occurrences') or [{}])[0].get('original')
  suggested=original if original is not None else str(a.base_amount)
+ return dict(a=a,x=x,row=row,pct=pct,weekly=suggested,paid='',result=None,error=None,
+  csrf=_settlement_csrf(),recorded=h['paid_by_row'][idx],general=h['paid_by_row'][None],multiple=len(row['items'])>1,
+  original=original,period=settlement_period(x.week,_settlement_calendars(t)))
+
+@app.route('/repasses/conferir-horas/<int:aid>',methods=['GET','POST'])
+@login_required
+def settlement_hours(aid):
+ if current_user.perfil!='admin': abort(403)
+ context=_settlement_hours_context(tid(),aid)
  result=None; error=None
- weekly=request.form.get('weekly',suggested)
+ pct=context['pct']
+ weekly=request.form.get('weekly',context['weekly'])
  paid=request.form.get('paid','')
  if request.method=='POST':
   if request.form.get('csrf')!=_settlement_csrf(): abort(403)
-  if request.form.get('confirmed')!='1':
+  automatic=request.form.get('automatic')=='1'
+  if not automatic and request.form.get('confirmed')!='1':
    error='Confirme que o valor é o repasse final de aluguel desta cobrança, sem outros ajustes ou pagamentos parciais.'
   else:
    from services.rental_occurrences import estimate_from_paid_share
    try: result=estimate_from_paid_share(weekly,pct,paid)
    except (ValueError,ArithmeticError,TypeError) as exc: error=str(exc)
+  if automatic:
+   from flask import jsonify
+   return jsonify(result=result,error=error)
  # A transferência geral não é rateada. Nem mesmo a linha congelada é prova
  # de quanto efetivamente foi transferido por veículo.
- return render_template('settlement_hours.html',a=a,x=x,row=row,pct=pct,weekly=weekly,paid=paid,result=result,error=error,
-  csrf=_settlement_csrf(),recorded=h['paid_by_row'][idx],general=h['paid_by_row'][None],multiple=len(row['items'])>1,
-  original=original,period=settlement_period(x.week,_settlement_calendars(t)))
+ context.update(weekly=weekly,paid=paid,result=result,error=error)
+ return render_template('settlement_hours.html',**context)
 
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)

@@ -1,0 +1,33 @@
+<div data-hours-calculator>
+<p>Competência {{a.billing_date.strftime('%d/%m/%Y')}} · Repasse {{period.start.strftime('%d/%m/%Y')}} a {{period.last_day.strftime('%d/%m/%Y')}} · Participação histórica: <strong>{{pct}}%</strong></p>
+{% if general > 0 %}<p>Há transferências gerais do proprietário. Informe a parcela efetiva desta cobrança, não o total transferido.</p>{% endif %}
+{% if recorded > 0 %}<p>Transferências vinculadas à linha do veículo: R$ {{recorded|brl}}. Confira se correspondem exclusivamente a esta cobrança.</p>{% endif %}
+{% if multiple %}<p>Esta linha tem mais de uma cobrança. Informe apenas o repasse final de aluguel da competência selecionada.</p>{% endif %}
+<p>Use o valor final de aluguel repassado ao proprietário, sem KM excedente, multas, caução, descontos de outras naturezas ou pagamentos parciais.</p>
+<form action="{{url_for('settlement_hours',aid=a.id)}}" method="post">
+<input type="hidden" name="csrf" value="{{csrf}}">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px">
+<label style="display:grid;gap:5px;min-width:0">Aluguel semanal original (R$)
+<input name="weekly" inputmode="decimal" value="{{weekly}}" required maxlength="24" style="width:100%;box-sizing:border-box">
+<small>{% if original is not none %}Valor original da ocorrência registrada.{% else %}Sugestão da cobrança; confira a base contratual histórica.{% endif %}</small></label>
+<label style="display:grid;gap:5px;min-width:0">Repasse líquido de aluguel efetivamente pago (R$)
+<input name="paid" inputmode="decimal" value="{{paid}}" placeholder="0,00" required maxlength="24" style="width:100%;box-sizing:border-box">
+<small>Informe a parcela do proprietário que consta no relatório.</small></label>
+</div>
+<div data-hours-fallback style="margin-top:12px">
+<label><input type="checkbox" name="confirmed" value="1" required {% if result %}checked{% endif %}> Confirmei que o valor é final e a diferença decorre somente da paralisação.</label>
+<button>Calcular horas equivalentes</button>
+</div>
+</form>
+<div data-hours-status role="status" aria-live="polite" style="margin-top:12px">{{error or ''}}</div>
+<section data-hours-result {% if not result %}hidden{% endif %} style="border:1px solid #dce2e9;border-radius:10px;margin-top:12px;padding:16px">
+<h3 style="margin-top:0">Estimativa de paralisação: <span data-hours-value="duration">{% if result %}{{result.hours}}h{{'%02d'|format(result.remaining_minutes)}}min{% endif %}</span></h3>
+<dl style="display:grid;grid-template-columns:1fr auto;gap:8px;max-width:540px;margin-bottom:0">
+{% for label,key in [('Repasse previsto do aluguel','expected'),('Repasse efetivamente informado','paid'),('Diferença no repasse','difference'),('Valor por hora (aproximado)','hourly')] %}
+<dt>{{label}}</dt><dd style="margin:0;text-align:right" data-hours-value="{{key}}">{% if result %}R$ {{result[key]|brl}}{% endif %}</dd>
+{% endfor %}
+</dl>
+</section>
+<p><small>Estimativa condicional: pressupõe que toda a diferença decorre exclusivamente da paralisação, numa semana de 168 horas. Não comprova o tempo real na oficina. O cálculo não fica gravado, não registra ocorrência e não altera cobranças, repasses ou pagamentos.</small></p>
+</div>
+<script defer src="{{url_for('static',filename='settlement_hours.js',v='1')}}"></script>
