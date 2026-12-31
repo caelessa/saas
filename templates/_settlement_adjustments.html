@@ -1,5 +1,11 @@
 <p><strong>Repasse bruto:</strong> R$ {{h.gross|brl}} · Descontos: R$ {{h.debits|brl}} · Créditos: R$ {{h.credits|brl}} · <strong>Líquido: R$ {{h.total|brl}}</strong></p>
-<p><a href="{{url_for('owner_settlement_pdf_portal' if portal else 'owner_settlement_pdf',sid=h.record.id)}}">Baixar demonstrativo PDF</a></p>
+{% if portal %}
+<div data-settlement-pdf data-filename="repasse-{{h.record.week}}-{{h.record.id}}.pdf" style="margin:12px 0">
+<p><a href="{{url_for('owner_settlement_pdf_portal',sid=h.record.id)}}" download="repasse-{{h.record.week}}-{{h.record.id}}.pdf">Baixar demonstrativo PDF</a></p>
+<button type="button" hidden style="padding:10px 14px;border:1px solid #174b85;border-radius:8px;background:#fff;color:#174b85;font:inherit;cursor:pointer">Preparar PDF para salvar ou compartilhar</button>
+<p role="status" aria-live="polite" style="font-size:.85em;color:#526078"></p>
+</div>
+{% else %}<p><a href="{{url_for('owner_settlement_pdf',sid=h.record.id)}}">Baixar demonstrativo PDF</a></p>{% endif %}
 {% for row in h.rows %}
 {% set rects=row.get('corrections',[])|list %}
 {% for item in row['items'] %}{% set _=rects.extend(item.get('corrections',[])) %}{% endfor %}

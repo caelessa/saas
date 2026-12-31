@@ -74,6 +74,10 @@ class HoursTests(fixtures.FineTests):
         portal=self.portal('proprietario',self.tenant[0])
         other=self.portal('proprietario',self.tenant[1])
         self.assertIn('6h10min',portal.get('/portal-proprietario/repasses').get_data(as_text=True))
+        portal_html=portal.get('/portal-proprietario/repasses').get_data(as_text=True)
+        self.assertIn('data-settlement-pdf',portal_html)
+        self.assertIn('settlement_pdf_share.js',portal_html)
+        self.assertIn('Preparar PDF para salvar ou compartilhar',portal_html)
         self.assertNotIn('Paralisação fictícia',other.get('/portal-proprietario/repasses').get_data(as_text=True))
         proof=f'/portal-proprietario/repasses/ocorrencias-paralisacao/{check.id}/comprovante'
         self.assertEqual(portal.get(proof).status_code,200)
