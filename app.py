@@ -671,7 +671,7 @@ def model_rows(model, tenant_id):
 
 def tenant_backup_payload(tenant_id):
  tenant=Tenant.query.get(tenant_id)
- models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,TrafficFine,DepositEvent]
+ models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,RentalOccurrence,TrafficFine,DepositEvent]
  return {
   'formato':'frota-facil-tenant-backup-v1',
   'gerado_em_utc':datetime.now(timezone.utc).isoformat(),
@@ -4973,6 +4973,9 @@ def cobrancas():
   if periodicidade and 'seman' not in periodicidade:
    continue
   info=calcular_cobranca_semanal(c)
+  current_audits=_auditorias_semana_contrato(tid(),c.id)
+  if len(current_audits)==1 and _occurrence_details(tid(),current_audits[0].id):
+   info.update(_audit_info(current_audits[0]))
   items.append({'contract':c,'info':info,'vence_hoje':cobranca_vence_hoje(c)})
  hoje=[x for x in items if x['vence_hoje']]
  auditoria=BillingAudit.query.filter_by(tenant_id=tid()).order_by(BillingAudit.created_at.desc()).limit(200).all()
@@ -4981,7 +4984,7 @@ def cobrancas():
   if not audit.receipt_token: garantir_token_comprovante(audit); alterou=True
  if alterou: db.session.commit()
  manual=_baixa_manual_contexto(items) if billing_processing_enabled else None
- rendered_html=render_template('cobrancas.html',items=items,hoje=hoje,auditoria=auditoria,tenant=tenant,billing_processing_enabled=billing_processing_enabled,manual=manual)
+ rendered_html=render_template('cobrancas.html',occurrences={a.id:_occurrence_details(tid(),a.id) for a in auditoria},items=items,hoje=hoje,auditoria=auditoria,tenant=tenant,billing_processing_enabled=billing_processing_enabled,manual=manual)
  if not billing_processing_enabled:
   aviso=(
    '<div class="container-fluid mt-4"><div class="alert alert-info" role="alert">'
@@ -8076,9 +8079,11 @@ def criar_baixa_manual_cobranca(id):
 def reabrir_cobranca(id):
  if not _billing_processing_enabled(tid()):
   flash('O processamento de cobranças está desabilitado para esta locadora.','warning'); return redirect(url_for('cobrancas'))
- audit=BillingAudit.query.filter_by(id=id,tenant_id=tid()).first_or_404()
+ Tenant.query.filter_by(id=tid()).with_for_update().first_or_404()
+ audit=BillingAudit.query.filter_by(id=id,tenant_id=tid()).populate_existing().with_for_update().first_or_404()
  if OwnerSettlementSource.query.filter_by(tenant_id=tid(),contract_id=audit.contract_id,billing_date=audit.billing_date).first():
   flash('Cobrança vinculada a repasse fechado. Reabertura bloqueada.','warning'); return redirect(url_for('cobrancas'))
+ if _occurrence_details(tid(),audit.id): audit.status='OCORRENCIA_REABERTA'
  audit.payment_status='COMPROVANTE_RECEBIDO' if audit.receipt_key else 'PENDENTE'; audit.paid_at=None; audit.paid_by_id=None; audit.payment_method=None; audit.payment_notes=None; audit.closed_at=None
  db.session.commit(); flash('Cobrança reaberta. Ela volta a participar dos lembretes automáticos.','warning')
  return redirect(url_for('cobrancas'))
@@ -8646,7 +8651,7 @@ def _settlement_preview(t, investor, period, vehicle_ids=None):
    issues.append(f'Cobrança {a.id}: percentual inválido.'); continue
   share=_settlement_money(amount*pct/100)
   r['received']=str(Decimal(r['received'])+amount); r['share']=str(Decimal(r['share'])+share)
-  r['items'].append({'id':a.id,'billing':a.billing_date.isoformat(),'received_at':a.paid_at.isoformat(),'amount':str(amount),'pct':str(pct),'share':str(share)})
+  r['items'].append({'id':a.id,'billing':a.billing_date.isoformat(),'received_at':a.paid_at.isoformat(),'amount':str(amount),'pct':str(pct),'share':str(share),'occurrences':_occurrence_details(t,a.id)})
   sources.append(a)
  return list(rows.values()),sources,issues,sum((Decimal(r['share']) for r in rows.values()),Decimal('0'))
 
@@ -8929,7 +8934,7 @@ def owner_settlement_adjust(sid):
     audit=BillingAudit.query.filter(BillingAudit.tenant_id==t,BillingAudit.id.in_(aids),BillingAudit.contract_id==submitted).first_or_404()
     Contract.query.filter_by(tenant_id=t,id=audit.contract_id,vehicle_id=h['rows'][idx]['vehicle_id']).first_or_404()
     contract_id=submitted
-  if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first(): abort(409,'Referência já utilizada; confira o histórico.')
+  if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first() or RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first(): abort(409,'Referência já utilizada; confira o histórico.')
   reversal=None
   upload=request.files.get('receipt')
   if not upload or not upload.filename: abort(400,'Comprovante obrigatório.')
@@ -8993,6 +8998,11 @@ def _settlement_pdf(t,sid,investor=None):
  line('Líquido '+money(h['total'])+' | Transferido '+money(h['paid'])+' | Saldo '+money(h['balance']))
  line('Veículos','Heading2')
  for r in h['rows']: line(r['plate']+(' — '+r['model']+(' (cadastro atual)' if r.get('model_current') else '') if r.get('model') else ' — Modelo não informado')+' | Recebido '+money(r['received'])+' | Bruto '+money(r['share'])+' | Líquido '+money(r['net']))
+ line('Ocorrências contratuais incluídas no aluguel recebido','Heading2')
+ for r in h['rows']:
+  for item in r['items']:
+   for occ in item.get('occurrences',[]):
+    line(f"{r['plate']} | Cobrança #{item['id']} | {occ['category']} | {occ['reference']} | {occ['description']} | Original {money(occ['original'])} | Ajuste {money(occ['amount'])} | Aluguel após ajuste {money(occ['after'])}"+(f" | {occ['minutes']} min / 10080 min" if occ.get('minutes') else '')+(f" | {occ['start']} a {occ['end']}" if occ.get('start') else '')+(f" | Tempo equivalente estimado: {occ['equivalent_minutes']//60}h{occ['equivalent_minutes']%60:02d}min (não comprova paralisação)" if occ.get('equivalent_minutes') is not None else '')+(f" | {occ['percent']}%" if occ.get('percent') else '')+(' | Comprovante anexado' if occ.get('receipt') else ''))
  line('Ajustes e estornos','Heading2')
  for a in h['adjustments']:
   line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | {a.effective_date:%d/%m/%Y} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
@@ -9087,5 +9097,220 @@ from services.fines_deposits import register as register_fines_deposits
 TrafficFine, DepositEvent = register_fines_deposits(app, db, Contract, ContractEvent, Vehicle, Driver, Investor,
  InvestorVehicleRule, Tenant, driver_portal_required, owner_portal_required, _settlement_csrf,
  agora_sao_paulo_naive, storage, extract_text, StorageNotFoundError, _settlement_fine_conflict)
+# Ocorrências contratuais: ajuste do aluguel antes de receber, não um
+# segundo desconto sobre o repasse. O valor original e a memória são imutáveis.
+from services.rental_occurrences import CATEGORIES as OCCURRENCE_CATEGORIES, calculate as _rental_calculate, reference_key as _occurrence_reference
+
+class RentalOccurrence(db.Model):
+ __tablename__='rental_occurrence'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ audit_id=db.Column(db.Integer,db.ForeignKey('billing_audit.id'),nullable=False,index=True)
+ contract_id=db.Column(db.Integer,db.ForeignKey('contract.id'),nullable=False,index=True)
+ vehicle_id=db.Column(db.Integer,db.ForeignKey('vehicle.id'),nullable=False)
+ maintenance_id=db.Column(db.Integer,db.ForeignKey('maintenance.id'))
+ week=db.Column(db.Date,nullable=False)
+ category=db.Column(db.String(30),nullable=False)
+ mode=db.Column(db.String(20),nullable=False)
+ description=db.Column(db.String(500),nullable=False)
+ reference=db.Column(db.String(120),nullable=False)
+ origin_key=db.Column(db.String(160),nullable=False)
+ start_at=db.Column(db.DateTime)
+ end_at=db.Column(db.DateTime)
+ calculation=db.Column(db.Text,nullable=False)
+ receipt_key=db.Column(db.String(255))
+ receipt_name=db.Column(db.String(255))
+ created_at=db.Column(db.DateTime,nullable=False)
+ created_by=db.Column(db.Integer,nullable=False)
+ __table_args__=(db.UniqueConstraint('tenant_id','origin_key'),)
+
+def _occurrence_serializer():
+ return URLSafeTimedSerializer(app.secret_key,salt='ff-rental-occurrence-v1')
+
+def _occurrence_details(t,audit_id):
+ rows=RentalOccurrence.query.filter_by(tenant_id=t,audit_id=audit_id).order_by(RentalOccurrence.id).all()
+ return [dict(id=r.id,category=OCCURRENCE_CATEGORIES[r.category],mode=r.mode,description=r.description,reference=r.reference,
+              start=r.start_at.isoformat(timespec='minutes') if r.start_at else None,
+              end=r.end_at.isoformat(timespec='minutes') if r.end_at else None,
+              maintenance_id=r.maintenance_id,receipt=bool(r.receipt_key),**json.loads(r.calculation)) for r in rows]
+
+def _occurrence_candidate(t,c,week,values,lock=False):
+ if not _billing_processing_enabled(t): abort(409,'Processamento de cobranças desabilitado.')
+ start,finish,current=_baixa_manual_semana(t,week)
+ if start.isoformat()!=week: abort(400,'Selecione a segunda-feira da competência.')
+ if not _baixa_manual_referencia_historica(c,start,finish): abort(409,'Vigência contratual não comprovada.')
+ q=BillingAudit.query.filter(BillingAudit.tenant_id==t,BillingAudit.contract_id==c.id,BillingAudit.billing_date>=start,BillingAudit.billing_date<=finish).populate_existing()
+ audits=(q.with_for_update() if lock else q).all()
+ closed=OwnerSettlementSource.query.filter(OwnerSettlementSource.tenant_id==t,OwnerSettlementSource.contract_id==c.id,OwnerSettlementSource.billing_date>=start,OwnerSettlementSource.billing_date<=finish).first()
+ row,reason=_baixa_manual_candidata(c,{p.id:p.nome for p in _baixa_manual_proprietarios(t)},audits,bool(closed),inicio=start,fim=finish,retro=start<current or c.status in ('Encerrado','Finalizado'))
+ if not row: abort(409,reason)
+ audit=row['audit']
+ previous=_occurrence_details(t,audit.id) if audit else []
+ if audit and (audit.provider!='manual_ocorrencia' or not previous or audit.status!='OCORRENCIA' or audit.message_id or audit.last_reminder_at or audit.receipt_key or audit.payment_status!='PENDENTE'):
+  abort(409,'Cobrança já emitida, reaberta ou com comprovante. Não altere o valor recebido; confira por ajuste separado.')
+ original=Decimal(previous[0]['original']) if previous else Decimal(str(row['info']['valor_base']))
+ before=Decimal(str(audit.base_amount)) if audit else original
+ category=values.get('category')
+ if category not in OCCURRENCE_CATEGORIES: abort(400,'Tipo inválido.')
+ reason=str(values.get('description','')).strip()
+ reference=str(values.get('reference','')).strip()
+ if not reason or len(reason)>500 or not reference or len(reference)>120: abort(400,'Justificativa e referência obrigatórias.')
+ try:
+  origin=_occurrence_reference(reference)
+  if RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first() or OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first():
+   abort(409,'Referência já utilizada em ocorrência ou ajuste de repasse.')
+  mode=values.get('mode')
+  begin=end=None
+  if mode=='time':
+   begin=datetime.fromisoformat(values.get('start',''))
+   end=datetime.fromisoformat(values.get('end',''))
+   if begin.tzinfo or end.tzinfo or not datetime.combine(start,datetime.min.time())<=begin<end<=datetime.combine(finish+timedelta(days=1),datetime.min.time()):
+    raise ValueError('O intervalo deve estar na competência escolhida. Divida ocorrências entre semanas.')
+   if end>datetime.now(_tenant_zone(t)).replace(tzinfo=None) and category!='devolucao':
+    raise ValueError('Informe apenas períodos já ocorridos.')
+   if category=='devolucao' and c.status not in ('Encerrado','Finalizado'):
+    raise ValueError('Confirme o encerramento do contrato antes do abatimento por devolução.')
+   for item in previous:
+    if item['start'] and begin<datetime.fromisoformat(item['end']) and end>datetime.fromisoformat(item['start']):
+     raise ValueError('Intervalo já utilizado em outro ajuste da cobrança.')
+  calc=_rental_calculate(original,before,mode=mode,direction=values.get('direction'),fixed=values.get('fixed'),percent=values.get('percent'),start=begin,end=end,hours=values.get('hours'),duration_minutes=values.get('duration_minutes'),charged=values.get('charged'))
+  if mode=='percent': calc['percent']=str(values.get('percent'))
+ except (ValueError,ArithmeticError,TypeError) as exc: abort(400,str(exc))
+ if RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first() or OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first():
+  abort(409,'Referência já utilizada em ocorrência ou ajuste de repasse.')
+ mid=values.get('maintenance_id')
+ if mid:
+  if category!='paralisacao': abort(400,'Vínculo de manutenção é restrito a paralisação.')
+  m=Maintenance.query.filter_by(tenant_id=t,vehicle_id=c.vehicle_id,id=mid,status='Concluída').first_or_404()
+  if RentalOccurrence.query.filter_by(tenant_id=t,maintenance_id=m.id,contract_id=c.id,week=start).first():
+   abort(409,'Manutenção já vinculada nesta competência.')
+ excess=Decimal(str(audit.excess_amount or 0)) if audit else Decimal(str(row['info'].get('valor_excesso') or 0))
+ total=_settlement_money(Decimal(calc['after'])+excess)
+ if total>Decimal('9999999999.99'): abort(400,'Total excede o limite permitido.')
+ result=dict(calc,excess=str(excess),total=str(total),category=category,description=reason,reference=reference,origin=origin,
+             mode=mode,start=begin.isoformat(timespec='minutes') if begin else None,end=end.isoformat(timespec='minutes') if end else None,
+             maintenance_id=mid,audit_id=audit.id if audit else None,contract_id=c.id,vehicle_id=c.vehicle_id,driver_id=c.driver_id,
+             owner_id=row['owner_id'],week=week,previous_ids=[i['id'] for i in previous],billing_date=(audit.billing_date if audit else row['billing_ref'] or datetime.now(_tenant_zone(t)).date()).isoformat())
+ if row['owner_id'] is not None:
+  rule=regra_proprietario_veiculo_portal(t,row['owner_id'],c.vehicle_id,date.fromisoformat(result['billing_date']))
+  if rule and rule.percentual_proprietario is not None:
+   pct=Decimal(str(rule.percentual_proprietario))
+   if 0<=pct<=100:
+    result['owner_pct']=str(pct)
+    result['owner_share']=str(_settlement_money(total*pct/100))
+ return audit,row,result
+
+@app.get('/cobrancas/ocorrencias')
+@login_required
+def rental_occurrence_index():
+ if current_user.perfil!='admin': abort(403)
+ t=tid()
+ mid=request.args.get('maintenance_id',type=int)
+ m=Maintenance.query.filter_by(tenant_id=t,id=mid,status='Concluída').first_or_404() if mid else None
+ cid=request.args.get('contract',type=int)
+ if cid:
+  c=Contract.query.filter_by(tenant_id=t,id=cid).first_or_404()
+  if m and c.vehicle_id!=m.vehicle_id: abort(404)
+  return redirect(url_for('rental_occurrences',cid=cid,maintenance_id=mid))
+ q=Contract.query.filter(Contract.tenant_id==t,Contract.status.in_(['Assinado','Ativo','Encerrado','Finalizado']))
+ if m: q=q.filter_by(vehicle_id=m.vehicle_id)
+ contracts=q.order_by(Contract.id.desc()).all()
+ return render_template('rental_occurrence_index.html',contracts=[c for c in contracts if _wa_same_tenant(c)],maintenance_id=mid)
+
+@app.route('/cobrancas/<int:cid>/ocorrencias',methods=['GET','POST'])
+@login_required
+def rental_occurrences(cid):
+ if current_user.perfil!='admin': abort(403)
+ t=tid()
+ c=Contract.query.filter_by(tenant_id=t,id=cid).first_or_404()
+ if not _wa_same_tenant(c): abort(404)
+ week=request.values.get('week') or _periodo_semana_tenant(t)[0].isoformat()
+ preview=None; token=None
+ if request.method=='POST':
+  if request.form.get('csrf')!=_settlement_csrf(): abort(403)
+  phase=request.form.get('phase')
+  if phase=='preview':
+   values={k:request.form.get(k,'') for k in ('category','description','reference','mode','direction','fixed','percent','start','end','hours','duration_minutes','charged')}
+   values['maintenance_id']=request.form.get('maintenance_id',type=int)
+   _,_,preview=_occurrence_candidate(t,c,week,values)
+   token=_occurrence_serializer().dumps(dict(t=t,u=current_user.id,values=values,preview=preview))
+  elif phase=='confirm':
+   if request.form.get('confirmed')!='1': abort(400,'Confirme os dados.')
+   try: payload=_occurrence_serializer().loads(request.form.get('token',''),max_age=1800)
+   except BadSignature: abort(400,'Prévia inválida ou expirada.')
+   if payload.get('t')!=t or payload.get('u')!=current_user.id or payload['preview']['contract_id']!=cid: abort(403)
+   # Bloqueio do tenant protege referências nos dois livros; contrato protege a competência.
+   Tenant.query.filter_by(id=t).with_for_update().first_or_404()
+   c=Contract.query.filter_by(tenant_id=t,id=cid).populate_existing().with_for_update().first_or_404()
+   audit,row,p=_occurrence_candidate(t,c,payload['preview']['week'],payload['values'],lock=True)
+   # Revalidar a referência após o bloqueio que protege os ajustes de repasse.
+   if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=p['origin']).first() or RentalOccurrence.query.filter_by(tenant_id=t,origin_key=p['origin']).first(): abort(409,'Referência já utilizada.')
+   if p!=payload['preview']: abort(409,'Dados alterados. Gere nova prévia.')
+   key=name=None
+   f=request.files.get('receipt')
+   if f and f.filename:
+    name=secure_filename(f.filename); ext=Path(name).suffix.lower(); data=f.read(10*1024*1024+1)
+    signatures={'.pdf':b'%PDF-','.png':b'\x89PNG\r\n\x1a\n','.jpg':b'\xff\xd8\xff','.jpeg':b'\xff\xd8\xff'}
+    if ext not in signatures or not data.startswith(signatures[ext]) or len(data)>10*1024*1024: abort(400,'Comprovante inválido.')
+    key=f'{t}/ocorrencias/{uuid.uuid4().hex}{ext}'
+    storage.upload(BytesIO(data),key,'application/octet-stream')
+   try:
+    if audit is None:
+     info=row['info']
+     audit=BillingAudit(tenant_id=t,contract_id=cid,driver_name=c.driver.nome,vehicle_label=c.vehicle.marca_modelo,
+        plate=c.vehicle.placa,billing_date=date.fromisoformat(p['billing_date']),base_amount=Decimal(p['after']),
+        km_period=info.get('km_periodo'),km_limit=info.get('limite_km'),km_excess=info.get('km_excedente') or 0,
+        excess_rate=c.valor_km_excedente or 0,excess_amount=Decimal(p['excess']),total_amount=Decimal(p['total']),
+        body='Cobrança manual ajustada por ocorrência; sem envio.',provider='manual_ocorrencia',status='OCORRENCIA',payment_status='PENDENTE',created_at=agora_sao_paulo_naive())
+     db.session.add(audit); db.session.flush()
+    else:
+     audit.base_amount=Decimal(p['after']); audit.total_amount=Decimal(p['total'])
+    calc={k:p[k] for k in ('original','before','amount','after','minutes','total','excess','equivalent_minutes','charged_rent')}
+    if 'percent' in p: calc['percent']=p['percent']
+    db.session.add(RentalOccurrence(tenant_id=t,audit_id=audit.id,contract_id=cid,vehicle_id=c.vehicle_id,
+       maintenance_id=p['maintenance_id'],week=date.fromisoformat(p['week']),category=p['category'],mode=p['mode'],
+       description=p['description'],reference=p['reference'],origin_key=p['origin'],start_at=datetime.fromisoformat(p['start']) if p['start'] else None,
+       end_at=datetime.fromisoformat(p['end']) if p['end'] else None,calculation=json.dumps(calc),receipt_key=key,receipt_name=name,
+       created_by=current_user.id,created_at=agora_sao_paulo_naive()))
+    db.session.commit()
+   except Exception:
+    db.session.rollback()
+    if key:
+     try: storage.delete(key)
+     except Exception: pass
+    raise
+   flash('Ocorrência registrada. Cobrança pendente ajustada; nenhuma baixa ou mensagem foi realizada.','success')
+   return redirect(url_for('rental_occurrences',cid=cid,week=p['week']))
+  else: abort(400)
+ history=RentalOccurrence.query.filter_by(tenant_id=t,contract_id=cid).order_by(RentalOccurrence.id.desc()).all()
+ maint=Maintenance.query.filter_by(tenant_id=t,vehicle_id=c.vehicle_id,status='Concluída').order_by(Maintenance.id.desc()).limit(100).all()
+ selected_maintenance=request.args.get('maintenance_id',type=int)
+ if selected_maintenance and not any(m.id==selected_maintenance for m in maint): abort(404)
+ return render_template('rental_occurrences.html',c=c,week=week,preview=preview,token=token,csrf=_settlement_csrf(),
+                        categories=OCCURRENCE_CATEGORIES,history=[(r,json.loads(r.calculation)) for r in history],maint=maint,selected_maintenance=selected_maintenance)
+
+@app.get('/cobrancas/ocorrencias/<int:oid>/comprovante')
+@login_required
+def rental_occurrence_receipt(oid):
+ if current_user.perfil!='admin': abort(403)
+ r=RentalOccurrence.query.filter_by(tenant_id=tid(),id=oid).first_or_404()
+ response=_settlement_receipt_response(r)
+ response.headers['Cache-Control']='private, no-store'
+ response.headers['X-Content-Type-Options']='nosniff'
+ return response
+
+@app.get('/portal-proprietario/ocorrencias/<int:oid>/comprovante')
+@owner_portal_required
+def rental_occurrence_receipt_portal(oid):
+ t=g.portal_access.tenant_id
+ r=RentalOccurrence.query.filter_by(tenant_id=t,id=oid).first_or_404()
+ # Prova de vínculo congelado: a cobrança deve compor repasse deste proprietário.
+ OwnerSettlementSource.query.join(OwnerSettlement,db.and_(OwnerSettlement.id==OwnerSettlementSource.settlement_id,OwnerSettlement.tenant_id==OwnerSettlementSource.tenant_id)).filter(
+  OwnerSettlementSource.tenant_id==t,OwnerSettlementSource.audit_id==r.audit_id,OwnerSettlement.investor_id==g.portal_access.investor_id).first_or_404()
+ response=_settlement_receipt_response(r)
+ response.headers['Cache-Control']='private, no-store'
+ response.headers['X-Content-Type-Options']='nosniff'
+ return response
+
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)

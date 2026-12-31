@@ -18,6 +18,7 @@
   </form>
 </section>
 
+{% if billing_processing_enabled and current_user.perfil=='admin' %}<section class="card"><h2>Ocorrências contratuais</h2><p>Registre horas paradas, aluguel proporcional e outros ajustes antes da baixa.</p><a class="button" href="{{url_for('rental_occurrence_index')}}">Registrar ocorrência</a></section>{% endif %}
 {% if manual %}{% include '_baixa_manual_lote.html' %}{% endif %}
 
 <section class="card">
@@ -100,7 +101,7 @@
     <tr>
       <td>{{a.billing_date.strftime('%d/%m/%Y') if a.billing_date else '-'}}</td>
       <td>{{a.driver_name or '-'}}<br><small>{{a.vehicle_label or ''}} {{a.plate or ''}}</small></td>
-      <td>R$ {{a.base_amount|brl}}</td>
+      <td>R$ {{a.base_amount|brl}}{% if occurrences.get(a.id) %}<br><small>Aluguel ajustado por ocorrência</small><details><summary>Memória de cálculo</summary>{% set item={'occurrences':occurrences[a.id]} %}{% include '_rental_occurrence_detail.html' %}</details>{% endif %}</td>
       <td>{{a.km_period if a.km_period is not none else '-'}}{% if a.km_period is not none %} km{% endif %}</td>
       <td>{{a.km_limit if a.km_limit is not none else '-'}}{% if a.km_limit is not none %} km{% endif %}</td>
       <td>{{a.km_excess or 0}} km</td>

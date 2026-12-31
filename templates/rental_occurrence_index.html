@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block heading %}Ocorrências contratuais{% endblock %}
+{% block content %}
+<section class="card">
+<a href="{{ url_for('cobrancas') }}">Voltar às cobranças</a>
+<h2>Selecionar contrato</h2>
+<p>Registre abatimentos ou acréscimos do aluguel antes de confirmar o recebimento.</p>
+<form method="get">{% if maintenance_id %}<input type="hidden" name="maintenance_id" value="{{maintenance_id}}">{% endif %}
+<label for="contract">Contrato, veículo e motorista</label>
+<select required name="contract" id="contract">
+<option value="">Selecione</option>
+{% for c in contracts %}<option value="{{c.id}}">{{c.numero_contrato}} · {{c.vehicle.placa}} · {{c.vehicle.marca_modelo}} · {{c.driver.nome}} · {{c.status}}</option>{% endfor %}
+</select>
+<button>Abrir ocorrências</button>
+</form>
+</section>
+{% endblock %}
