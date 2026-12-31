@@ -110,6 +110,77 @@ class HoursTests(fixtures.FineTests):
         self.assertEqual(ff.MessageQueue.query.filter_by(tenant_id=self.t.id).count(),0)
         self.assertEqual(ff._settlement_balances(x)['balance'],Decimal('27.11'))
 
+    def test_financial_adjustment(self):
+        ff=fixtures.ff
+        from io import BytesIO
+        from pypdf import PdfReader
+        week=self.today-timedelta(days=self.today.weekday()+7)
+        rule=ff.InvestorVehicleRule.query.filter_by(tenant_id=self.t.id,vehicle_id=self.v.id).one()
+        rule.percentual_proprietario=82;rule.percentual_locadora=18
+        a=ff.BillingAudit(tenant_id=self.t.id,contract_id=self.c.id,billing_date=week,plate=self.v.placa,vehicle_label=self.v.marca_modelo,
+         body='Fixture',base_amount=900,excess_amount=0,total_amount=900,payment_status='PAGO',paid_at=datetime.combine(week+timedelta(days=3),datetime.min.time()))
+        ff.db.session.add(a);ff.db.session.commit()
+        self.assertEqual(self.post('/repasses',action='close',week=week.isoformat(),investor=self.i.id).status_code,302)
+        x=ff.OwnerSettlement.query.filter_by(tenant_id=self.t.id).one()
+        self.assertEqual(self.post('/repasses',action='pay',week=week.isoformat(),settlement=x.id,nonce=uuid.uuid4().hex,amount='721.60',snapshot_row_index='0').status_code,302)
+        original=x.snapshot
+        payment=ff.OwnerSettlementPayment.query.filter_by(tenant_id=self.t.id,settlement_id=x.id).one()
+        payment_id,paid_at=payment.id,payment.paid_at
+        path=f'/repasses/conferir-horas/{a.id}'
+        token=self.post(path,weekly='900',paid='710.89',automatic='1').get_json()['save_token']
+        data=dict(token=token,occurred_on=week.isoformat(),description='Paralisação teste',confirmed='1')
+        self.assertEqual(self.post(path+'/salvar',**data).status_code,302)
+        check=ff.SettlementDowntimeCheck.query.filter_by(tenant_id=self.t.id).one()
+        apply=f'/repasses/conferir-horas/ocorrencias/{check.id}/aplicar'
+        cancel=f'/repasses/conferir-horas/ocorrencias/{check.id}/cancelar'
+        self.assertIn('Aplicar ajuste financeiro',self.client.get(path).get_data(as_text=True))
+        self.assertEqual(self.post(apply).status_code,400)
+        self.assertEqual(self.tenant[1][-1].post(apply,data={'csrf':'csrf','financial_confirmed':'1'}).status_code,404)
+        self.assertEqual(self.post(apply,financial_confirmed='1').status_code,302)
+        self.assertEqual(self.post(apply,financial_confirmed='1').status_code,409)
+        h=ff._settlement_balances(x)
+        self.assertEqual((h['gross'],h['total'],h['paid'],h['balance'],h['overpaid']),tuple(map(Decimal,['738','710.89','721.60','-10.71','10.71'])))
+        self.assertEqual(h['rows'][0]['net'],'710.89')
+        self.assertEqual(h['rows'][0]['overpaid'],'10.71')
+        adj=h['adjustments'][0]
+        self.assertEqual(adj.origin_key,'DOWN:'+str(check.id))
+        self.assertEqual(adj.amount,Decimal('-27.11'))
+        self.assertEqual(self.post('/repasses',action='pay',week=week.isoformat(),settlement=x.id,nonce=uuid.uuid4().hex,amount='1').status_code,400)
+        self.assertEqual(self.post(f'/repasses/{x.id}/ajustes',nonce=uuid.uuid4().hex,description='Estorno indevido',reversal=adj.id).status_code,409)
+        self.assertEqual(self.post(f'/repasses/{x.id}/ajustes',nonce=uuid.uuid4().hex,description='Duplicidade',snapshot_row_index=0,amount='1',kind='debit',category='manutencao',effective=self.today.isoformat(),responsibility='proprietario',confirmed='1',reference='Nova referência').status_code,409)
+        self.assertEqual(self.post(f'/cobrancas/auditoria/{a.id}/retificar',action='preview',new_base='866.94',reference='Retificação duplicada',description='Manutenção').status_code,409)
+        portal=self.portal('proprietario',self.tenant[0])
+        other=self.portal('proprietario',self.tenant[1])
+        page=portal.get('/portal-proprietario/repasses').get_data(as_text=True)
+        for v in ('710,89','10,71','Pago a maior','Ajuste financeiro aplicado','6h10min'):
+            self.assertIn(v,page)
+        self.assertNotIn('Paralisação teste',other.get('/portal-proprietario/repasses').get_data(as_text=True))
+        page=self.client.get('/repasses?week='+week.isoformat()+'&status=overpaid').get_data(as_text=True)
+        self.assertIn('10,71',page);self.assertIn(self.v.placa,page)
+        pdf=portal.get(f'/portal-proprietario/repasses/{x.id}/demonstrativo')
+        self.assertEqual(pdf.status_code,200)
+        page=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf.data)).pages)
+        self.assertIn('Pago a maior',page); self.assertIn('710,89',page);self.assertIn('6h10min',page)
+        self.assertEqual(self.post(cancel,reason='Estorno de teste').status_code,302)
+        h=ff._settlement_balances(x)
+        self.assertEqual(h['balance'],Decimal('16.40'));self.assertEqual(len(h['adjustments']),2)
+        self.assertEqual(h['adjustments'][1].reversal_of,adj.id)
+        self.assertEqual(self.post(apply,financial_confirmed='1').status_code,409)
+        # New occurrence and adjustment in one transaction; altered base denied atomically.
+        token=self.post(path,weekly='950',paid='710.89',automatic='1').get_json()['save_token']
+        self.assertEqual(self.post(path+'/salvar',**dict(data,token=token,financial_confirmed='1')).status_code,409)
+        self.assertEqual(ff.SettlementDowntimeCheck.query.filter_by(tenant_id=self.t.id).count(),1)
+        token=self.post(path,weekly='900',paid='710.89',automatic='1').get_json()['save_token']
+        self.assertEqual(self.post(path+'/salvar',**dict(data,token=token,financial_confirmed='1')).status_code,302)
+        self.assertEqual(ff._settlement_balances(x)['balance'],Decimal('-10.71'))
+        self.assertEqual(ff.OwnerSettlementAdjustment.query.filter_by(tenant_id=self.t.id).count(),3)
+        ff.db.session.refresh(a);ff.db.session.refresh(x);ff.db.session.refresh(payment)
+        self.assertEqual(a.total_amount,Decimal('900'));self.assertEqual(x.snapshot,original)
+        self.assertEqual((payment.id,payment.paid_at,payment.amount),(payment_id,paid_at,Decimal('721.60')))
+        self.assertEqual(ff.OwnerSettlementPayment.query.filter_by(tenant_id=self.t.id).count(),1)
+        self.assertEqual(ff.BillingCorrection.query.filter_by(tenant_id=self.t.id).count(),0)
+        self.assertEqual(ff.MessageQueue.query.filter_by(tenant_id=self.t.id).count(),0)
+
 if __name__=='__main__':
-    suite=unittest.TestSuite([CalcTests('test_examples'),HoursTests('test_information_only')])
+    suite=unittest.TestSuite([CalcTests('test_examples'),HoursTests('test_information_only'),HoursTests('test_financial_adjustment')])
     raise SystemExit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())

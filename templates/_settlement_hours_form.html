@@ -35,13 +35,14 @@
 <small>Informe a data dentro da semana da cobrança. Se houve mais de uma parada, descreva as datas no motivo; a estimativa é total da cobrança.</small>
 <label style="display:block">Motivo / justificativa (visível ao proprietário)<textarea name="description" maxlength="500" required></textarea></label>
 <label style="display:block">Comprovante opcional (PDF, JPG ou PNG, até 10 MB; visível ao proprietário)<input type="file" name="receipt" accept=".pdf,.png,.jpg,.jpeg"></label>
-<label style="display:block"><input type="checkbox" name="confirmed" value="1" required> Confirmo que o repasse informado é final, a diferença se deve exclusivamente à paralisação e o tempo é estimado. Este registro não altera o financeiro.</label>
+<label style="display:block"><input type="checkbox" name="confirmed" value="1" required> Confirmo que o repasse informado é final, a diferença se deve exclusivamente à paralisação e o tempo é estimado. </label>
+<label style="display:block"><input type="checkbox" name="financial_confirmed" value="1"> <strong>Aplicar ajuste financeiro ao repasse líquido</strong>. Confirmo que o desconto é de responsabilidade do proprietário, está autorizado e ainda não foi lançado. O saldo poderá indicar pagamento a maior; nenhuma transferência será alterada.</label>
 <button type="submit">Salvar ocorrência de paralisação</button>
 </form>
 {% endif %}
 </section>
-<p><small>Estimativa condicional: pressupõe que toda a diferença decorre exclusivamente da paralisação, numa semana de 168 horas. Não comprova o tempo real na oficina. A estimativa só fica gravada ao salvar a ocorrência; nenhum desconto, cobrança, repasse ou pagamento é alterado.</small></p>
-{% if active_check %}<p><strong>Já existe uma ocorrência registrada para esta cobrança.</strong> Para substituir, cancele o registro anterior.</p>{% endif %}
+<p><small>Estimativa condicional: pressupõe que toda a diferença decorre exclusivamente da paralisação, numa semana de 168 horas. Não comprova o tempo real na oficina. A estimativa fica gravada ao salvar. O ajuste financeiro é opcional e exige confirmação explícita; preserva a cobrança bruta e as transferências.</small></p>
+{% if active_check %}<p><strong>Já existe uma ocorrência registrada para esta cobrança.</strong> Para aplicar o desconto ao registro existente, use a opção abaixo. Para substituir, cancele o registro anterior.</p>{% endif %}
 {% with portal=false,allow_cancel=true %}{% include '_downtime_checks.html' %}{% endwith %}
 </div>
 <script defer src="{{url_for('static',filename='settlement_hours.js',v='3')}}"></script>
