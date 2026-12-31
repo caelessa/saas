@@ -671,7 +671,7 @@ def model_rows(model, tenant_id):
 
 def tenant_backup_payload(tenant_id):
  tenant=Tenant.query.get(tenant_id)
- models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,RentalOccurrence,BillingCorrection,TrafficFine,DepositEvent]
+ models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,RentalOccurrence,BillingCorrection,SettlementDowntimeCheck,TrafficFine,DepositEvent]
  return {
   'formato':'frota-facil-tenant-backup-v1',
   'gerado_em_utc':datetime.now(timezone.utc).isoformat(),
@@ -3337,6 +3337,10 @@ def _dados_historico_portal_proprietario(vehicle):
    'data':x.criado_em,'tipo':'Documento','titulo':x.tipo or 'Documento',
    'descricao':x.nome_original or x.identificador or '', 'km':None
   })
+ for d in _downtime_records(tenant_id,vehicle_id=vehicle.id,investor_id=g.portal_access.investor_id):
+  r=d['record']
+  timeline.append(dict(data=r.occurred_on,data_civil=True,tipo='Paralisação',titulo='Conferência de paralisação pós-repasse',
+   descricao=_downtime_summary(d),km=None,downtime_id=r.id,downtime_receipt=bool(r.receipt_key)))
  zone=_tenant_zone(tenant_id)
  def ordem(item):
   valor=item['data']
@@ -4882,6 +4886,7 @@ def _dados_historico_veiculo(v):
  return {
   'eventos':eventos,'contratos':contratos,'odometros':odometros,
   'manutencoes':manutencoes,'vistorias':vistorias,'documentos':documentos,
+  'downtime_checks':_downtime_records(tid(),vehicle_id=v.id) if current_user.perfil=='admin' else [],
  }
 
 @app.route('/veiculos/<int:id>/historico')
@@ -8761,7 +8766,7 @@ def _settlement_balances(record):
   paid_by_row[payment.snapshot_row_index]+=payment.amount
  limits={idx:min(balance,Decimal(row['net'])-paid_by_row[idx]) for idx,row in enumerate(rows)}
  return dict(rows=rows,total=total,gross=gross,payments=payments,paid=paid,balance=balance,limits=limits,
-  paid_by_row=paid_by_row,adjustments=adjustments,revised=revised,adjustment_nonce=uuid.uuid4().hex,reversal_nonces={a.id:uuid.uuid4().hex for a in adjustments},
+  paid_by_row=paid_by_row,adjustments=adjustments,downtime_checks=_downtime_records(record.tenant_id,settlement_id=record.id,investor_id=record.investor_id),revised=revised,adjustment_nonce=uuid.uuid4().hex,reversal_nonces={a.id:uuid.uuid4().hex for a in adjustments},
   debits=-sum((a.amount for a in adjustments if a.amount<0),Decimal('0')),
   credits=sum((a.amount for a in adjustments if a.amount>0),Decimal('0')))
 
@@ -9034,6 +9039,10 @@ def _settlement_pdf(t,sid,investor=None):
  for a in h['adjustments']:
   line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | {a.effective_date:%d/%m/%Y} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
  if not h['adjustments']: line('Sem ajustes.')
+ if h['downtime_checks']:
+  line('Conferências de paralisação pós-repasse (informativas)','Heading2')
+  for d in h['downtime_checks']:
+   r=d['record'];line(f"{r.plate} | {r.occurred_on:%d/%m/%Y} | "+_downtime_summary(d)+(' | Comprovante anexado' if r.receipt_key else ''))
  line('Transferências registradas','Heading2')
  for p in h['payments']: line(f'{p.paid_at:%d/%m/%Y} | {money(p.amount)}'+(' | Comprovante anexado' if p.receipt_key else ''))
  line('Este demonstrativo não comprova transferência bancária. Consulte os comprovantes anexados.')
@@ -9512,6 +9521,143 @@ def settlement_hours_index():
   if a and x: rows.append((a,x))
  return render_template('settlement_hours_index.html',rows=rows,maintenance=m)
 
+# Registro retrospectivo independente: nunca integra os cálculos do livro financeiro.
+class SettlementDowntimeCheck(db.Model):
+ __tablename__='settlement_downtime_check'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ audit_id=db.Column(db.Integer,nullable=False,index=True)
+ active_audit_id=db.Column(db.Integer)
+ source_id=db.Column(db.Integer,nullable=False)
+ settlement_id=db.Column(db.Integer,nullable=False,index=True)
+ investor_id=db.Column(db.Integer,nullable=False)
+ contract_id=db.Column(db.Integer,nullable=False)
+ vehicle_id=db.Column(db.Integer,nullable=False,index=True)
+ plate=db.Column(db.String(20),nullable=False)
+ occurred_on=db.Column(db.Date,nullable=False)
+ description=db.Column(db.String(500),nullable=False)
+ calculation=db.Column(db.Text,nullable=False)
+ receipt_key=db.Column(db.String(255))
+ receipt_name=db.Column(db.String(255))
+ created_at=db.Column(db.DateTime,nullable=False)
+ created_by=db.Column(db.Integer,nullable=False)
+ cancelled_at=db.Column(db.DateTime)
+ cancelled_by=db.Column(db.Integer)
+ cancellation_reason=db.Column(db.String(500))
+ __table_args__=(db.UniqueConstraint('tenant_id','active_audit_id'),)
+
+def _downtime_records(t,**filters):
+ # Join pelo vínculo congelado, inclusive para o proprietário histórico; não
+ # atribuir ao proprietário atual ocorrências do proprietário anterior.
+ q=SettlementDowntimeCheck.query.join(OwnerSettlementSource,db.and_(
+  OwnerSettlementSource.id==SettlementDowntimeCheck.source_id,
+  OwnerSettlementSource.tenant_id==SettlementDowntimeCheck.tenant_id,
+  OwnerSettlementSource.audit_id==SettlementDowntimeCheck.audit_id,
+  OwnerSettlementSource.contract_id==SettlementDowntimeCheck.contract_id,
+  OwnerSettlementSource.settlement_id==SettlementDowntimeCheck.settlement_id)).join(OwnerSettlement,db.and_(
+  OwnerSettlement.id==SettlementDowntimeCheck.settlement_id,
+  OwnerSettlement.tenant_id==SettlementDowntimeCheck.tenant_id,
+  OwnerSettlement.investor_id==SettlementDowntimeCheck.investor_id)).filter(SettlementDowntimeCheck.tenant_id==t)
+ for key,value in filters.items(): q=q.filter(getattr(SettlementDowntimeCheck,key)==value)
+ return [dict(record=r,calc=json.loads(r.calculation)) for r in q.order_by(SettlementDowntimeCheck.occurred_on.desc(),SettlementDowntimeCheck.id.desc()).all()]
+
+def _downtime_summary(d):
+ r,p=d['record'],d['calc']
+ text=f"Conferência informativa — {'Cancelada' if r.cancelled_at else 'Registrada'} · {r.description} · Aluguel semanal R$ {brl(p['weekly'])} · Participação {p['pct']}% · Repasse previsto R$ {brl(p['expected'])} · Repasse informado R$ {brl(p['paid'])} · Diferença R$ {brl(p['difference'])} · Tempo estimado {p['hours']}h{p['remaining_minutes']:02d}min. Não altera valores financeiros."
+ if r.cancelled_at: text+=' Cancelamento: '+r.cancellation_reason
+ return text
+
+def _downtime_serializer():
+ return URLSafeTimedSerializer(app.secret_key,salt='ff-settlement-downtime-v1')
+
+def _downtime_binding(t,context):
+ return dict(t=t,u=current_user.id,aid=context['a'].id,sid=context['x'].id,source=context['source_id'],vehicle=context['vehicle_id'],generation=context['check_generation'])
+
+def _downtime_preview(t,context,result):
+ if not result or Decimal(result['difference'])<=0 or context['active_check']: return ''
+ return _downtime_serializer().dumps(dict(_downtime_binding(t,context),calc=result))
+
+@app.post('/repasses/conferir-horas/<int:aid>/salvar')
+@login_required
+def settlement_downtime_save(aid):
+ if current_user.perfil!='admin' or request.form.get('csrf')!=_settlement_csrf(): abort(403)
+ t=tid()
+ Tenant.query.filter_by(id=t).with_for_update().first_or_404()
+ context=_settlement_hours_context(t,aid)
+ if context['active_check']: abort(409,'Já existe ocorrência ativa nesta cobrança. Cancele-a antes de substituir.')
+ try: payload=_downtime_serializer().loads(request.form.get('token',''),max_age=1800)
+ except BadSignature: abort(400,'Estimativa expirada ou inválida. Recalcule antes de salvar.')
+ if any(payload.get(k)!=v for k,v in _downtime_binding(t,context).items()): abort(403)
+ p=payload['calc']
+ from services.rental_occurrences import estimate_from_paid_share
+ try:
+  calc=estimate_from_paid_share(p['weekly'],context['pct'],p['paid'])
+  occurred=date.fromisoformat(request.form.get('occurred_on',''))
+ except (ValueError,ArithmeticError,TypeError,KeyError): abort(400,'Data ou cálculo inválido.')
+ if p!=calc or Decimal(calc['difference'])<=0: abort(409,'Estimativa alterada ou sem diferença. Recalcule.')
+ if not context['billing_start']<=occurred<=context['billing_end'] or occurred>agora_sao_paulo_naive().date(): abort(400,'Informe uma data dentro da semana da cobrança e não futura.')
+ if request.form.get('confirmed')!='1': abort(400,'Confirme a origem da diferença e o caráter estimado.')
+ reason=_adjustment_text('description',500)
+ key=name=None
+ f=request.files.get('receipt')
+ if f and f.filename:
+  name=secure_filename(f.filename); ext=Path(name).suffix.lower(); data=f.read(10*1024*1024+1)
+  signatures={'.pdf':b'%PDF-','.png':b'\x89PNG\r\n\x1a\n','.jpg':b'\xff\xd8\xff','.jpeg':b'\xff\xd8\xff'}
+  if ext not in signatures or not data.startswith(signatures[ext]) or len(data)>10*1024*1024: abort(400,'Comprovante inválido. Use PDF, PNG ou JPEG até 10 MB.')
+  key=f'{t}/conferencias-paralisacao/{uuid.uuid4().hex}{ext}'
+  storage.upload(BytesIO(data),key,'application/octet-stream')
+ try:
+  a,x=context['a'],context['x']
+  db.session.add(SettlementDowntimeCheck(tenant_id=t,audit_id=aid,active_audit_id=aid,source_id=context['source_id'],
+    settlement_id=x.id,investor_id=x.investor_id,contract_id=a.contract_id,vehicle_id=context['vehicle_id'],plate=a.plate,
+    occurred_on=occurred,description=reason,calculation=json.dumps(calc),receipt_name=name,receipt_key=key,
+    created_by=current_user.id,created_at=agora_sao_paulo_naive()))
+  db.session.commit()
+ except Exception:
+  db.session.rollback()
+  if key:
+   try: storage.delete(key)
+   except Exception: pass
+  raise
+ flash('Ocorrência de paralisação salva no histórico, sem alteração financeira.','success')
+ return redirect(url_for('billing_correction' if request.form.get('inline')=='1' else 'settlement_hours',aid=aid))
+
+@app.post('/repasses/conferir-horas/ocorrencias/<int:oid>/cancelar')
+@login_required
+def settlement_downtime_cancel(oid):
+ if current_user.perfil!='admin' or request.form.get('csrf')!=_settlement_csrf(): abort(403)
+ t=tid()
+ Tenant.query.filter_by(id=t).with_for_update().first_or_404()
+ r=SettlementDowntimeCheck.query.filter_by(tenant_id=t,id=oid).first_or_404()
+ if r.cancelled_at: abort(409,'Ocorrência já cancelada.')
+ r.cancellation_reason=_adjustment_text('reason',500)
+ r.cancelled_at=agora_sao_paulo_naive();r.cancelled_by=current_user.id;r.active_audit_id=None
+ db.session.commit()
+ flash('Ocorrência cancelada; histórico preservado.','success')
+ return redirect(url_for('billing_correction' if request.form.get('inline')=='1' else 'settlement_hours',aid=r.audit_id))
+
+def _downtime_receipt(t,oid,investor=None):
+ filters=dict(id=oid)
+ if investor is not None: filters['investor_id']=investor
+ records=_downtime_records(t,**filters)
+ if not records: abort(404)
+ response=_settlement_receipt_response(records[0]['record'])
+ response.headers['Cache-Control']='private, no-store'
+ response.headers['X-Content-Type-Options']='nosniff'
+ return response
+
+@app.get('/repasses/conferir-horas/ocorrencias/<int:oid>/comprovante')
+@login_required
+def settlement_downtime_receipt(oid):
+ if current_user.perfil!='admin': abort(403)
+ return _downtime_receipt(tid(),oid)
+
+@app.get('/portal-proprietario/repasses/ocorrencias-paralisacao/<int:oid>/comprovante')
+@owner_portal_required
+def settlement_downtime_receipt_portal(oid):
+ return _downtime_receipt(g.portal_access.tenant_id,oid,g.portal_access.investor_id)
+
+
 def _settlement_hours_context(t,aid):
  a=BillingAudit.query.filter_by(tenant_id=t,id=aid,payment_status='PAGO').first_or_404()
  c=Contract.query.filter_by(tenant_id=t,id=a.contract_id).first_or_404()
@@ -9529,9 +9675,15 @@ def _settlement_hours_context(t,aid):
  # rent when available. Otherwise the recorded base is only a suggested value.
  original=(item.get('occurrences') or [{}])[0].get('original')
  suggested=original if original is not None else str(a.base_amount)
+ checks=_downtime_records(t,audit_id=aid)
+ active=any(not d['record'].cancelled_at for d in checks)
+ start=a.billing_date-timedelta(days=a.billing_date.weekday())
  return dict(a=a,x=x,row=row,pct=pct,weekly=suggested,paid='',result=None,error=None,
   csrf=_settlement_csrf(),recorded=h['paid_by_row'][idx],general=h['paid_by_row'][None],multiple=len(row['items'])>1,
-  original=original,period=settlement_period(x.week,_settlement_calendars(t)))
+  original=original,period=settlement_period(x.week,_settlement_calendars(t)),
+  source_id=src.id,vehicle_id=c.vehicle_id,downtime_checks=checks,active_check=active,
+  billing_start=start,billing_end=start+timedelta(days=6),save_token='',
+  check_generation=max((d['record'].id for d in checks),default=0))
 
 @app.route('/repasses/conferir-horas/<int:aid>',methods=['GET','POST'])
 @login_required
@@ -9553,10 +9705,10 @@ def settlement_hours(aid):
    except (ValueError,ArithmeticError,TypeError) as exc: error=str(exc)
   if automatic:
    from flask import jsonify
-   return jsonify(result=result,error=error)
+   return jsonify(result=result,error=error,save_token=_downtime_preview(tid(),context,result))
  # A transferência geral não é rateada. Nem mesmo a linha congelada é prova
  # de quanto efetivamente foi transferido por veículo.
- context.update(weekly=weekly,paid=paid,result=result,error=error)
+ context.update(weekly=weekly,paid=paid,result=result,error=error,save_token=_downtime_preview(tid(),context,result))
  return render_template('settlement_hours.html',**context)
 
 with app.app_context(): seed()

@@ -6,6 +6,7 @@ const path = require('node:path');
 const handlers = {}, fieldHandlers = {}, windowHandlers = {};
 const values = {};
 const status = {}, panel = {hidden:true}, fallback = {};
+const save = {hidden:true,elements:{token:{value:''},confirmed:{checked:false}},addEventListener:(name,fn)=>handlers['save:'+name]=fn};
 const form = {action:'/repasses/conferir-horas/1',elements:{
   weekly:{value:'900',addEventListener:(name,fn)=>fieldHandlers['weekly:'+name]=fn},paid:{value:'',name:'paid',addEventListener:(name,fn)=>fieldHandlers['paid:'+name]=fn},confirmed:{required:true}
 },addEventListener:(name,fn)=>handlers[name]=fn};
@@ -14,6 +15,7 @@ const root = {querySelector(selector){
   if(selector==='[data-hours-status]') return status;
   if(selector==='[data-hours-result]') return panel;
   if(selector==='[data-hours-fallback]') return fallback;
+  if(selector==='[data-hours-save]') return save;
   return values[selector] ||= {};
 }};
 let calls=0, queued, resolve, interval;
@@ -28,12 +30,12 @@ const context={document:{querySelectorAll:()=>[root],addEventListener:()=>{},hid
   fieldHandlers['paid:input']();
   assert.equal(panel.hidden,true);assert.equal(calls,0);
   const pending=queued();await new Promise(setImmediate);assert.equal(calls,1);
-  resolve({result:{hours:6,remaining_minutes:10,expected:'738.00',paid:'710.89',difference:'27.11',hourly:'4.39'}});
+  resolve({save_token:'signed',result:{hours:6,remaining_minutes:10,expected:'738.00',paid:'710.89',difference:'27.11',hourly:'4.39'}});
   await pending;
-  assert.equal(panel.hidden,false);
+  assert.equal(panel.hidden,false);assert.equal(save.hidden,false);assert.equal(save.elements.token.value,'signed');
   assert.equal(values['[data-hours-value="duration"]'].textContent,'6h10min');
   form.elements.paid.value='';fieldHandlers['paid:input']();
-  assert.equal(panel.hidden,true);assert.equal(queued,null);
+  assert.equal(panel.hidden,true);assert.equal(save.hidden,true);assert.equal(save.elements.token.value,'');assert.equal(queued,null);
   // A stale response cannot restore a result after a newer edit.
   form.elements.paid.value='700';fieldHandlers['paid:input']();
   const stale=queued();await new Promise(setImmediate);
@@ -44,9 +46,9 @@ const context={document:{querySelectorAll:()=>[root],addEventListener:()=>{},hid
   form.elements.paid.value='710,89';interval();
   assert.equal(typeof queued,'function');
   const restored=queued();await new Promise(setImmediate);
-  resolve({result:{hours:6,remaining_minutes:10,expected:'738.00',paid:'710.89',difference:'27.11',hourly:'4.39'}});
+  resolve({save_token:'signed',result:{hours:6,remaining_minutes:10,expected:'738.00',paid:'710.89',difference:'27.11',hourly:'4.39'}});
   await restored;
-  assert.equal(panel.hidden,false);
+  assert.equal(panel.hidden,false);assert.equal(save.hidden,false);assert.equal(save.elements.token.value,'signed');
   const count=calls;queued=null;interval();interval();
   assert.equal(queued,null);assert.equal(calls,count);
   form.elements.paid.value='720';fieldHandlers['paid:change']();

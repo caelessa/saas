@@ -11,7 +11,7 @@
 {% if hours_context %}
 <section class="card">
 <h2>Conferir repasse líquido e horas de paralisação</h2>
-{% with a=hours_context.a, x=hours_context.x, pct=hours_context.pct, weekly=hours_context.weekly, paid=hours_context.paid, result=hours_context.result, error=hours_context.error, csrf=hours_context.csrf, recorded=hours_context.recorded, general=hours_context.general, multiple=hours_context.multiple, original=hours_context.original, period=hours_context.period %}
+{% with a=hours_context.a, x=hours_context.x, pct=hours_context.pct, weekly=hours_context.weekly, paid=hours_context.paid, result=hours_context.result, error=hours_context.error, csrf=hours_context.csrf, recorded=hours_context.recorded, general=hours_context.general, multiple=hours_context.multiple, original=hours_context.original, period=hours_context.period, downtime_checks=hours_context.downtime_checks, active_check=hours_context.active_check, billing_start=hours_context.billing_start, billing_end=hours_context.billing_end, save_token=hours_context.save_token, inline=true %}
 {% include '_settlement_hours_form.html' %}
 {% endwith %}
 </section>
