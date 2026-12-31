@@ -27,7 +27,21 @@
 <dt>{{label}}</dt><dd style="margin:0;text-align:right" data-hours-value="{{key}}">{% if result %}R$ {{result[key]|brl}}{% endif %}</dd>
 {% endfor %}
 </dl>
+{% if not active_check %}
+<form data-hours-save action="{{url_for('settlement_downtime_save',aid=a.id)}}" method="post" enctype="multipart/form-data" {% if not save_token %}hidden{% endif %} style="margin-top:16px">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="token" value="{{save_token}}"><input type="hidden" name="inline" value="{{'1' if inline else '0'}}">
+<h3>Salvar ocorrência de paralisação</h3>
+<label style="display:block">Data da ocorrência<input type="date" name="occurred_on" min="{{billing_start.isoformat()}}" max="{{billing_end.isoformat()}}" required></label>
+<small>Informe a data dentro da semana da cobrança. Se houve mais de uma parada, descreva as datas no motivo; a estimativa é total da cobrança.</small>
+<label style="display:block">Motivo / justificativa (visível ao proprietário)<textarea name="description" maxlength="500" required></textarea></label>
+<label style="display:block">Comprovante opcional (PDF, JPG ou PNG, até 10 MB; visível ao proprietário)<input type="file" name="receipt" accept=".pdf,.png,.jpg,.jpeg"></label>
+<label style="display:block"><input type="checkbox" name="confirmed" value="1" required> Confirmo que o repasse informado é final, a diferença se deve exclusivamente à paralisação e o tempo é estimado. Este registro não altera o financeiro.</label>
+<button type="submit">Salvar ocorrência de paralisação</button>
+</form>
+{% endif %}
 </section>
-<p><small>Estimativa condicional: pressupõe que toda a diferença decorre exclusivamente da paralisação, numa semana de 168 horas. Não comprova o tempo real na oficina. O cálculo não fica gravado, não registra ocorrência e não altera cobranças, repasses ou pagamentos.</small></p>
+<p><small>Estimativa condicional: pressupõe que toda a diferença decorre exclusivamente da paralisação, numa semana de 168 horas. Não comprova o tempo real na oficina. A estimativa só fica gravada ao salvar a ocorrência; nenhum desconto, cobrança, repasse ou pagamento é alterado.</small></p>
+{% if active_check %}<p><strong>Já existe uma ocorrência registrada para esta cobrança.</strong> Para substituir, cancele o registro anterior.</p>{% endif %}
+{% with portal=false,allow_cancel=true %}{% include '_downtime_checks.html' %}{% endwith %}
 </div>
-<script defer src="{{url_for('static',filename='settlement_hours.js',v='2')}}"></script>
+<script defer src="{{url_for('static',filename='settlement_hours.js',v='3')}}"></script>

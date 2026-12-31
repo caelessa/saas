@@ -10,6 +10,7 @@
   <a class="btn" target="_blank" href="{{ url_for('imprimir_historico_veiculo',id=v.id) }}">🖨 Imprimir histórico</a>
 </div>
 
+{% if downtime_checks %}<section class="card">{% with portal=false,allow_cancel=false %}{% include "_downtime_checks.html" %}{% endwith %}</section>{% endif %}
 <section class="card">
   <h2>Contratos</h2>
   <div class="table-wrap"><table>

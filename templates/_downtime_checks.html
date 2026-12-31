@@ -1,0 +1,23 @@
+{% if downtime_checks %}
+<div style="margin:12px 0">
+<h3>Conferências de paralisação pós-repasse</h3>
+<p><small>Registros informativos; não alteram valores financeiros nem comprovam a duração real na oficina.</small></p>
+{% for d in downtime_checks %}{% set r=d.record %}{% set p=d.calc %}
+<div style="border-bottom:1px solid #dce2e9;padding:10px 0">
+<strong>{{r.plate}} · {{r.occurred_on.strftime('%d/%m/%Y')}} · {{'Cancelada' if r.cancelled_at else 'Registrada'}}</strong>
+<p>{{r.description}}</p>
+<p>Aluguel semanal R$ {{p.weekly|brl}} · Participação {{p.pct}}% · Previsto R$ {{p.expected|brl}} · Informado R$ {{p.paid|brl}} · Diferença R$ {{p.difference|brl}} · <strong>Tempo estimado {{p.hours}}h{{'%02d'|format(p.remaining_minutes)}}min</strong></p>
+{% if r.receipt_key %}{% if portal %}<a href="{{url_for('settlement_downtime_receipt_portal',oid=r.id)}}">Baixar comprovante</a>{% elif current_user.perfil=='admin' %}<a href="{{url_for('settlement_downtime_receipt',oid=r.id)}}">Baixar comprovante</a>{% endif %}{% endif %}
+{% if r.cancelled_at %}<p>Cancelamento: {{r.cancellation_reason}} · {{r.cancelled_at|sp_datetime}}</p>{% endif %}
+{% if allow_cancel and not r.cancelled_at %}
+<details><summary>Cancelar registro informativo</summary>
+<form action="{{url_for('settlement_downtime_cancel',oid=r.id)}}" method="post">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="inline" value="{{'1' if inline else '0'}}">
+<label>Motivo do cancelamento<input name="reason" maxlength="500" required></label>
+<button type="submit" class="secondary">Confirmar cancelamento</button>
+</form></details>
+{% endif %}
+</div>
+{% endfor %}
+</div>
+{% endif %}

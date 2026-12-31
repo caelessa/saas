@@ -26,6 +26,7 @@ table{width:100%;border-collapse:collapse;margin-top:8px} th,td{border:1px solid
  <div class="box"><strong>Proprietário</strong><br>{{ v.proprietario_legal or '-' }}</div>
 </div>
 
+{% with portal=false,allow_cancel=false %}{% include "_downtime_checks.html" %}{% endwith %}
 <h2>Contratos</h2>
 <table><tr><th>Número</th><th>Motorista</th><th>Início</th><th>Fim</th><th>Status</th></tr>
 {% for c in contratos %}<tr><td>{{ c.numero_contrato or c.id }}</td><td>{{ c.driver.nome if c.driver else '-' }}</td><td>{{ c.data_inicio or '-' }}</td><td>{{ c.data_fim or '-' }}</td><td>{{ c.status or '-' }}</td></tr>{% else %}<tr><td colspan="5">Nenhum registro.</td></tr>{% endfor %}</table>

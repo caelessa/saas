@@ -2,6 +2,7 @@
   'use strict';
   document.querySelectorAll('[data-hours-calculator]').forEach(root => {
     const form = root.querySelector('form');
+    const save = root.querySelector('[data-hours-save]');
     const status = root.querySelector('[data-hours-status]');
     const panel = root.querySelector('[data-hours-result]');
     const fallback = root.querySelector('[data-hours-fallback]');
@@ -15,11 +16,12 @@
     fallback.hidden = true;
     confirmed.required = false;
     const money = value => Number(value).toLocaleString('pt-BR', {style:'currency',currency:'BRL'});
-    const show = result => {
+    const show = (result, saveToken) => {
       const values = {duration: result.hours + 'h' + String(result.remaining_minutes).padStart(2,'0') + 'min'};
       for (const key of ['expected','paid','difference','hourly']) values[key] = money(result[key]);
       for (const [key,value] of Object.entries(values)) root.querySelector('[data-hours-value="'+key+'"]').textContent = value;
       panel.hidden = false;
+      if (save) { save.elements.token.value = saveToken || ''; save.hidden = !saveToken; }
     };
     const schedule = (force = false) => {
       const signature = valuesKey();
@@ -29,6 +31,7 @@
       if (controller) controller.abort();
       const token = ++version;
       panel.hidden = true;
+      if (save) { save.hidden = true; save.elements.token.value = ''; save.elements.confirmed.checked = false; }
       status.textContent = '';
       if (!weekly.value.trim() || !paid.value.trim()) {
         status.textContent = 'Informe o repasse líquido para calcular automaticamente.';
@@ -48,7 +51,7 @@
           status.textContent = payload.error || '';
           fallback.hidden = true;
           confirmed.required = false;
-          if (payload.result) show(payload.result);
+          if (payload.result) show(payload.result, payload.save_token);
         } catch (error) {
           if (token !== version || error.name === 'AbortError') return;
           status.textContent = 'Não foi possível calcular automaticamente. Tente novamente ou use o botão abaixo.';
@@ -71,6 +74,9 @@
       if (!fallback.hidden) return;
       event.preventDefault();
       schedule(true);
+    });
+    if (save) save.addEventListener('submit', event => {
+      if (valuesKey() !== lastValues || !save.elements.token.value) { event.preventDefault(); schedule(true); }
     });
     if (panel.hidden) schedule();
     else lastValues = valuesKey();
