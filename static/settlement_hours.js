@@ -6,7 +6,11 @@
     const panel = root.querySelector('[data-hours-result]');
     const fallback = root.querySelector('[data-hours-fallback]');
     const confirmed = form.elements.confirmed;
-    let timer, version = 0, controller;
+    const weekly = form.elements.weekly;
+    const paid = form.elements.paid;
+    // Browsers can restore/autofill values without dispatching input events.
+    let timer, version = 0, controller, lastValues;
+    const valuesKey = () => JSON.stringify([weekly.value.trim(), paid.value.trim()]);
     if (!window.fetch || !window.AbortController) return;
     fallback.hidden = true;
     confirmed.required = false;
@@ -17,13 +21,16 @@
       for (const [key,value] of Object.entries(values)) root.querySelector('[data-hours-value="'+key+'"]').textContent = value;
       panel.hidden = false;
     };
-    const schedule = () => {
+    const schedule = (force = false) => {
+      const signature = valuesKey();
+      if (!force && signature === lastValues) return;
+      lastValues = signature;
       clearTimeout(timer);
       if (controller) controller.abort();
       const token = ++version;
       panel.hidden = true;
       status.textContent = '';
-      if (!form.elements.weekly.value.trim() || !form.elements.paid.value.trim()) {
+      if (!weekly.value.trim() || !paid.value.trim()) {
         status.textContent = 'Informe o repasse líquido para calcular automaticamente.';
         return;
       }
@@ -37,7 +44,10 @@
           if (!response.ok) throw new Error('Consulta indisponível.');
           const payload = await response.json();
           if (token !== version) return;
+          if (signature !== valuesKey()) { schedule(); return; }
           status.textContent = payload.error || '';
+          fallback.hidden = true;
+          confirmed.required = false;
           if (payload.result) show(payload.result);
         } catch (error) {
           if (token !== version || error.name === 'AbortError') return;
@@ -47,14 +57,22 @@
         }
       }, 300);
     };
-    form.addEventListener('input', event => {
-      if (event.target.name === 'weekly' || event.target.name === 'paid') schedule();
-    });
+    // Direct listeners cover input and change even if another component stops bubbling.
+    for (const field of [weekly, paid]) {
+      for (const event of ['input', 'change', 'keyup', 'focusout']) {
+        field.addEventListener(event, () => schedule());
+      }
+    }
+    window.addEventListener('pageshow', () => schedule());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
+    // Detect silent value restoration. No requests occur unless values change.
+    window.setInterval(() => { if (!document.hidden) schedule(); }, 500);
     form.addEventListener('submit', event => {
       if (!fallback.hidden) return;
       event.preventDefault();
-      schedule();
+      schedule(true);
     });
     if (panel.hidden) schedule();
+    else lastValues = valuesKey();
   });
 })();

@@ -4,14 +4,14 @@
 {% if recorded > 0 %}<p>Transferências vinculadas à linha do veículo: R$ {{recorded|brl}}. Confira se correspondem exclusivamente a esta cobrança.</p>{% endif %}
 {% if multiple %}<p>Esta linha tem mais de uma cobrança. Informe apenas o repasse final de aluguel da competência selecionada.</p>{% endif %}
 <p>Use o valor final de aluguel repassado ao proprietário, sem KM excedente, multas, caução, descontos de outras naturezas ou pagamentos parciais.</p>
-<form action="{{url_for('settlement_hours',aid=a.id)}}" method="post">
+<form action="{{url_for('settlement_hours',aid=a.id)}}" method="post" autocomplete="off">
 <input type="hidden" name="csrf" value="{{csrf}}">
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px">
 <label style="display:grid;gap:5px;min-width:0">Aluguel semanal original (R$)
-<input name="weekly" inputmode="decimal" value="{{weekly}}" required maxlength="24" style="width:100%;box-sizing:border-box">
+<input name="weekly" autocomplete="off" inputmode="decimal" value="{{weekly}}" required maxlength="24" style="width:100%;box-sizing:border-box">
 <small>{% if original is not none %}Valor original da ocorrência registrada.{% else %}Sugestão da cobrança; confira a base contratual histórica.{% endif %}</small></label>
 <label style="display:grid;gap:5px;min-width:0">Repasse líquido de aluguel efetivamente pago (R$)
-<input name="paid" inputmode="decimal" value="{{paid}}" placeholder="0,00" required maxlength="24" style="width:100%;box-sizing:border-box">
+<input name="paid" autocomplete="off" inputmode="decimal" value="{{paid}}" placeholder="0,00" required maxlength="24" style="width:100%;box-sizing:border-box">
 <small>Informe a parcela do proprietário que consta no relatório.</small></label>
 </div>
 <div data-hours-fallback style="margin-top:12px">
@@ -30,4 +30,4 @@
 </section>
 <p><small>Estimativa condicional: pressupõe que toda a diferença decorre exclusivamente da paralisação, numa semana de 168 horas. Não comprova o tempo real na oficina. O cálculo não fica gravado, não registra ocorrência e não altera cobranças, repasses ou pagamentos.</small></p>
 </div>
-<script defer src="{{url_for('static',filename='settlement_hours.js',v='1')}}"></script>
+<script defer src="{{url_for('static',filename='settlement_hours.js',v='2')}}"></script>
