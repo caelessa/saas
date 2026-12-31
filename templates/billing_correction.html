@@ -3,10 +3,22 @@
 {% block content %}
 <section class="card">
 <a href="{{url_for('cobrancas')}}">Voltar às cobranças</a>
-<p><a href="{{url_for('settlement_hours_index',contract_id=a.contract_id)}}">Conferir horas em repasse anterior (sem retificação)</a></p>
+
 <h2>{{a.plate}} · {{a.vehicle_label or ''}}</h2>
 <p>Competência {{a.billing_date.strftime('%d/%m/%Y')}} · Baixa original {{a.paid_at|sp_datetime if a.paid_at else 'sem data'}}</p>
 <p>Aluguel baixado: <strong>R$ {{a.base_amount|brl}}</strong> · Total recebido registrado: <strong>R$ {{a.total_amount|brl}}</strong></p>
+</section>
+{% if hours_context %}
+<section class="card">
+<h2>Conferir repasse líquido e horas de paralisação</h2>
+{% with a=hours_context.a, x=hours_context.x, pct=hours_context.pct, weekly=hours_context.weekly, paid=hours_context.paid, result=hours_context.result, error=hours_context.error, csrf=hours_context.csrf, recorded=hours_context.recorded, general=hours_context.general, multiple=hours_context.multiple, original=hours_context.original, period=hours_context.period %}
+{% include '_settlement_hours_form.html' %}
+{% endwith %}
+</section>
+{% endif %}
+<section class="card">
+<h2>Retificar aluguel bruto registrado</h2>
+<p>Use esta opção somente para corrigir o valor bruto recebido do motorista, <strong>não o repasse líquido do proprietário</strong>.</p>
 <p>Planeje uma correção sem alterar o caixa. Confirme apenas se o valor efetivamente recebido na baixa original estava registrado incorretamente. Não use esta rotina para um novo recebimento em outra data.</p>
 {% if preview %}
 <h3>Conferência da retificação</h3>
@@ -17,9 +29,9 @@
 {% elif not pending %}
 <form method="post">
 <input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="preview">
-<label>Aluguel bruto correto, sem KM excedente ou comissão<input required name="new_base" inputmode="decimal" placeholder="0,00"></label>
-<label>Referência única da correção<input required name="reference" maxlength="120" placeholder="Ex.: correção da semana + placa"></label>
-<label>Motivo<textarea required name="description" maxlength="500"></textarea></label>
+<label style="display:block">Aluguel bruto correto, sem KM excedente ou comissão<input required name="new_base" inputmode="decimal" placeholder="0,00"></label>
+<label style="display:block">Referência única da correção<input required name="reference" maxlength="120" placeholder="Ex.: correção da semana + placa"></label>
+<label style="display:block">Motivo<textarea required name="description" maxlength="500"></textarea></label>
 <button>Calcular diferença</button>
 </form>
 {% endif %}
