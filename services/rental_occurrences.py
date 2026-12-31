@@ -77,3 +77,21 @@ def calculate(original, before, *, mode, direction, fixed=None, percent=None, st
     if result <= 0:
         raise ValueError('O aluguel ajustado deve ser positivo; isenção integral exige tratamento específico.')
     return dict(original=str(original), before=str(before), amount=str(change), after=str(result), minutes=minutes, equivalent_minutes=equivalent_minutes, charged_rent=str(charged_rent) if charged_rent is not None else None)
+
+def estimate_from_paid_share(weekly_rent, owner_pct, paid_share):
+    """Estimate downtime from final vehicle-level rental share; no ledger changes."""
+    rent = money(weekly_rent)
+    paid = money(paid_share)
+    pct = Decimal(str(owner_pct))
+    if rent <= 0 or not pct.is_finite() or not 0 < pct <= 100:
+        raise ValueError('Aluguel semanal ou percentual histórico inválido.')
+    raw_share = rent * pct / 100
+    expected = money(raw_share)
+    if expected <= 0 or paid <= 0 or paid > expected:
+        raise ValueError('O repasse de aluguel informado deve ser positivo e não superar o previsto.')
+    difference = expected - paid
+    # Compute from the exact contractual rate, not the rounded display rate.
+    minutes = int((difference * Decimal(10080) / raw_share).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+    return dict(weekly=str(rent), pct=str(pct), expected=str(expected), paid=str(paid),
+                difference=str(difference), hourly=str(money(raw_share/168)),
+                minutes=minutes, hours=minutes//60, remaining_minutes=minutes%60)

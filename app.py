@@ -9479,5 +9479,71 @@ def billing_correction(aid):
  history=[(r,json.loads(r.calculation)) for r in BillingCorrection.query.filter_by(tenant_id=t,audit_id=aid).order_by(BillingCorrection.id.desc()).all()]
  return render_template('billing_correction.html',a=a,csrf=_settlement_csrf(),history=history,pending=pending,preview=preview,token=token,blocked=blocked)
 
+# Conferência de paralisação pós-repasse: estritamente informativa, sem movimentação.
+@app.get('/repasses/conferir-horas')
+@login_required
+def settlement_hours_index():
+ if current_user.perfil!='admin': abort(403)
+ t=tid()
+ mid=request.args.get('maintenance_id',type=int)
+ cid=request.args.get('contract_id',type=int)
+ if mid:
+  m=Maintenance.query.filter_by(tenant_id=t,id=mid,status='Concluída').first_or_404()
+ else: m=None
+ if cid:
+  c=Contract.query.filter_by(tenant_id=t,id=cid).first_or_404()
+  if not _wa_same_tenant(c) or (m and m.vehicle_id!=c.vehicle_id): abort(404)
+ q=OwnerSettlementSource.query.join(BillingAudit,db.and_(BillingAudit.id==OwnerSettlementSource.audit_id,BillingAudit.tenant_id==OwnerSettlementSource.tenant_id)).join(
+  Contract,db.and_(Contract.id==OwnerSettlementSource.contract_id,Contract.tenant_id==OwnerSettlementSource.tenant_id)).join(
+  OwnerSettlement,db.and_(OwnerSettlement.id==OwnerSettlementSource.settlement_id,OwnerSettlement.tenant_id==OwnerSettlementSource.tenant_id)).filter(
+  OwnerSettlementSource.tenant_id==t,BillingAudit.payment_status=='PAGO',db.session.query(OwnerSettlementPayment.id).filter(
+   OwnerSettlementPayment.tenant_id==t,OwnerSettlementPayment.settlement_id==OwnerSettlementSource.settlement_id).exists())
+ if cid: q=q.filter(Contract.id==cid)
+ if m: q=q.filter(Contract.vehicle_id==m.vehicle_id)
+ rows=[]
+ for src in q.order_by(OwnerSettlementSource.billing_date.desc(),OwnerSettlementSource.id.desc()).limit(100).all():
+  a=BillingAudit.query.filter_by(tenant_id=t,id=src.audit_id).first()
+  x=OwnerSettlement.query.filter_by(tenant_id=t,id=src.settlement_id).first()
+  if a and x: rows.append((a,x))
+ return render_template('settlement_hours_index.html',rows=rows,maintenance=m)
+
+@app.route('/repasses/conferir-horas/<int:aid>',methods=['GET','POST'])
+@login_required
+def settlement_hours(aid):
+ if current_user.perfil!='admin': abort(403)
+ t=tid()
+ a=BillingAudit.query.filter_by(tenant_id=t,id=aid,payment_status='PAGO').first_or_404()
+ c=Contract.query.filter_by(tenant_id=t,id=a.contract_id).first_or_404()
+ if not _wa_same_tenant(c): abort(404)
+ src=OwnerSettlementSource.query.filter_by(tenant_id=t,audit_id=a.id,contract_id=c.id,billing_date=a.billing_date).first_or_404()
+ x=OwnerSettlement.query.filter_by(tenant_id=t,id=src.settlement_id).first_or_404()
+ h=_settlement_balances(x)
+ if not h['payments']: abort(409,'Nenhum pagamento de repasse registrado neste fechamento.')
+ matches=[(n,row,item) for n,row in enumerate(h['rows']) for item in row.get('items',[]) if item.get('id')==a.id]
+ if len(matches)!=1: abort(409,'Cobrança não identificada no demonstrativo original.')
+ idx,row,item=matches[0]
+ pct=item.get('pct')
+ if pct is None: abort(409,'Percentual histórico não registrado.')
+ # Snapshot may contain a pre-payment contractual adjustment; use its original
+ # rent when available. Otherwise the recorded base is only a suggested value.
+ original=(item.get('occurrences') or [{}])[0].get('original')
+ suggested=original if original is not None else str(a.base_amount)
+ result=None; error=None
+ weekly=request.form.get('weekly',suggested)
+ paid=request.form.get('paid','')
+ if request.method=='POST':
+  if request.form.get('csrf')!=_settlement_csrf(): abort(403)
+  if request.form.get('confirmed')!='1':
+   error='Confirme que o valor é o repasse final de aluguel desta cobrança, sem outros ajustes ou pagamentos parciais.'
+  else:
+   from services.rental_occurrences import estimate_from_paid_share
+   try: result=estimate_from_paid_share(weekly,pct,paid)
+   except (ValueError,ArithmeticError,TypeError) as exc: error=str(exc)
+ # A transferência geral não é rateada. Nem mesmo a linha congelada é prova
+ # de quanto efetivamente foi transferido por veículo.
+ return render_template('settlement_hours.html',a=a,x=x,row=row,pct=pct,weekly=weekly,paid=paid,result=result,error=error,
+  csrf=_settlement_csrf(),recorded=h['paid_by_row'][idx],general=h['paid_by_row'][None],multiple=len(row['items'])>1,
+  original=original,period=settlement_period(x.week,_settlement_calendars(t)))
+
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)

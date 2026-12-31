@@ -3,6 +3,7 @@
 {% block content %}
 <section class="card">
 <a href="{{url_for('cobrancas')}}">Voltar às cobranças</a>
+<p><a href="{{url_for('settlement_hours_index',contract_id=a.contract_id)}}">Conferir horas em repasse anterior (sem retificação)</a></p>
 <h2>{{a.plate}} · {{a.vehicle_label or ''}}</h2>
 <p>Competência {{a.billing_date.strftime('%d/%m/%Y')}} · Baixa original {{a.paid_at|sp_datetime if a.paid_at else 'sem data'}}</p>
 <p>Aluguel baixado: <strong>R$ {{a.base_amount|brl}}</strong> · Total recebido registrado: <strong>R$ {{a.total_amount|brl}}</strong></p>

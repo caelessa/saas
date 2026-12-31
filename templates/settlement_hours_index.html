@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block heading %}Conferir horas de paralisação após repasse{% endblock %}
+{% block content %}
+<section class="card">
+<a href="{{url_for('owner_settlements')}}">Voltar aos repasses</a>
+{% if maintenance %}<p>Manutenção #{{maintenance.id}} · {{maintenance.tipo}} · {{maintenance.data}}</p>{% endif %}
+<p>Escolha a cobrança e informe o valor final de repasse de aluguel pago pelo veículo, conforme o relatório ou comprovante da locadora. Esta conferência não altera pagamentos ou saldos.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Competência</th><th>Veículo</th><th>Período de repasse</th><th>Ação</th></tr></thead><tbody>
+{% for a,x in rows %}<tr><td>{{a.billing_date.strftime('%d/%m/%Y')}}</td><td>{{a.plate}} · {{a.vehicle_label or ''}}</td><td>{{x.week.strftime('%d/%m/%Y')}}</td><td><a class="button small" href="{{url_for('settlement_hours',aid=a.id)}}">Conferir horas</a></td></tr>
+{% else %}<tr><td colspan="4">Nenhuma cobrança com transferência de repasse registrada. Para ajustes antes da baixa, use Ocorrências contratuais.</td></tr>{% endfor %}
+</tbody></table></div><p><small>Até 100 cobranças recentes com transferência registrada.</small></p>
+</section>
+{% endblock %}
