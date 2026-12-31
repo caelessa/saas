@@ -12,23 +12,28 @@
 <div class="occ-grid">
 <div><label for="week">Competência (segunda-feira)</label><input required type="date" name="week" id="week" value="{{week}}"></div>
 <div><label for="category">Tipo</label><select id="category" name="category">{% for k,v in categories.items() %}<option value="{{k}}">{{v}}</option>{% endfor %}</select></div>
-<div><label for="mode">Forma de cálculo</label><select name="mode" id="mode"><option value="time">Horas / dias indisponíveis</option><option value="fixed">Valor fixo (R$)</option><option value="percent">Percentual do aluguel original</option></select></div>
+<div><label for="mode">Forma de cálculo</label><select name="mode" id="mode"><option value="time">Horas / dias indisponíveis</option><option value="duration">Duração informada (horas e minutos)</option><option value="charged">Aluguel bruto informado (calcular horas equivalentes)</option><option value="fixed">Valor fixo (R$)</option><option value="percent">Percentual do aluguel original</option></select></div>
 <div><label for="direction">Efeito no aluguel</label><select id="direction" name="direction"><option value="discount">Abatimento</option><option value="increase">Acréscimo (não se aplica ao período indisponível)</option></select></div>
 <div><label for="start">Início da indisponibilidade</label><input type="datetime-local" name="start" id="start"></div>
 <div><label for="end">Fim da indisponibilidade</label><input type="datetime-local" name="end" id="end"></div>
+<div><label for="hours">Horas inteiras (duração)</label><input type="number" min="0" max="168" step="1" name="hours" id="hours"></div>
+<div><label for="duration_minutes">Minutos adicionais (duração)</label><input type="number" min="0" max="59" step="1" name="duration_minutes" id="duration_minutes"></div>
+<div><label for="charged">Aluguel bruto após ajuste (sem comissão, KM ou outros descontos)</label><input inputmode="decimal" name="charged" id="charged" placeholder="710,89"></div>
 <div><label for="fixed">Valor fixo (se escolhido)</label><input name="fixed" id="fixed" inputmode="decimal" placeholder="0,00"></div>
 <div><label for="percent">Percentual (se escolhido)</label><input name="percent" id="percent" inputmode="decimal"></div>
 <div><label for="maintenance_id">Manutenção vinculada (opcional)</label><select name="maintenance_id" id="maintenance_id"><option value="">Sem vínculo</option>{% for m in maint %}<option value="{{m.id}}" {% if selected_maintenance==m.id %}selected{% endif %}>#{{m.id}} · {{m.tipo}} · {{m.data}} · {{m.status}}</option>{% endfor %}</select></div>
 <div><label for="reference">Referência única (OS, acordo etc.)</label><input required maxlength="120" name="reference" id="reference"></div>
 <div><label for="description">Justificativa e critério acordado</label><textarea required maxlength="500" name="description" id="description"></textarea></div>
 </div>
-<p class="muted">O cálculo por período usa 7 dias de 24 horas (10.080 minutos), com arredondamento somente no abatimento. Divida ocorrências que atravessam competências. Para outros critérios acordados, use valor fixo.</p>
+<p class="muted">O cálculo por período usa 7 dias de 24 horas (10.080 minutos), com arredondamento somente no abatimento. Divida ocorrências que atravessam competências. Para outros critérios acordados, use valor fixo. As horas calculadas a partir de um valor são apenas equivalentes estimados, não comprovam o tempo na oficina.</p>
 <div class="occ-actions"><button>Calcular e conferir</button></div>
 </form>
 {% else %}
 <h3>Conferir ocorrência</h3>
 <p>{{categories[preview.category]}} · {{preview.reference}} · {{preview.description}}</p>
 {% if preview.start %}<p>{{preview.start|replace('T',' ')}} até {{preview.end|replace('T',' ')}} · {{preview.minutes}} minutos de 10.080</p>{% endif %}
+{% if preview.mode == "duration" %}<p>Duração informada: {{preview.minutes//60}}h{{"%02d"|format(preview.minutes%60)}}min.</p>{% endif %}
+{% if preview.equivalent_minutes is not none %}<p><strong>Tempo equivalente estimado: {{preview.equivalent_minutes//60}}h{{"%02d"|format(preview.equivalent_minutes%60)}}min.</strong> Calculado pela diferença no aluguel bruto, não comprova o tempo real de paralisação.</p>{% endif %}
 {% if preview.percent %}<p>{{preview.percent}}% do aluguel original</p>{% endif %}
 <div class="occ-summary">
 <span>Aluguel original</span><strong>R$ {{preview.original|brl}}</strong>
@@ -51,6 +56,8 @@
 {% for r,calc in history %}
 <div class="occ-history"><strong>{{categories[r.category]}} · {{r.week.strftime('%d/%m/%Y')}}</strong><p>{{r.reference}} · {{r.description}}</p>
 {% if r.start_at %}<p>{{r.start_at.strftime('%d/%m/%Y %H:%M')}} a {{r.end_at.strftime('%d/%m/%Y %H:%M')}} · {{calc.minutes}} minutos</p>{% endif %}
+{% if r.mode == "duration" %}<p>Duração informada: {{calc.minutes//60}}h{{"%02d"|format(calc.minutes%60)}}min.</p>{% endif %}
+{% if calc.get("equivalent_minutes") is not none %}<p>Tempo equivalente estimado: {{calc.equivalent_minutes//60}}h{{"%02d"|format(calc.equivalent_minutes%60)}}min (não comprova paralisação).</p>{% endif %}
 <p>Original R$ {{calc.original|brl}} · Ajuste R$ {{calc.amount|brl}} · Aluguel ajustado R$ {{calc.after|brl}}</p><small>Cobrança #{{r.audit_id}} · Registrado em {{r.created_at.strftime('%d/%m/%Y %H:%M')}} · Usuário #{{r.created_by}}</small>
 {% if r.receipt_key %}<p><a href="{{url_for('rental_occurrence_receipt',oid=r.id)}}">Baixar comprovante</a></p>{% endif %}
 </div>

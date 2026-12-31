@@ -11,6 +11,14 @@ class CalculationTests(unittest.TestCase):
         self.assertEqual(calculate(880,880,mode='fixed',direction='discount',fixed=80)['after'],'800.00')
         self.assertEqual(calculate(700,700,mode='time',direction='discount',start=start,end=start+timedelta(days=2))['after'],'500.00')
         self.assertRaises(ValueError,calculate,900,900,mode='fixed',direction='discount',fixed=900)
+        direct=calculate(900,900,mode='duration',direction='discount',hours='35',duration_minutes='18')
+        self.assertEqual(direct['after'],'710.89')
+        reverse=calculate(900,900,mode='charged',direction='discount',charged='710,89')
+        self.assertEqual(reverse['amount'],'-189.11')
+        self.assertEqual(reverse['equivalent_minutes'],2118)
+        self.assertEqual(calculate(880,880,mode='charged',direction='discount',charged='800')['equivalent_minutes'],916)
+        self.assertRaises(ValueError,calculate,900,900,mode='duration',direction='discount',hours='2',duration_minutes='60')
+        self.assertRaises(ValueError,calculate,900,900,mode='charged',direction='discount',charged='901')
 
 class OccurrenceTests(fixtures.FineTests):
     # Inherit the fixture setup, not the existing suite in this file.
@@ -29,6 +37,13 @@ class OccurrenceTests(fixtures.FineTests):
                   description='Oficina fictícia',reference='OS-123')
         self.assertEqual(self.tenant[1][-1].get(path).status_code,404)
         self.assertEqual(self.client.get(path).status_code,200)
+        direct=self.post(path,**dict(data,mode='duration',hours='35',duration_minutes='18'))
+        self.assertEqual(direct.status_code,200)
+        self.assertIn('710,89',direct.get_data(as_text=True))
+        reverse=self.post(path,**dict(data,mode='charged',charged='710,89'))
+        self.assertEqual(reverse.status_code,200)
+        self.assertIn('35h18min',reverse.get_data(as_text=True))
+        self.assertIn('189,11',reverse.get_data(as_text=True))
         preview=self.post(path,**data)
         self.assertEqual(preview.status_code,200,preview.get_data(as_text=True))
         self.assertIn('710,89',preview.get_data(as_text=True))

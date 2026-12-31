@@ -747,3 +747,5 @@ Placa em destaque e marca/modelo abaixo; a tabela mantém três colunas para lei
 
 ## Ocorrências contratuais
 - `RentalOccurrence`, `rental_occurrences`, `rental_occurrence_index`, `_occurrence_candidate`, `_occurrence_details` e rotas de comprovantes em `app.py`. Cálculo puro em `services/rental_occurrences.py`; templates `rental_occurrence_index.html`, `rental_occurrences.html` e `_rental_occurrence_detail.html`. Integração com `BillingAudit`, `OwnerSettlementSource` e `_settlement_preview`. Testes `tests/test_rental_occurrences.py`.
+
+- Ocorrências: cálculo por duração informada (horas e minutos) e cálculo reverso pelo aluguel bruto ajustado; o tempo equivalente estimado não comprova paralisação. Base de 168 horas por semana; registros e PDF preservam o critério.

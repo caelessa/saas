@@ -9002,7 +9002,7 @@ def _settlement_pdf(t,sid,investor=None):
  for r in h['rows']:
   for item in r['items']:
    for occ in item.get('occurrences',[]):
-    line(f"{r['plate']} | Cobrança #{item['id']} | {occ['category']} | {occ['reference']} | {occ['description']} | Original {money(occ['original'])} | Ajuste {money(occ['amount'])} | Aluguel após ajuste {money(occ['after'])}"+(f" | {occ['minutes']} min / 10080 min | {occ['start']} a {occ['end']}" if occ.get('minutes') else '')+(f" | {occ['percent']}%" if occ.get('percent') else '')+(' | Comprovante anexado' if occ.get('receipt') else ''))
+    line(f"{r['plate']} | Cobrança #{item['id']} | {occ['category']} | {occ['reference']} | {occ['description']} | Original {money(occ['original'])} | Ajuste {money(occ['amount'])} | Aluguel após ajuste {money(occ['after'])}"+(f" | {occ['minutes']} min / 10080 min" if occ.get('minutes') else '')+(f" | {occ['start']} a {occ['end']}" if occ.get('start') else '')+(f" | Tempo equivalente estimado: {occ['equivalent_minutes']//60}h{occ['equivalent_minutes']%60:02d}min (não comprova paralisação)" if occ.get('equivalent_minutes') is not None else '')+(f" | {occ['percent']}%" if occ.get('percent') else '')+(' | Comprovante anexado' if occ.get('receipt') else ''))
  line('Ajustes e estornos','Heading2')
  for a in h['adjustments']:
   line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | {a.effective_date:%d/%m/%Y} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
@@ -9173,7 +9173,7 @@ def _occurrence_candidate(t,c,week,values,lock=False):
    for item in previous:
     if item['start'] and begin<datetime.fromisoformat(item['end']) and end>datetime.fromisoformat(item['start']):
      raise ValueError('Intervalo já utilizado em outro ajuste da cobrança.')
-  calc=_rental_calculate(original,before,mode=mode,direction=values.get('direction'),fixed=values.get('fixed'),percent=values.get('percent'),start=begin,end=end)
+  calc=_rental_calculate(original,before,mode=mode,direction=values.get('direction'),fixed=values.get('fixed'),percent=values.get('percent'),start=begin,end=end,hours=values.get('hours'),duration_minutes=values.get('duration_minutes'),charged=values.get('charged'))
   if mode=='percent': calc['percent']=str(values.get('percent'))
  except (ValueError,ArithmeticError,TypeError) as exc: abort(400,str(exc))
  if RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first() or OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first():
@@ -9230,7 +9230,7 @@ def rental_occurrences(cid):
   if request.form.get('csrf')!=_settlement_csrf(): abort(403)
   phase=request.form.get('phase')
   if phase=='preview':
-   values={k:request.form.get(k,'') for k in ('category','description','reference','mode','direction','fixed','percent','start','end')}
+   values={k:request.form.get(k,'') for k in ('category','description','reference','mode','direction','fixed','percent','start','end','hours','duration_minutes','charged')}
    values['maintenance_id']=request.form.get('maintenance_id',type=int)
    _,_,preview=_occurrence_candidate(t,c,week,values)
    token=_occurrence_serializer().dumps(dict(t=t,u=current_user.id,values=values,preview=preview))
@@ -9265,7 +9265,7 @@ def rental_occurrences(cid):
      db.session.add(audit); db.session.flush()
     else:
      audit.base_amount=Decimal(p['after']); audit.total_amount=Decimal(p['total'])
-    calc={k:p[k] for k in ('original','before','amount','after','minutes','total','excess')}
+    calc={k:p[k] for k in ('original','before','amount','after','minutes','total','excess','equivalent_minutes','charged_rent')}
     if 'percent' in p: calc['percent']=p['percent']
     db.session.add(RentalOccurrence(tenant_id=t,audit_id=audit.id,contract_id=cid,vehicle_id=c.vehicle_id,
        maintenance_id=p['maintenance_id'],week=date.fromisoformat(p['week']),category=p['category'],mode=p['mode'],

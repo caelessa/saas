@@ -310,3 +310,5 @@ Placa em destaque e marca/modelo abaixo; a tabela mantém três colunas para lei
 
 ## Ocorrências contratuais (31/12/2026)
 `RentalOccurrence` guarda a referência, o vínculo tenant/contrato/veículo/cobrança/manutenção opcional, intervalo, categoria, cálculo em JSON, ator, data e anexo opcional. `services/rental_occurrences.py` usa Decimal com ROUND_HALF_UP. A prévia é assinada e revalidada sob bloqueios; a cobrança manual pendente usa o aluguel ajustado e mantém KM excedente separado. Snapshot de repasse inclui a memória, sem desconto duplo. O portal autoriza o comprovante pelo vínculo congelado com OwnerSettlementSource. Não é estorno nem confirmação de recebimento. Ver checklist em RC_2_6B_STATUS.md.
+
+- Ocorrências: cálculo por duração informada (horas e minutos) e cálculo reverso pelo aluguel bruto ajustado; o tempo equivalente estimado não comprova paralisação. Base de 168 horas por semana; registros e PDF preservam o critério.

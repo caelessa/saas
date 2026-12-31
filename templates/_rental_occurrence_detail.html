@@ -2,6 +2,8 @@
 <div style="padding:8px 0;border-top:1px solid #dce2e9">
 <strong>{{occ.category}}</strong> · {{occ.reference}}<p>{{occ.description}}</p>
 {% if occ.start %}<p>{{occ.start|replace('T',' ')}} a {{occ.end|replace('T',' ')}} · {{occ.minutes}} minutos / 10.080</p>{% endif %}
+{% if occ.mode == "duration" %}<p>Duração informada: {{occ.minutes//60}}h{{"%02d"|format(occ.minutes%60)}}min.</p>{% endif %}
+{% if occ.get("equivalent_minutes") is not none %}<p>Tempo equivalente estimado: {{occ.equivalent_minutes//60}}h{{"%02d"|format(occ.equivalent_minutes%60)}}min (não comprova paralisação).</p>{% endif %}
 {% if occ.percent %}<p>{{occ.percent}}% do aluguel original</p>{% endif %}
 <p>Aluguel original: R$ {{occ.original|brl}} · Abatimento/acréscimo: R$ {{occ.amount|brl}} · Aluguel ajustado: R$ {{occ.after|brl}}</p>
 {% if occ.receipt %}<a href="{{url_for('rental_occurrence_receipt_portal' if portal else 'rental_occurrence_receipt',oid=occ.id)}}">Baixar comprovante</a>{% endif %}

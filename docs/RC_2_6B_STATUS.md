@@ -171,3 +171,5 @@ Placa em destaque e marca/modelo abaixo; a tabela mantém três colunas para lei
 - [ ] CI PostgreSQL: testar concorrência, bloqueio e migração aditiva. Socket Unix indisponível no executor local.
 - [ ] Homologar manualmente: processo de manutenção concluída, ocorrência de devolução e início, baixa em lote de competência retroativa, notificação não disparada, retorno do portal e PDF no iPhone. Validar que os percentuais são os da regra histórica e a ocorrência não entra como custo ou desconto direto no repasse.
 - Limites: somente cobrança criada pelo novo módulo pode receber ajustes adicionais antes da emissão/baixa; cobrança já emitida, reaberta, paga ou vinculada a fechamento é protegida. Isenção integral, estorno de ocorrência, lançamento informativo sem efeito financeiro e ajustes de aluguéis já pagos ficam fora desta etapa. Não presume reembolso de despesas nem aplica ajustes automaticamente ao concluir manutenção.
+
+- Ocorrências: cálculo por duração informada (horas e minutos) e cálculo reverso pelo aluguel bruto ajustado; o tempo equivalente estimado não comprova paralisação. Base de 168 horas por semana; registros e PDF preservam o critério.
