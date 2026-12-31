@@ -4,6 +4,7 @@
 <style>.occ-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px}.occ-grid label{display:block}.occ-grid input,.occ-grid select,.occ-grid textarea{width:100%;box-sizing:border-box}.occ-summary{display:grid;grid-template-columns:1fr auto;gap:9px;max-width:620px}.occ-history{border-top:1px solid #dce2e9;padding:12px 0}.occ-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}</style>
 <section class="card">
 <a href="{{url_for('rental_occurrence_index')}}">Trocar contrato</a> · <a href="{{url_for('cobrancas')}}">Voltar às cobranças</a>
+<p><a href="{{url_for('settlement_hours_index',contract_id=c.id)}}">Conferir horas de paralisação em repasse anterior</a></p>
 <h2>{{c.vehicle.placa}} · {{c.vehicle.marca_modelo}}</h2><p>{{c.numero_contrato}} · {{c.driver.nome}} · {{c.status}}</p>
 {% if not preview %}
 <form method="post">

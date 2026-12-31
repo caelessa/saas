@@ -24,6 +24,7 @@ jobs:
       - run: FF_TEST_LOCAL_PG=1 python tests/test_settlement_adjustments.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_rental_occurrences.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_billing_correction.py
+      - run: FF_TEST_LOCAL_PG=1 python tests/test_settlement_hours.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_baixa_manual_lote.py
       - run: python tests/test_fine_ocr.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_fines_deposits.py
