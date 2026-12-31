@@ -671,7 +671,7 @@ def model_rows(model, tenant_id):
 
 def tenant_backup_payload(tenant_id):
  tenant=Tenant.query.get(tenant_id)
- models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,RentalOccurrence,TrafficFine,DepositEvent]
+ models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,RentalOccurrence,BillingCorrection,TrafficFine,DepositEvent]
  return {
   'formato':'frota-facil-tenant-backup-v1',
   'gerado_em_utc':datetime.now(timezone.utc).isoformat(),
@@ -4984,7 +4984,7 @@ def cobrancas():
   if not audit.receipt_token: garantir_token_comprovante(audit); alterou=True
  if alterou: db.session.commit()
  manual=_baixa_manual_contexto(items) if billing_processing_enabled else None
- rendered_html=render_template('cobrancas.html',occurrences={a.id:_occurrence_details(tid(),a.id) for a in auditoria},items=items,hoje=hoje,auditoria=auditoria,tenant=tenant,billing_processing_enabled=billing_processing_enabled,manual=manual)
+ rendered_html=render_template('cobrancas.html',occurrences={a.id:_occurrence_details(tid(),a.id) for a in auditoria},corrections={a.id:BillingCorrection.query.filter_by(tenant_id=tid(),audit_id=a.id).count() for a in auditoria},items=items,hoje=hoje,auditoria=auditoria,tenant=tenant,billing_processing_enabled=billing_processing_enabled,manual=manual)
  if not billing_processing_enabled:
   aviso=(
    '<div class="container-fluid mt-4"><div class="alert alert-info" role="alert">'
@@ -8083,6 +8083,8 @@ def reabrir_cobranca(id):
  audit=BillingAudit.query.filter_by(id=id,tenant_id=tid()).populate_existing().with_for_update().first_or_404()
  if OwnerSettlementSource.query.filter_by(tenant_id=tid(),contract_id=audit.contract_id,billing_date=audit.billing_date).first():
   flash('Cobrança vinculada a repasse fechado. Reabertura bloqueada.','warning'); return redirect(url_for('cobrancas'))
+ if BillingCorrection.query.filter(BillingCorrection.tenant_id==tid(),BillingCorrection.audit_id==audit.id,BillingCorrection.status.in_(['PENDENTE','CONFIRMADA'])).first():
+  flash('Cobrança com retificação pendente ou confirmada. Reabertura bloqueada.','warning'); return redirect(url_for('cobrancas'))
  if _occurrence_details(tid(),audit.id): audit.status='OCORRENCIA_REABERTA'
  audit.payment_status='COMPROVANTE_RECEBIDO' if audit.receipt_key else 'PENDENTE'; audit.paid_at=None; audit.paid_by_id=None; audit.payment_method=None; audit.payment_notes=None; audit.closed_at=None
  db.session.commit(); flash('Cobrança reaberta. Ela volta a participar dos lembretes automáticos.','warning')
@@ -8651,7 +8653,7 @@ def _settlement_preview(t, investor, period, vehicle_ids=None):
    issues.append(f'Cobrança {a.id}: percentual inválido.'); continue
   share=_settlement_money(amount*pct/100)
   r['received']=str(Decimal(r['received'])+amount); r['share']=str(Decimal(r['share'])+share)
-  r['items'].append({'id':a.id,'billing':a.billing_date.isoformat(),'received_at':a.paid_at.isoformat(),'amount':str(amount),'pct':str(pct),'share':str(share),'occurrences':_occurrence_details(t,a.id)})
+  r['items'].append({'id':a.id,'billing':a.billing_date.isoformat(),'received_at':a.paid_at.isoformat(),'amount':str(amount),'pct':str(pct),'share':str(share),'occurrences':_occurrence_details(t,a.id),'corrections':_correction_details(t,a.id)})
   sources.append(a)
  return list(rows.values()),sources,issues,sum((Decimal(r['share']) for r in rows.values()),Decimal('0'))
 
@@ -8744,6 +8746,11 @@ def _settlement_balances(record):
  revised={a.reversal_of for a in adjustments if a.reversal_of}
  for idx,row in enumerate(rows):
   delta=sum((a.amount for a in adjustments if a.snapshot_row_index==idx),Decimal('0'))
+  corrections=BillingCorrection.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id,snapshot_row_index=idx,status='CONFIRMADA').order_by(BillingCorrection.id).all()
+  row['corrections']=[dict(id=c.id,reference=c.reference,description=c.description,**json.loads(c.calculation)) for c in corrections]
+  if corrections:
+   row['received_original']=row['received']
+   row['received']=str(Decimal(row['received'])+sum((Decimal(c['difference']) for c in row['corrections']),Decimal('0')))
   row['adjustment']=str(delta)
   row['net']=str(Decimal(row['share'])+delta)
  total+=sum((a.amount for a in adjustments),Decimal('0'))
@@ -8850,6 +8857,20 @@ def owner_settlements():
  if status not in ('all','pending','partial','paid'): abort(400)
  if selected is not None and not any(i.id==selected for i in investors): abort(404)
  groups=[]
+ pending_plans={}
+ if not future and current_user.perfil=='admin':
+  planned=BillingCorrection.query.join(BillingAudit,db.and_(BillingAudit.id==BillingCorrection.audit_id,BillingAudit.tenant_id==BillingCorrection.tenant_id)).filter(
+   BillingCorrection.tenant_id==t,BillingCorrection.status=='PENDENTE',BillingAudit.payment_status=='PAGO').all()
+  for r in planned:
+   a=BillingAudit.query.filter_by(tenant_id=t,id=r.audit_id).first()
+   if not a or not a.paid_at: continue
+   p=json.loads(r.calculation)
+   if Decimal(p['before'])!=a.base_amount or p['paid_at']!=a.paid_at.isoformat(): continue
+   src=OwnerSettlementSource.query.filter_by(tenant_id=t,audit_id=a.id).first()
+   closed_plan=OwnerSettlement.query.filter_by(tenant_id=t,id=src.settlement_id).first() if src else None
+   plan_week=closed_plan.week if closed_plan else settlement_period(a.paid_at.date(),schedules).start
+   if plan_week==week and p['owner_id'] is not None:
+    pending_plans.setdefault(p['owner_id'],[]).append(dict(aid=a.id,plate=a.plate,delta=Decimal(p['share_delta'])))
  for i in investors:
   if selected is not None and i.id!=selected: continue
   rows,sources,issues,total=(_settlement_forecast if future else _settlement_preview)(t,i.id,period)
@@ -8863,8 +8884,8 @@ def owner_settlements():
   state='paid' if closed and closed['balance']==0 and not sources and not issues else 'partial' if paid>0 else 'pending'
   if status!='all' and status!=state: continue
   received=sum((Decimal(r['received']) for r in rows),Decimal('0'))
-  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(selectable) and period.end<=today,selectable=selectable))
- totals={k:sum((g[k] for g in groups),Decimal('0')) for k in ('received','total','paid','balance')}
+  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(selectable) and period.end<=today,selectable=selectable,plans=pending_plans.get(i.id,[]),planned_delta=sum((p['delta'] for p in pending_plans.get(i.id,[])),Decimal('0'))))
+ totals={k:sum((g[k] for g in groups),Decimal('0')) for k in ('received','total','paid','balance','planned_delta')}
  return render_template('owner_settlements.html',groups=groups,week=week,reference=reference,period=period,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals,future=future,categories=_SETTLEMENT_ADJUSTMENT_CATEGORIES)
 
 def _adjustment_text(field,limit):
@@ -8890,6 +8911,7 @@ def owner_settlement_adjust(sid):
  key=None; name=None; data=None
  if rev:
   old=OwnerSettlementAdjustment.query.filter_by(tenant_id=t,settlement_id=sid,id=request.form.get('reversal',type=int)).first_or_404()
+  if (old.origin_key or '').startswith('RECT:'): abort(409,'Retifique a cobrança de origem; não estorne isoladamente.')
   if old.reversal_of or old.id in h['revised']: abort(409,'Já estornado.')
   idx=old.snapshot_row_index; amount=-old.amount; category=old.category; responsibility=old.responsibility
   ref=old.reference; origin=None; fine_id=old.fine_id; contract_id=old.contract_id; effective=today; reversal=old.id
@@ -8906,6 +8928,7 @@ def owner_settlement_adjust(sid):
   if kind=='debit': amount=-amount
   category=request.form.get('category')
   if category not in _SETTLEMENT_ADJUSTMENT_CATEGORIES: abort(400)
+  if category=='aluguel' and (h['rows'][idx].get('corrections') or any(item.get('corrections') for item in h['rows'][idx]['items'])): abort(409,'Já existe retificação de aluguel nesta linha. Corrija na cobrança de origem, sem duplicar o repasse.')
   responsibility=request.form.get('responsibility')
   if responsibility not in ('proprietario','locadora') or (amount<0 and responsibility!='proprietario'): abort(400,'Desconto exige responsabilidade do proprietário.')
   if request.form.get('confirmed')!='1': abort(400,'Confirme a conferência e ausência de duplicidade.')
@@ -8934,7 +8957,7 @@ def owner_settlement_adjust(sid):
     audit=BillingAudit.query.filter(BillingAudit.tenant_id==t,BillingAudit.id.in_(aids),BillingAudit.contract_id==submitted).first_or_404()
     Contract.query.filter_by(tenant_id=t,id=audit.contract_id,vehicle_id=h['rows'][idx]['vehicle_id']).first_or_404()
     contract_id=submitted
-  if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first() or RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first(): abort(409,'Referência já utilizada; confira o histórico.')
+  if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first() or RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first() or BillingCorrection.query.filter_by(tenant_id=t,origin_key=origin).first(): abort(409,'Referência já utilizada; confira o histórico.')
   reversal=None
   upload=request.files.get('receipt')
   if not upload or not upload.filename: abort(400,'Comprovante obrigatório.')
@@ -9003,6 +9026,10 @@ def _settlement_pdf(t,sid,investor=None):
   for item in r['items']:
    for occ in item.get('occurrences',[]):
     line(f"{r['plate']} | Cobrança #{item['id']} | {occ['category']} | {occ['reference']} | {occ['description']} | Original {money(occ['original'])} | Ajuste {money(occ['amount'])} | Aluguel após ajuste {money(occ['after'])}"+(f" | {occ['minutes']} min / 10080 min" if occ.get('minutes') else '')+(f" | {occ['start']} a {occ['end']}" if occ.get('start') else '')+(f" | Tempo equivalente estimado: {occ['equivalent_minutes']//60}h{occ['equivalent_minutes']%60:02d}min (não comprova paralisação)" if occ.get('equivalent_minutes') is not None else '')+(f" | {occ['percent']}%" if occ.get('percent') else '')+(' | Comprovante anexado' if occ.get('receipt') else ''))
+ line('Retificações de recebimentos','Heading2')
+ for r in h['rows']:
+  for cor in r.get('corrections',[])+[cor for item in r['items'] for cor in item.get('corrections',[])]:
+   line(f"{r['plate']} | #{cor['id']} | {cor['reference']} | Aluguel {money(cor['before'])} → {money(cor['after'])} | Diferença de repasse {money(cor['share_delta'])} | {cor['description']}")
  line('Ajustes e estornos','Heading2')
  for a in h['adjustments']:
   line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | {a.effective_date:%d/%m/%Y} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
@@ -9157,7 +9184,7 @@ def _occurrence_candidate(t,c,week,values,lock=False):
  if not reason or len(reason)>500 or not reference or len(reference)>120: abort(400,'Justificativa e referência obrigatórias.')
  try:
   origin=_occurrence_reference(reference)
-  if RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first() or OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first():
+  if RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first() or OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first() or BillingCorrection.query.filter_by(tenant_id=t,origin_key=origin).first():
    abort(409,'Referência já utilizada em ocorrência ou ajuste de repasse.')
   mode=values.get('mode')
   begin=end=None
@@ -9176,7 +9203,7 @@ def _occurrence_candidate(t,c,week,values,lock=False):
   calc=_rental_calculate(original,before,mode=mode,direction=values.get('direction'),fixed=values.get('fixed'),percent=values.get('percent'),start=begin,end=end,hours=values.get('hours'),duration_minutes=values.get('duration_minutes'),charged=values.get('charged'))
   if mode=='percent': calc['percent']=str(values.get('percent'))
  except (ValueError,ArithmeticError,TypeError) as exc: abort(400,str(exc))
- if RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first() or OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first():
+ if RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first() or OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first() or BillingCorrection.query.filter_by(tenant_id=t,origin_key=origin).first():
   abort(409,'Referência já utilizada em ocorrência ou ajuste de repasse.')
  mid=values.get('maintenance_id')
  if mid:
@@ -9244,7 +9271,7 @@ def rental_occurrences(cid):
    c=Contract.query.filter_by(tenant_id=t,id=cid).populate_existing().with_for_update().first_or_404()
    audit,row,p=_occurrence_candidate(t,c,payload['preview']['week'],payload['values'],lock=True)
    # Revalidar a referência após o bloqueio que protege os ajustes de repasse.
-   if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=p['origin']).first() or RentalOccurrence.query.filter_by(tenant_id=t,origin_key=p['origin']).first(): abort(409,'Referência já utilizada.')
+   if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=p['origin']).first() or RentalOccurrence.query.filter_by(tenant_id=t,origin_key=p['origin']).first() or BillingCorrection.query.filter_by(tenant_id=t,origin_key=p['origin']).first(): abort(409,'Referência já utilizada.')
    if p!=payload['preview']: abort(409,'Dados alterados. Gere nova prévia.')
    key=name=None
    f=request.files.get('receipt')
@@ -9311,6 +9338,146 @@ def rental_occurrence_receipt_portal(oid):
  response.headers['Cache-Control']='private, no-store'
  response.headers['X-Content-Type-Options']='nosniff'
  return response
+
+# Retificações de baixas: previsão separada da correção de um recebimento já ocorrido.
+class BillingCorrection(db.Model):
+ __tablename__='billing_correction'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ audit_id=db.Column(db.Integer,nullable=False,index=True)
+ origin_key=db.Column(db.String(160),nullable=False)
+ reference=db.Column(db.String(120),nullable=False)
+ description=db.Column(db.String(500),nullable=False)
+ calculation=db.Column(db.Text,nullable=False)
+ status=db.Column(db.String(20),nullable=False)
+ settlement_id=db.Column(db.Integer,index=True)
+ snapshot_row_index=db.Column(db.Integer)
+ adjustment_id=db.Column(db.Integer,unique=True)
+ created_at=db.Column(db.DateTime,nullable=False)
+ created_by=db.Column(db.Integer,nullable=False)
+ resolved_at=db.Column(db.DateTime)
+ resolved_by=db.Column(db.Integer)
+ __table_args__=(db.UniqueConstraint('tenant_id','origin_key'),)
+
+def _correction_details(t,aid):
+ return [dict(id=r.id,reference=r.reference,description=r.description,**json.loads(r.calculation))
+  for r in BillingCorrection.query.filter_by(tenant_id=t,audit_id=aid,status='CONFIRMADA').order_by(BillingCorrection.id).all()]
+
+def _correction_context(t,a,new_base):
+ if not _billing_processing_enabled(t): abort(409,'Processamento de cobranças desabilitado.')
+ if a.payment_status!='PAGO' or not a.paid_at: abort(409,'Cobrança não está baixada com data de recebimento.')
+ c=Contract.query.filter_by(tenant_id=t,id=a.contract_id).first_or_404()
+ if not _wa_same_tenant(c): abort(404)
+ audits=_auditorias_semana_contrato(t,c.id,a.billing_date)
+ if len(audits)!=1 or audits[0].id!=a.id: abort(409,'Competência com duplicidade; confira antes de retificar.')
+ before=_settlement_money(a.base_amount)
+ total_before=_settlement_money(a.total_amount)
+ excess=_settlement_money(a.excess_amount or 0)
+ if total_before!=before+excess: abort(409,'Total original não corresponde ao aluguel mais KM excedente.')
+ after=new_base
+ total_after=after+excess
+ if not 0<after<=Decimal('9999999999.99') or total_after>Decimal('9999999999.99') or after==before:
+  abort(400,'Informe aluguel positivo e diferente do registrado.')
+ source=OwnerSettlementSource.query.filter_by(tenant_id=t,contract_id=c.id,billing_date=a.billing_date).first()
+ settlement=None; idx=None; owner=c.vehicle.investor_id; pct=None
+ if source:
+  if source.audit_id!=a.id: abort(409,'Fechamento vinculado a outra cobrança.')
+  settlement=OwnerSettlement.query.filter_by(tenant_id=t,id=source.settlement_id).first_or_404()
+  owner=settlement.investor_id
+  h=_settlement_balances(settlement)
+  matches=[(n,item) for n,row in enumerate(h['rows']) for item in row['items'] if item.get('id')==a.id]
+  if len(matches)!=1: abort(409,'Cobrança não identificada no demonstrativo congelado.')
+  idx,item=matches[0]
+  if 'pct' not in item: abort(409,'Percentual histórico ausente.')
+  pct=Decimal(str(item['pct']))
+  # Evita duplicar correção manual de aluguel já lançada no mesmo veículo.
+  if any(adj.snapshot_row_index==idx and adj.category=='aluguel' and not adj.reversal_of and adj.id not in h['revised'] and not (adj.origin_key or '').startswith('RECT:') for adj in h['adjustments']):
+   abort(409,'Já existe ajuste manual de aluguel neste veículo e período. Confira e regularize antes de retificar.')
+ elif owner is not None:
+  rule=regra_proprietario_veiculo_portal(t,owner,c.vehicle_id,a.billing_date)
+  if not rule or rule.percentual_proprietario is None: abort(409,'Sem regra histórica de repasse.')
+  pct=Decimal(str(rule.percentual_proprietario))
+ if owner is not None:
+  Investor.query.filter_by(tenant_id=t,id=owner).first_or_404()
+  if pct is None or not pct.is_finite() or not 0<=pct<=100: abort(409,'Percentual histórico inválido.')
+ share_before=_settlement_money(total_before*pct/100) if pct is not None else Decimal('0.00')
+ share_after=_settlement_money(total_after*pct/100) if pct is not None else Decimal('0.00')
+ delta=share_after-share_before
+ # Não inventar crédito a compensar nem modificar transferência já realizada.
+ if settlement and delta<0 and (h['balance']+delta<0 or Decimal(h['rows'][idx]['net'])+delta<h['paid_by_row'][idx]):
+  # Planejamento permanece permitido; a confirmação exigirá regularização.
+  blocked=True
+ else: blocked=False
+ calc=dict(before=str(before),after=str(after),total_before=str(total_before),total_after=str(total_after),excess=str(excess),
+  difference=str(after-before),owner_id=owner,pct=str(pct) if pct is not None else None,share_before=str(share_before),
+  share_after=str(share_after),share_delta=str(delta),paid_at=a.paid_at.isoformat())
+ return calc,settlement,idx,blocked
+
+@app.route('/cobrancas/auditoria/<int:aid>/retificar',methods=['GET','POST'])
+@login_required
+def billing_correction(aid):
+ if current_user.perfil!='admin': abort(403)
+ t=tid()
+ if request.method=='POST':
+  if request.form.get('csrf')!=_settlement_csrf(): abort(403)
+  Tenant.query.filter_by(id=t).with_for_update().first_or_404()
+ a=BillingAudit.query.filter_by(tenant_id=t,id=aid).populate_existing()
+ a=(a.with_for_update() if request.method=='POST' else a).first_or_404()
+ if a.payment_status!='PAGO': abort(409,'Apenas baixas pagas podem ser retificadas.')
+ pending=BillingCorrection.query.filter_by(tenant_id=t,audit_id=aid,status='PENDENTE').first()
+ preview=None; token=None; blocked=False
+ if request.method=='POST':
+  action=request.form.get('action')
+  if action=='preview':
+   if pending: abort(409,'Já existe uma retificação pendente. Confirme ou cancele primeiro.')
+   reference=_adjustment_text('reference',120); description=_adjustment_text('description',500)
+   try:
+    from services.rental_occurrences import money
+    target=money(request.form.get('new_base','')); origin=_occurrence_reference(reference)
+   except (ValueError,ArithmeticError,TypeError): abort(400,'Valor ou referência inválida.')
+   if BillingCorrection.query.filter_by(tenant_id=t,origin_key=origin).first() or OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first() or RentalOccurrence.query.filter_by(tenant_id=t,origin_key=origin).first():
+    abort(409,'Referência já utilizada.')
+   calc,_,_,blocked=_correction_context(t,a,target)
+   preview=dict(calc,description=description,reference=reference,origin=origin)
+   token=URLSafeTimedSerializer(app.secret_key,salt='ff-correction-v1').dumps(dict(t=t,u=current_user.id,aid=aid,preview=preview))
+  elif action=='plan':
+   if pending: abort(409,'Já existe retificação pendente.')
+   try: payload=URLSafeTimedSerializer(app.secret_key,salt='ff-correction-v1').loads(request.form.get('token',''),max_age=1800)
+   except BadSignature: abort(400,'Prévia inválida ou expirada.')
+   if (payload['t'],payload['u'],payload['aid'])!=(t,current_user.id,aid): abort(403)
+   p=payload['preview']; calc,_,_,_=_correction_context(t,a,Decimal(p['after']))
+   if any(p[k]!=v for k,v in calc.items()): abort(409,'Dados alterados. Refaça a prévia.')
+   if BillingCorrection.query.filter_by(tenant_id=t,origin_key=p['origin']).first() or OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=p['origin']).first() or RentalOccurrence.query.filter_by(tenant_id=t,origin_key=p['origin']).first(): abort(409,'Referência já utilizada.')
+   db.session.add(BillingCorrection(tenant_id=t,audit_id=aid,origin_key=p['origin'],reference=p['reference'],description=p['description'],
+      calculation=json.dumps(calc),status='PENDENTE',created_at=agora_sao_paulo_naive(),created_by=current_user.id))
+   db.session.commit(); flash('Retificação prevista salva. Nenhum recebimento ou repasse foi alterado.','success')
+   return redirect(url_for('billing_correction',aid=aid))
+  elif action in ('confirm','cancel'):
+   if not pending or request.form.get('correction_id',type=int)!=pending.id: abort(409,'Retificação pendente não encontrada.')
+   if action=='cancel':
+    pending.status='CANCELADA'
+   else:
+    if request.form.get('confirmed')!='1': abort(400,'Confirme que o recebimento original foi efetivamente no valor correto, não um pagamento novo.')
+    p=json.loads(pending.calculation); calc,x,idx,blocked=_correction_context(t,a,Decimal(p['after']))
+    if p!=calc: abort(409,'A prévia mudou. Cancele e registre novamente.')
+    if blocked: abort(409,'A correção reduziria repasse já transferido. Regularize o valor excedente antes de confirmar.')
+    delta=Decimal(calc['share_delta'])
+    if x:
+     pending.settlement_id=x.id;pending.snapshot_row_index=idx
+     if delta:
+      adj=OwnerSettlementAdjustment(tenant_id=t,settlement_id=x.id,snapshot_row_index=idx,amount=delta,
+       category='aluguel',responsibility='locadora' if delta>0 else 'proprietario',description=f'Retificação #{pending.id} da cobrança #{a.id}: aluguel R$ {calc["before"]} → R$ {calc["after"]}. '+pending.description[:390],
+       reference=pending.reference,origin_key='RECT:'+str(pending.id),contract_id=a.contract_id,effective_date=agora_sao_paulo_naive().date(),created_at=agora_sao_paulo_naive(),created_by=current_user.id,nonce=uuid.uuid4().hex)
+      db.session.add(adj);db.session.flush();pending.adjustment_id=adj.id
+    a.base_amount=Decimal(calc['after']);a.total_amount=Decimal(calc['total_after'])
+    pending.status='CONFIRMADA'
+   pending.resolved_at=agora_sao_paulo_naive();pending.resolved_by=current_user.id
+   db.session.commit()
+   flash('Retificação confirmada; data da baixa, histórico e transferências preservados.' if action=='confirm' else 'Previsão cancelada.','success')
+   return redirect(url_for('billing_correction',aid=aid))
+  else: abort(400)
+ history=[(r,json.loads(r.calculation)) for r in BillingCorrection.query.filter_by(tenant_id=t,audit_id=aid).order_by(BillingCorrection.id.desc()).all()]
+ return render_template('billing_correction.html',a=a,csrf=_settlement_csrf(),history=history,pending=pending,preview=preview,token=token,blocked=blocked)
 
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)
