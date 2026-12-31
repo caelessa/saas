@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block heading %}Ocorrências contratuais{% endblock %}
+{% block content %}
+<style>.occ-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px}.occ-grid label{display:block}.occ-grid input,.occ-grid select,.occ-grid textarea{width:100%;box-sizing:border-box}.occ-summary{display:grid;grid-template-columns:1fr auto;gap:9px;max-width:620px}.occ-history{border-top:1px solid #dce2e9;padding:12px 0}.occ-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}</style>
+<section class="card">
+<a href="{{url_for('rental_occurrence_index')}}">Trocar contrato</a> · <a href="{{url_for('cobrancas')}}">Voltar às cobranças</a>
+<h2>{{c.vehicle.placa}} · {{c.vehicle.marca_modelo}}</h2><p>{{c.numero_contrato}} · {{c.driver.nome}} · {{c.status}}</p>
+{% if not preview %}
+<form method="post">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="phase" value="preview">
+<p>O ajuste altera somente o aluguel da cobrança pendente. A cobrança não será paga nem enviada ao motorista por esta ação. Multas, cauções e despesas de manutenção permanecem nos módulos próprios.</p>
+<div class="occ-grid">
+<div><label for="week">Competência (segunda-feira)</label><input required type="date" name="week" id="week" value="{{week}}"></div>
+<div><label for="category">Tipo</label><select id="category" name="category">{% for k,v in categories.items() %}<option value="{{k}}">{{v}}</option>{% endfor %}</select></div>
+<div><label for="mode">Forma de cálculo</label><select name="mode" id="mode"><option value="time">Horas / dias indisponíveis</option><option value="fixed">Valor fixo (R$)</option><option value="percent">Percentual do aluguel original</option></select></div>
+<div><label for="direction">Efeito no aluguel</label><select id="direction" name="direction"><option value="discount">Abatimento</option><option value="increase">Acréscimo (não se aplica ao período indisponível)</option></select></div>
+<div><label for="start">Início da indisponibilidade</label><input type="datetime-local" name="start" id="start"></div>
+<div><label for="end">Fim da indisponibilidade</label><input type="datetime-local" name="end" id="end"></div>
+<div><label for="fixed">Valor fixo (se escolhido)</label><input name="fixed" id="fixed" inputmode="decimal" placeholder="0,00"></div>
+<div><label for="percent">Percentual (se escolhido)</label><input name="percent" id="percent" inputmode="decimal"></div>
+<div><label for="maintenance_id">Manutenção vinculada (opcional)</label><select name="maintenance_id" id="maintenance_id"><option value="">Sem vínculo</option>{% for m in maint %}<option value="{{m.id}}" {% if selected_maintenance==m.id %}selected{% endif %}>#{{m.id}} · {{m.tipo}} · {{m.data}} · {{m.status}}</option>{% endfor %}</select></div>
+<div><label for="reference">Referência única (OS, acordo etc.)</label><input required maxlength="120" name="reference" id="reference"></div>
+<div><label for="description">Justificativa e critério acordado</label><textarea required maxlength="500" name="description" id="description"></textarea></div>
+</div>
+<p class="muted">O cálculo por período usa 7 dias de 24 horas (10.080 minutos), com arredondamento somente no abatimento. Divida ocorrências que atravessam competências. Para outros critérios acordados, use valor fixo.</p>
+<div class="occ-actions"><button>Calcular e conferir</button></div>
+</form>
+{% else %}
+<h3>Conferir ocorrência</h3>
+<p>{{categories[preview.category]}} · {{preview.reference}} · {{preview.description}}</p>
+{% if preview.start %}<p>{{preview.start|replace('T',' ')}} até {{preview.end|replace('T',' ')}} · {{preview.minutes}} minutos de 10.080</p>{% endif %}
+{% if preview.percent %}<p>{{preview.percent}}% do aluguel original</p>{% endif %}
+<div class="occ-summary">
+<span>Aluguel original</span><strong>R$ {{preview.original|brl}}</strong>
+<span>Aluguel antes deste ajuste</span><strong>R$ {{preview.before|brl}}</strong>
+<span>Ajuste</span><strong>R$ {{preview.amount|brl}}</strong>
+<span>Aluguel ajustado</span><strong>R$ {{preview.after|brl}}</strong>
+<span>KM excedente (não alterado)</span><strong>R$ {{preview.excess|brl}}</strong>
+<span>Total da cobrança pendente</span><strong>R$ {{preview.total|brl}}</strong>{% if preview.owner_share is defined %}<span>Repasse estimado ({{preview.owner_pct}}%)</span><strong>R$ {{preview.owner_share|brl}}</strong>{% endif %}
+</div>
+<p>Competência {{preview.week}} · data da cobrança {{preview.billing_date}}. Em competência retroativa sem cobrança anterior, o valor-base é o cadastro atual; confira com o contrato original.</p>
+<form method="post" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="phase" value="confirm"><input type="hidden" name="token" value="{{token}}">
+<label>Comprovante opcional (PDF, JPEG, PNG até 10 MB; visível ao proprietário no repasse fechado)<input type="file" name="receipt" accept=".pdf,.png,.jpg,.jpeg"></label>
+<label><input required type="checkbox" name="confirmed" value="1"> Confirmo o critério acordado, os valores e que o ajuste ainda não foi registrado ou descontado em outro módulo.</label>
+<div class="occ-actions"><button>Confirmar ocorrência</button><a class="button secondary" href="{{url_for('rental_occurrences',cid=c.id,week=week)}}">Cancelar e recalcular</a></div>
+</form>
+{% endif %}
+</section>
+<section class="card"><h2>Histórico de ocorrências</h2>
+{% for r,calc in history %}
+<div class="occ-history"><strong>{{categories[r.category]}} · {{r.week.strftime('%d/%m/%Y')}}</strong><p>{{r.reference}} · {{r.description}}</p>
+{% if r.start_at %}<p>{{r.start_at.strftime('%d/%m/%Y %H:%M')}} a {{r.end_at.strftime('%d/%m/%Y %H:%M')}} · {{calc.minutes}} minutos</p>{% endif %}
+<p>Original R$ {{calc.original|brl}} · Ajuste R$ {{calc.amount|brl}} · Aluguel ajustado R$ {{calc.after|brl}}</p><small>Cobrança #{{r.audit_id}} · Registrado em {{r.created_at.strftime('%d/%m/%Y %H:%M')}} · Usuário #{{r.created_by}}</small>
+{% if r.receipt_key %}<p><a href="{{url_for('rental_occurrence_receipt',oid=r.id)}}">Baixar comprovante</a></p>{% endif %}
+</div>
+{% else %}<p>Nenhuma ocorrência registrada neste contrato.</p>{% endfor %}
+</section>
+{% endblock %}

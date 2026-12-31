@@ -115,6 +115,7 @@
         </details>
         {% else %}
           <form method="post" action="{{url_for('classificar_manutencao',id=x.id)}}"><input type="hidden" name="csrf" value="{{finance_csrf}}"><label>Responsabilidade financeira<select name="responsabilidade_financeira"><option value="">Não classificada</option>{% for k,v in [('proprietario','Proprietário pagou diretamente'),('adiantamento','Locadora adiantou (reembolso acordado)'),('locadora','Locadora assumiu o custo')] %}<option value="{{k}}" {% if x is defined and x.responsabilidade_financeira==k %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label><button type="submit">Salvar classificação</button></form>
+          {% if current_user.perfil=='admin' %}<a class="button secondary" href="{{url_for('rental_occurrence_index',maintenance_id=x.id)}}">Registrar abatimento por paralisação</a>{% endif %}
           <a class="button secondary" href="{{url_for('historico_veiculo',id=x.vehicle_id)}}">Ver histórico</a>
           <a class="button secondary" href="{{url_for('comprovantes_manutencao',maintenance_id=x.id)}}">Anexar comprovante</a>
         {% endif %}
