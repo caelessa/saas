@@ -8765,7 +8765,9 @@ def _settlement_balances(record):
  for payment in payments:
   paid_by_row[payment.snapshot_row_index]+=payment.amount
  limits={idx:min(balance,Decimal(row['net'])-paid_by_row[idx]) for idx,row in enumerate(rows)}
- return dict(rows=rows,total=total,gross=gross,payments=payments,paid=paid,balance=balance,limits=limits,
+ for idx,row in enumerate(rows):
+  row['overpaid']=str(max(Decimal('0'),paid_by_row[idx]-Decimal(row['net'])))
+ return dict(rows=rows,total=total,gross=gross,payments=payments,paid=paid,balance=balance,overpaid=max(-balance,Decimal('0')),limits=limits,
   paid_by_row=paid_by_row,adjustments=adjustments,downtime_checks=_downtime_records(record.tenant_id,settlement_id=record.id,investor_id=record.investor_id),revised=revised,adjustment_nonce=uuid.uuid4().hex,reversal_nonces={a.id:uuid.uuid4().hex for a in adjustments},
   debits=-sum((a.amount for a in adjustments if a.amount<0),Decimal('0')),
   credits=sum((a.amount for a in adjustments if a.amount>0),Decimal('0')))
@@ -8859,7 +8861,7 @@ def owner_settlements():
   flash('Repasse atualizado.','success'); return redirect(url_for('owner_settlements',week=week.isoformat()))
  selected=request.args.get('owner',type=int)
  status=request.args.get('status','all')
- if status not in ('all','pending','partial','paid'): abort(400)
+ if status not in ('all','pending','partial','paid','overpaid'): abort(400)
  if selected is not None and not any(i.id==selected for i in investors): abort(404)
  groups=[]
  pending_plans={}
@@ -8886,11 +8888,12 @@ def owner_settlements():
   if closed:
    rows=closed['rows']+[row for row in rows if row['items']]
    total+=closed['total']
-  state='paid' if closed and closed['balance']==0 and not sources and not issues else 'partial' if paid>0 else 'pending'
+  state='overpaid' if closed and closed['balance']<0 else 'paid' if closed and closed['balance']==0 and not sources and not issues else 'partial' if paid>0 else 'pending'
   if status!='all' and status!=state: continue
   received=sum((Decimal(r['received']) for r in rows),Decimal('0'))
-  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,state=state,closed=closed,history=history,can_close=bool(selectable) and period.end<=today,selectable=selectable,plans=pending_plans.get(i.id,[]),planned_delta=sum((p['delta'] for p in pending_plans.get(i.id,[])),Decimal('0'))))
+  groups.append(dict(investor=i,rows=rows,issues=issues,total=total,received=received,paid=paid,balance=total-paid,overpaid=closed['overpaid'] if closed else Decimal('0'),state=state,closed=closed,history=history,can_close=bool(selectable) and period.end<=today,selectable=selectable,plans=pending_plans.get(i.id,[]),planned_delta=sum((p['delta'] for p in pending_plans.get(i.id,[])),Decimal('0'))))
  totals={k:sum((g[k] for g in groups),Decimal('0')) for k in ('received','total','paid','balance','planned_delta')}
+ totals['overpaid']=sum((g['overpaid'] for g in groups),Decimal('0'))
  return render_template('owner_settlements.html',groups=groups,week=week,reference=reference,period=period,csrf=_settlement_csrf(),investors=investors,selected=selected,status=status,totals=totals,future=future,categories=_SETTLEMENT_ADJUSTMENT_CATEGORIES)
 
 def _adjustment_text(field,limit):
@@ -8917,6 +8920,7 @@ def owner_settlement_adjust(sid):
  if rev:
   old=OwnerSettlementAdjustment.query.filter_by(tenant_id=t,settlement_id=sid,id=request.form.get('reversal',type=int)).first_or_404()
   if (old.origin_key or '').startswith('RECT:'): abort(409,'Retifique a cobrança de origem; não estorne isoladamente.')
+  if (old.origin_key or '').startswith('DOWN:'): abort(409,'Cancele a ocorrência de paralisação de origem para estornar o ajuste vinculado.')
   if old.reversal_of or old.id in h['revised']: abort(409,'Já estornado.')
   idx=old.snapshot_row_index; amount=-old.amount; category=old.category; responsibility=old.responsibility
   ref=old.reference; origin=None; fine_id=old.fine_id; contract_id=old.contract_id; effective=today; reversal=old.id
@@ -8933,6 +8937,8 @@ def owner_settlement_adjust(sid):
   if kind=='debit': amount=-amount
   category=request.form.get('category')
   if category not in _SETTLEMENT_ADJUSTMENT_CATEGORIES: abort(400)
+  if category in ('aluguel','manutencao','outro') and any((adj.origin_key or '').startswith('DOWN:') and adj.id not in h['revised'] and h['rows'][adj.snapshot_row_index]['vehicle_id']==h['rows'][idx]['vehicle_id'] for adj in h['adjustments']):
+   abort(409,'Já existe ajuste de paralisação para este veículo no fechamento. Confira e cancele na origem antes de lançar outro ajuste relacionado.')
   if category=='aluguel' and (h['rows'][idx].get('corrections') or any(item.get('corrections') for item in h['rows'][idx]['items'])): abort(409,'Já existe retificação de aluguel nesta linha. Corrija na cobrança de origem, sem duplicar o repasse.')
   responsibility=request.form.get('responsibility')
   if responsibility not in ('proprietario','locadora') or (amount<0 and responsibility!='proprietario'): abort(400,'Desconto exige responsabilidade do proprietário.')
@@ -9023,7 +9029,7 @@ def _settlement_pdf(t,sid,investor=None):
  line('Frota Fácil — Demonstrativo de repasse','Title')
  line(i.nome+' | '+period.start.strftime('%d/%m/%Y')+' a '+period.last_day.strftime('%d/%m/%Y'))
  line('Bruto '+money(h['gross'])+' | Descontos '+money(h['debits'])+' | Créditos '+money(h['credits']))
- line('Líquido '+money(h['total'])+' | Transferido '+money(h['paid'])+' | Saldo '+money(h['balance']))
+ line('Líquido '+money(h['total'])+' | Transferido '+money(h['paid'])+(' | Pago a maior '+money(h['overpaid']) if h['overpaid'] else ' | Saldo '+money(h['balance'])))
  line('Veículos','Heading2')
  for r in h['rows']: line(r['plate']+(' — '+r['model']+(' (cadastro atual)' if r.get('model_current') else '') if r.get('model') else ' — Modelo não informado')+' | Recebido '+money(r['received'])+' | Bruto '+money(r['share'])+' | Líquido '+money(r['net']))
  line('Ocorrências contratuais incluídas no aluguel recebido','Heading2')
@@ -9040,7 +9046,7 @@ def _settlement_pdf(t,sid,investor=None):
   line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | {a.effective_date:%d/%m/%Y} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
  if not h['adjustments']: line('Sem ajustes.')
  if h['downtime_checks']:
-  line('Conferências de paralisação pós-repasse (informativas)','Heading2')
+  line('Conferências de paralisação pós-repasse','Heading2')
   for d in h['downtime_checks']:
    r=d['record'];line(f"{r.plate} | {r.occurred_on:%d/%m/%Y} | "+_downtime_summary(d)+(' | Comprovante anexado' if r.receipt_key else ''))
  line('Transferências registradas','Heading2')
@@ -9399,6 +9405,8 @@ def _correction_context(t,a,new_base):
   idx,item=matches[0]
   if 'pct' not in item: abort(409,'Percentual histórico ausente.')
   pct=Decimal(str(item['pct']))
+  if any((adj.origin_key or '').startswith('DOWN:') and adj.id not in h['revised'] and h['rows'][adj.snapshot_row_index]['vehicle_id']==h['rows'][idx]['vehicle_id'] for adj in h['adjustments']):
+   abort(409,'Já existe ajuste de paralisação neste veículo. Cancele na origem antes de retificar, para evitar duplicidade.')
   # Evita duplicar correção manual de aluguel já lançada no mesmo veículo.
   if any(adj.snapshot_row_index==idx and adj.category=='aluguel' and not adj.reversal_of and adj.id not in h['revised'] and not (adj.origin_key or '').startswith('RECT:') for adj in h['adjustments']):
    abort(409,'Já existe ajuste manual de aluguel neste veículo e período. Confira e regularize antes de retificar.')
@@ -9493,7 +9501,7 @@ def billing_correction(aid):
  except (NotFound, Conflict): pass
  return render_template('billing_correction.html',a=a,csrf=_settlement_csrf(),history=history,pending=pending,preview=preview,token=token,blocked=blocked,hours_context=hours_context)
 
-# Conferência de paralisação pós-repasse: estritamente informativa, sem movimentação.
+# Conferência de paralisação pós-repasse: estimativa independente, ajuste opcional explícito.
 @app.get('/repasses/conferir-horas')
 @login_required
 def settlement_hours_index():
@@ -9521,7 +9529,7 @@ def settlement_hours_index():
   if a and x: rows.append((a,x))
  return render_template('settlement_hours_index.html',rows=rows,maintenance=m)
 
-# Registro retrospectivo independente: nunca integra os cálculos do livro financeiro.
+# Registro retrospectivo; ajuste explícito vinculado ao livro financeiro por DOWN:<id>.
 class SettlementDowntimeCheck(db.Model):
  __tablename__='settlement_downtime_check'
  id=db.Column(db.Integer,primary_key=True)
@@ -9559,11 +9567,17 @@ def _downtime_records(t,**filters):
   OwnerSettlement.tenant_id==SettlementDowntimeCheck.tenant_id,
   OwnerSettlement.investor_id==SettlementDowntimeCheck.investor_id)).filter(SettlementDowntimeCheck.tenant_id==t)
  for key,value in filters.items(): q=q.filter(getattr(SettlementDowntimeCheck,key)==value)
- return [dict(record=r,calc=json.loads(r.calculation)) for r in q.order_by(SettlementDowntimeCheck.occurred_on.desc(),SettlementDowntimeCheck.id.desc()).all()]
+ records=q.order_by(SettlementDowntimeCheck.occurred_on.desc(),SettlementDowntimeCheck.id.desc()).all()
+ origins=['DOWN:'+str(r.id) for r in records]
+ adjustments={a.origin_key:a for a in OwnerSettlementAdjustment.query.filter(OwnerSettlementAdjustment.tenant_id==t,OwnerSettlementAdjustment.origin_key.in_(origins)).all()} if origins else {}
+ return [dict(record=r,calc=json.loads(r.calculation),adjustment=adjustments.get('DOWN:'+str(r.id))) for r in records]
 
 def _downtime_summary(d):
  r,p=d['record'],d['calc']
- text=f"Conferência informativa — {'Cancelada' if r.cancelled_at else 'Registrada'} · {r.description} · Aluguel semanal R$ {brl(p['weekly'])} · Participação {p['pct']}% · Repasse previsto R$ {brl(p['expected'])} · Repasse informado R$ {brl(p['paid'])} · Diferença R$ {brl(p['difference'])} · Tempo estimado {p['hours']}h{p['remaining_minutes']:02d}min. Não altera valores financeiros."
+ text=f"Conferência de paralisação — {'Cancelada' if r.cancelled_at else 'Registrada'} · {r.description} · Aluguel semanal R$ {brl(p['weekly'])} · Participação {p['pct']}% · Repasse previsto R$ {brl(p['expected'])} · Repasse informado R$ {brl(p['paid'])} · Diferença R$ {brl(p['difference'])} · Tempo estimado {p['hours']}h{p['remaining_minutes']:02d}min."
+ if d.get('adjustment'):
+  text+=f" Desconto no repasse R$ {brl(-d['adjustment'].amount)} (ajuste #{d['adjustment'].id})"+(" — estornado." if r.cancelled_at else ".")
+ else: text+=" Registro informativo, sem efeito financeiro."
  if r.cancelled_at: text+=' Cancelamento: '+r.cancellation_reason
  return text
 
@@ -9576,6 +9590,58 @@ def _downtime_binding(t,context):
 def _downtime_preview(t,context,result):
  if not result or Decimal(result['difference'])<=0 or context['active_check']: return ''
  return _downtime_serializer().dumps(dict(_downtime_binding(t,context),calc=result))
+
+def _downtime_apply_adjustment(t,r,context):
+ # A transação chamadora detém lock do tenant. O valor informado nunca é
+ # tratado como recebimento bruto nem modifica uma transferência anterior.
+ a,x=context['a'],context['x']
+ h=_settlement_balances(x)
+ idx=context['row_index']; row=h['rows'][idx]; item=context['item']
+ if r.cancelled_at or (r.audit_id,r.source_id,r.settlement_id,r.investor_id,r.vehicle_id)!=(a.id,context['source_id'],x.id,x.investor_id,context['vehicle_id']):
+  abort(409,'Vínculo histórico alterado; refaça a conferência.')
+ origin='DOWN:'+str(r.id)
+ if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,origin_key=origin).first():
+  abort(409,'Ajuste da ocorrência já registrado.')
+ if not _billing_processing_enabled(t): abort(409,'Processamento de cobranças desabilitado.')
+ if len(_auditorias_semana_contrato(t,a.contract_id,a.billing_date))!=1:
+  abort(409,'Competência com duplicidade; confira a cobrança.')
+ # Não deduzir novamente uma diferença já embutida no aluguel recebido,
+ # retificada ou lançada manualmente. Casos ambíguos ficam informativos.
+ if item.get('occurrences') or item.get('corrections') or BillingCorrection.query.filter(BillingCorrection.tenant_id==t,BillingCorrection.audit_id==a.id,BillingCorrection.status.in_(['PENDENTE','CONFIRMADA'])).first():
+  abort(409,'Aluguel já ajustado ou com retificação pendente; confira antes de aplicar.')
+ if any(not adj.reversal_of and adj.id not in h['revised'] and adj.category in ('aluguel','manutencao','outro') and h['rows'][adj.snapshot_row_index]['vehicle_id']==r.vehicle_id for adj in h['adjustments']):
+  abort(409,'Já há ajuste de aluguel/manutenção neste veículo e período. Confira para não duplicar.')
+ p=json.loads(r.calculation)
+ from services.rental_occurrences import estimate_from_paid_share
+ try: calc=estimate_from_paid_share(p['weekly'],context['pct'],p['paid'])
+ except (ArithmeticError,ValueError,TypeError,KeyError): abort(409,'Estimativa inválida.')
+ base=_settlement_money(a.base_amount)
+ excess=_settlement_money(a.excess_amount or 0)
+ delta=Decimal(calc['difference'])
+ if p!=calc or Decimal(calc['weekly'])!=base or base+excess!=a.total_amount or Decimal(item['amount'])!=a.total_amount or Decimal(item['share'])!=_settlement_money(a.total_amount*Decimal(context['pct'])/100) or delta<=0:
+  abort(409,'Base original não coincide com a cobrança congelada. Confira o aluguel e use somente registro informativo se necessário.')
+ if Decimal(row['net'])<delta or h['total']<delta:
+  abort(409,'Desconto excede o valor devido; confira o fechamento.')
+ # Exceção restrita: a diferença documentada pode resultar em pago a maior.
+ # Saldo negativo não gera transferência, compensação ou reembolso automático.
+ db.session.add(OwnerSettlementAdjustment(tenant_id=t,settlement_id=x.id,snapshot_row_index=idx,amount=-delta,
+   category='manutencao',responsibility='proprietario',description=f'Paralisação #{r.id}: repasse líquido previsto R$ {brl(calc["expected"])} → R$ {brl(calc["paid"])}. '+r.description[:340],
+   reference=f'Paralisação #{r.id} / cobrança #{a.id}',origin_key=origin,contract_id=a.contract_id,effective_date=r.occurred_on,
+   created_at=agora_sao_paulo_naive(),created_by=current_user.id,nonce=uuid.uuid4().hex))
+
+@app.post('/repasses/conferir-horas/ocorrencias/<int:oid>/aplicar')
+@login_required
+def settlement_downtime_apply(oid):
+ if current_user.perfil!='admin' or request.form.get('csrf')!=_settlement_csrf(): abort(403)
+ t=tid()
+ Tenant.query.filter_by(id=t).with_for_update().first_or_404()
+ r=SettlementDowntimeCheck.query.filter_by(tenant_id=t,id=oid).first_or_404()
+ if request.form.get('financial_confirmed')!='1': abort(400,'Confirme a responsabilidade e que o desconto não foi lançado antes.')
+ context=_settlement_hours_context(t,r.audit_id)
+ _downtime_apply_adjustment(t,r,context)
+ db.session.commit()
+ flash('Ajuste financeiro aplicado à ocorrência. Transferências originais preservadas.','success')
+ return redirect(url_for('billing_correction' if request.form.get('inline')=='1' else 'settlement_hours',aid=r.audit_id))
 
 @app.post('/repasses/conferir-horas/<int:aid>/salvar')
 @login_required
@@ -9608,10 +9674,13 @@ def settlement_downtime_save(aid):
   storage.upload(BytesIO(data),key,'application/octet-stream')
  try:
   a,x=context['a'],context['x']
-  db.session.add(SettlementDowntimeCheck(tenant_id=t,audit_id=aid,active_audit_id=aid,source_id=context['source_id'],
+  r=SettlementDowntimeCheck(tenant_id=t,audit_id=aid,active_audit_id=aid,source_id=context['source_id'],
     settlement_id=x.id,investor_id=x.investor_id,contract_id=a.contract_id,vehicle_id=context['vehicle_id'],plate=a.plate,
     occurred_on=occurred,description=reason,calculation=json.dumps(calc),receipt_name=name,receipt_key=key,
-    created_by=current_user.id,created_at=agora_sao_paulo_naive()))
+    created_by=current_user.id,created_at=agora_sao_paulo_naive())
+  db.session.add(r);db.session.flush()
+  apply_financial=request.form.get('financial_confirmed')=='1'
+  if apply_financial: _downtime_apply_adjustment(t,r,context)
   db.session.commit()
  except Exception:
   db.session.rollback()
@@ -9619,7 +9688,7 @@ def settlement_downtime_save(aid):
    try: storage.delete(key)
    except Exception: pass
   raise
- flash('Ocorrência de paralisação salva no histórico, sem alteração financeira.','success')
+ flash('Ocorrência salva e ajuste financeiro aplicado. Transferências originais preservadas.' if apply_financial else 'Ocorrência de paralisação salva no histórico, sem alteração financeira.','success')
  return redirect(url_for('billing_correction' if request.form.get('inline')=='1' else 'settlement_hours',aid=aid))
 
 @app.post('/repasses/conferir-horas/ocorrencias/<int:oid>/cancelar')
@@ -9631,6 +9700,10 @@ def settlement_downtime_cancel(oid):
  r=SettlementDowntimeCheck.query.filter_by(tenant_id=t,id=oid).first_or_404()
  if r.cancelled_at: abort(409,'Ocorrência já cancelada.')
  r.cancellation_reason=_adjustment_text('reason',500)
+ adj=OwnerSettlementAdjustment.query.filter_by(tenant_id=t,settlement_id=r.settlement_id,origin_key='DOWN:'+str(r.id)).first()
+ if adj:
+  if OwnerSettlementAdjustment.query.filter_by(tenant_id=t,reversal_of=adj.id).first(): abort(409,'Ajuste já estornado; confira histórico.')
+  db.session.add(OwnerSettlementAdjustment(tenant_id=t,settlement_id=r.settlement_id,snapshot_row_index=adj.snapshot_row_index,amount=-adj.amount,category=adj.category,responsibility=adj.responsibility,description='Cancelamento da paralisação: '+r.cancellation_reason[:460],reference=adj.reference,contract_id=r.contract_id,effective_date=agora_sao_paulo_naive().date(),created_at=agora_sao_paulo_naive(),created_by=current_user.id,reversal_of=adj.id,nonce=uuid.uuid4().hex))
  r.cancelled_at=agora_sao_paulo_naive();r.cancelled_by=current_user.id;r.active_audit_id=None
  db.session.commit()
  flash('Ocorrência cancelada; histórico preservado.','success')
@@ -9681,7 +9754,7 @@ def _settlement_hours_context(t,aid):
  return dict(a=a,x=x,row=row,pct=pct,weekly=suggested,paid='',result=None,error=None,
   csrf=_settlement_csrf(),recorded=h['paid_by_row'][idx],general=h['paid_by_row'][None],multiple=len(row['items'])>1,
   original=original,period=settlement_period(x.week,_settlement_calendars(t)),
-  source_id=src.id,vehicle_id=c.vehicle_id,downtime_checks=checks,active_check=active,
+  source_id=src.id,vehicle_id=c.vehicle_id,row_index=idx,item=item,downtime_checks=checks,active_check=active,
   billing_start=start,billing_end=start+timedelta(days=6),save_token='',
   check_generation=max((d['record'].id for d in checks),default=0))
 

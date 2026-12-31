@@ -1,16 +1,21 @@
 {% if downtime_checks %}
 <div style="margin:12px 0">
 <h3>Conferências de paralisação pós-repasse</h3>
-<p><small>Registros informativos; não alteram valores financeiros nem comprovam a duração real na oficina.</small></p>
+<p><small>O tempo estimado não comprova a duração real na oficina. Somente ajustes financeiros confirmados alteram o repasse devido.</small></p>
 {% for d in downtime_checks %}{% set r=d.record %}{% set p=d.calc %}
 <div style="border-bottom:1px solid #dce2e9;padding:10px 0">
 <strong>{{r.plate}} · {{r.occurred_on.strftime('%d/%m/%Y')}} · {{'Cancelada' if r.cancelled_at else 'Registrada'}}</strong>
 <p>{{r.description}}</p>
 <p>Aluguel semanal R$ {{p.weekly|brl}} · Participação {{p.pct}}% · Previsto R$ {{p.expected|brl}} · Informado R$ {{p.paid|brl}} · Diferença R$ {{p.difference|brl}} · <strong>Tempo estimado {{p.hours}}h{{'%02d'|format(p.remaining_minutes)}}min</strong></p>
+{% if d.adjustment %}<p><strong>{{'Ajuste estornado' if r.cancelled_at else 'Ajuste financeiro aplicado'}}: R$ {{d.adjustment.amount|abs|brl}} · ajuste #{{d.adjustment.id}}</strong></p>{% else %}<p>Registro informativo — sem ajuste financeiro.</p>{% endif %}
 {% if r.receipt_key %}{% if portal %}<a href="{{url_for('settlement_downtime_receipt_portal',oid=r.id)}}">Baixar comprovante</a>{% elif current_user.perfil=='admin' %}<a href="{{url_for('settlement_downtime_receipt',oid=r.id)}}">Baixar comprovante</a>{% endif %}{% endif %}
 {% if r.cancelled_at %}<p>Cancelamento: {{r.cancellation_reason}} · {{r.cancelled_at|sp_datetime}}</p>{% endif %}
 {% if allow_cancel and not r.cancelled_at %}
-<details><summary>Cancelar registro informativo</summary>
+{% if not d.adjustment %}<form action="{{url_for('settlement_downtime_apply',oid=r.id)}}" method="post" style="margin:12px 0">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="inline" value="{{'1' if inline else '0'}}">
+<label style="display:block"><input type="checkbox" name="financial_confirmed" value="1" required> Confirmo o desconto de R$ {{p.difference|brl}} no repasse, a responsabilidade do proprietário e a ausência de duplicidade. O valor recebido e as transferências permanecem inalterados; pode haver valor pago a maior.</label><button type="submit">Aplicar ajuste financeiro</button>
+</form>{% endif %}
+<details><summary>{{'Cancelar ocorrência e estornar ajuste' if d.adjustment else 'Cancelar registro informativo'}}</summary>
 <form action="{{url_for('settlement_downtime_cancel',oid=r.id)}}" method="post">
 <input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="inline" value="{{'1' if inline else '0'}}">
 <label>Motivo do cancelamento<input name="reason" maxlength="500" required></label>
