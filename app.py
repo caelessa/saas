@@ -4088,8 +4088,8 @@ def _help_read_static(filename):
 
 def _help_sections(knowledge):
  return {
-  name:f'[{name}]\n{body}' for name,body in
-  re.findall(r'^\[([^\]\r\n]+)\][ \t]*\r?\n([^\r\n]+(?:\r?\n[^\r\n]+)*)',knowledge,flags=re.M)
+  name:f'[{name}]\n{body.strip()}' for name,body in
+  re.findall(r'^\[([^\]\r\n]+)\][ \t]*\r?\n(.*?)(?=^\[[^\]\r\n]+\][ \t]*\r?$|\Z)',knowledge,flags=re.M|re.S)
  }
 
 
@@ -4103,11 +4103,33 @@ def _help_topic(question,sections):
   if specific_topic:
    return specific_topic
  question_terms=_help_terms(question)
+ # Fase do financeiro importa mais que coincidência de palavras. Não confundir
+ # uma ocorrência posterior à baixa com o registro de uma transferência.
+ normalized=''.join(c for c in unicodedata.normalize('NFKD',question.lower()) if not unicodedata.combining(c))
+ post=bool(re.search(r'\b(apos|depois|ja|pago|paga|pagos|pagas|realizado|realizada|fechado|fechada|feito|feita|efetuado|efetuada|anterior)\b',normalized))
+ occurrence_core=bool(re.search(r'\b(ocorrenc\w*|paralis\w*|parad[oa]s?)\b',normalized))
+ correction=bool(re.search(r'\b(corrig\w*|retific\w*|revis\w*|ajust\w*|cancel\w*|estorn\w*|descont\w*|credit\w*)\b',normalized))
+ repasse='repass' in question_terms
+ occurrence=occurrence_core or (repasse and post and bool(re.search(r'\b(manutenc\w*|horas?)\b',normalized)))
+ pre=bool(re.search(r'\bantes\b|\bainda nao\b|\bnao (?:foi )?(?:pag[oa]|realizad[oa]|efetuad[oa]|fechad[oa])\b',normalized))
+ gross='bruto' in question_terms or 'motorista' in question_terms and 'recebido' in question_terms
+ other_charge=bool(question_terms&{'multa','caucao','manutenc'}) and 'aluguel' not in question_terms
+ if gross and correction and not other_charge and bool(question_terms&{'aluguel','cobr','motorista','recebido','baixa','repass'}) and 'RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO' in sections:
+  return 'RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO'
+ if occurrence and pre and 'OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL' in sections:
+  return 'OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL'
+ if occurrence and (repasse or (post and bool(question_terms&{'pag','cobr','aluguel','proprietario'}))) and 'OCORRÊNCIAS APÓS REPASSE REALIZADO' in sections:
+  return 'OCORRÊNCIAS APÓS REPASSE REALIZADO'
+ if repasse and post and correction and not pre and not question_terms&{'indevido','errado','credito','desconto','estorno'} and 'OCORRÊNCIAS APÓS REPASSE REALIZADO' in sections:
+  return 'OCORRÊNCIAS APÓS REPASSE REALIZADO'
+ if repasse and 'pag' in question_terms and not (occurrence or correction) and not question_terms&{'pdf','demonstrativo','comprovant','versao'} and 'REPASSES SEMANAIS E DATAVIZ' in sections:
+  return 'REPASSES SEMANAIS E DATAVIZ'
  metadata={}
  frequencies=Counter()
  for name,section in sections.items():
   title=_help_terms(name)
-  intent_line=section.splitlines()[1].partition(':')[2]
+  first_line=section.splitlines()[1] if len(section.splitlines())>1 else ''
+  intent_line=first_line.partition(':')[2] if first_line.startswith(('Intenções:', 'Perguntas:')) else ''
   aliases=[terms for alias in intent_line.split(',') if (terms:=_help_terms(alias))]
   vocabulary=title.union(*aliases)
   metadata[name]=(title,aliases,vocabulary)
@@ -4118,6 +4140,10 @@ def _help_topic(question,sections):
 
  candidates=[]
  for name,(title,aliases,vocabulary) in metadata.items():
+  if name=='OCORRÊNCIAS APÓS REPASSE REALIZADO' and not (occurrence or (repasse and correction)):
+   continue
+  if name=='RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO' and (other_charge or not question_terms&{'aluguel','cobr','motorista','recebido','baixa','repass','competencia'}):
+   continue
   matched=question_terms&vocabulary
   if not matched-_HELP_ACTIONS:
    continue
