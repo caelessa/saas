@@ -27,7 +27,13 @@
     <p class="muted"><strong>Competência anterior:</strong> cobranças existentes mantêm o valor original. Se não havia cobrança, será sugerido somente o aluguel cadastrado no contrato, sem recalcular KM excedente de semanas passadas. Confira os valores reais antes de confirmar. A data efetiva do recebimento será informada na confirmação.</p>
   {% endif %}
   {% if manual.bloqueadas %}
-    <p class="muted">{{manual.bloqueadas}} contrato(s) exigem conferência individual no histórico (por exemplo, cobrança duplicada, vínculo ou valor inválido).</p>
+    <details>
+      <summary>{{manual.bloqueadas}} contrato(s) não elegível(is) nesta competência — ver motivos</summary>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Contrato</th><th>Placa</th><th>Motivo</th></tr></thead>
+        <tbody>{% for item in manual.motivos_bloqueio %}<tr><td>{{item.numero}}</td><td>{{item.placa}}</td><td>{{item.motivo}}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </details>
   {% endif %}
   {% if manual.rows %}
     <form method="post" action="{{url_for('baixa_manual_lote')}}" id="manual-billing-form">

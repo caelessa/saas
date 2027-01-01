@@ -1,6 +1,7 @@
 """Technical evidence export; canonical signed PDFs are never modified."""
 from html import escape
 from io import BytesIO
+from datetime import date
 import hashlib
 import hmac
 import re
@@ -18,11 +19,20 @@ class EvidenceExportError(ValueError):
     pass
 
 
+def _registered_date(value):
+    try:
+        return date.fromisoformat(value).strftime("%d/%m/%Y")
+    except (TypeError, ValueError):
+        return None
+
+
 def signature_evidence_fields(contract, signature):
     # Use the captured signature record, not mutable driver profile fields.
     dt = signature.assinado_em
     return [
         ("Contrato", contract.numero_contrato),
+        ("Início da vigência (cadastro atual do contrato)", _registered_date(contract.data_inicio)),
+        ("Término da vigência (cadastro atual do contrato)", _registered_date(contract.data_fim)),
         ("Signatário registrado", signature.signatario_nome),
         ("CPF confirmado", signature.cpf_confirmado),
         ("Data e hora registradas", dt.strftime("%d/%m/%Y %H:%M:%S") + " (horário local registrado; fuso não persistido)" if dt else None),
@@ -55,7 +65,7 @@ def render_signature_evidence(contract, signature, verification_url, *, combined
     for name, text in signature_evidence_fields(contract, signature):
         story.extend([Paragraph(escape(name), label), Paragraph(value(text), normal)])
     story.append(Spacer(1, 2*mm))
-    story.append(Paragraph("O fluxo atual registra a hora local de America/Sao_Paulo, sem gravar o fuso separadamente. O IP e o User-Agent são evidências técnicas registradas; não identificam inequivocamente o aparelho ou a pessoa. Os hashes referem-se aos arquivos indicados, não a este certificado. Não é um certificado ICP-Brasil.", small))
+    story.append(Paragraph("As datas de vigência acima são dados cadastrais de consulta; não substituem nem retificam o PDF assinado. O fluxo atual registra a hora local de America/Sao_Paulo, sem gravar o fuso separadamente. O IP e o User-Agent são evidências técnicas registradas; não identificam inequivocamente o aparelho ou a pessoa. Os hashes referem-se aos arquivos indicados, não a este certificado. Não é um certificado ICP-Brasil.", small))
     if combined:
         story.append(Paragraph("Cópia de consulta: reúne uma cópia do PDF assinado e este certificado. O arquivo canônico permanece preservado; o hash do PDF armazenado não corresponde ao hash deste arquivo combinado.", small))
     if verification_url:

@@ -18,7 +18,7 @@ from werkzeug.utils import secure_filename
 from werkzeug.datastructures import FileStorage
 from services.document_reader import extract_text, parse_cnh, parse_crlv
 from services.storage_service import StorageService, StorageNotFoundError
-from services.contract_service import gerar_numero_contrato, registrar_evento_contrato
+from services.contract_service import gerar_numero_contrato, registrar_evento_contrato, preencher_texto_contrato, datas_vigencia_contrato
 from services.contract_state_service import ContractStateService, ContractStateError
 from services.vehicle_state_service import VehicleStateService, VehicleStateError
 from services.pdf_service import gerar_pdf_contrato, gerar_pdf_historico_veiculo
@@ -5208,9 +5208,12 @@ def contratos():
   data_inicio=request.form.get('data_inicio','')
   data_fim=request.form.get('data_fim','')
   try:
-   prazo_dias=(datetime.strptime(data_fim,'%Y-%m-%d')-datetime.strptime(data_inicio,'%Y-%m-%d')).days
-  except Exception:
-   prazo_dias=90
+   inicio_vigencia,fim_vigencia=datas_vigencia_contrato(data_inicio,data_fim)
+   prazo_dias=(fim_vigencia-inicio_vigencia).days
+   data_inicio,data_fim=inicio_vigencia.isoformat(),fim_vigencia.isoformat()
+  except (ValueError,TypeError):
+   flash('Informe datas válidas de início e término, com término igual ou posterior ao início.','danger')
+   return redirect(url_for('contratos'))
   proprietario_nome=v.proprietario_legal or (v.investor.nome if v.investor else 'A preencher')
   proprietario_documento=v.cpf_cnpj_proprietario or (v.investor.cpf_cnpj if v.investor else 'A preencher')
   valor_locacao=request.form.get('valor_locacao') or 0
@@ -5232,7 +5235,7 @@ def contratos():
    'multa_atraso_percentual':request.form.get('multa_atraso_percentual') or '6','juros_mes_percentual':request.form.get('juros_mes_percentual') or '1','indice_correcao':request.form.get('indice_correcao') or 'IGPM',
    'prazo_bloqueio_horas':request.form.get('prazo_bloqueio_horas') or '48','multa_diaria':moeda_br(request.form.get('multa_diaria') or 500),'taxa_adm_multas_percentual':request.form.get('taxa_adm_multas_percentual') or '20',
    'data_inicio_formatada':data_br(data_inicio),'hora_inicio':request.form.get('hora_inicio') or '09:00','data_fim_formatada':data_br(data_fim),'prazo_dias':prazo_dias,
-   'cidade_assinatura':request.form.get('cidade_assinatura') or 'Carapicuíba/SP','data_assinatura_formatada':data_br(data_inicio),
+   'cidade_assinatura':request.form.get('cidade_assinatura') or 'Carapicuíba/SP','data_assinatura_formatada':'data registrada no ato da assinatura',
    'data_atual':datetime.now(_tenant_zone(tid())).strftime('%d/%m/%Y'),
   }
   # Regra operacional: um veículo só pode ter um contrato vigente por vez.
@@ -5242,9 +5245,7 @@ def contratos():
    return redirect(url_for('contratos'))
   # O número definitivo depende do ID; primeiro preservamos um marcador no texto.
   repl['numero_contrato']='{{numero_contrato}}'
-  texto_final=t.conteudo or ''
-  for key,value in repl.items():
-   texto_final=texto_final.replace('{{'+key+'}}',str(value))
+  texto_final=preencher_texto_contrato(t.conteudo or '',repl,inicio_vigencia,fim_vigencia)
   c=Contract(
    tenant_id=tid(),driver_id=d.id,vehicle_id=v.id,template_id=t.id,template_nome=t.nome,template_versao=t.versao or 1,
    data_inicio=data_inicio,hora_inicio=repl['hora_inicio'],data_fim=data_fim,periodicidade=periodicidade,dia_vencimento=repl['dia_vencimento'],km_inicial=v.km_atual or 0,
@@ -7829,8 +7830,9 @@ def _baixa_manual_referencia_historica(c,inicio,fim):
   c_fim=date.fromisoformat(c.data_fim) if c.data_fim else date.max
  except (ValueError,TypeError):
   return None
- if c.assinado_em:
-  c_ini=max(c_ini,c.assinado_em.date())
+ # Contratos importados podem ter vigência anterior à assinatura/ativação.
+ # A baixa retroativa exige confirmação explícita do recebimento; não altera
+ # o instante real da assinatura nem cria cobrança automaticamente.
  if c.status in ('Encerrado','Finalizado'):
   ev=ContractEvent.query.filter(ContractEvent.tenant_id==c.tenant_id,
    ContractEvent.contract_id==c.id,ContractEvent.status_novo.in_(['Encerrado','Finalizado']),
@@ -7871,6 +7873,15 @@ def _baixa_manual_candidata(c, proprietarios, auditorias, fechada, info=None, in
   ref=_baixa_manual_referencia_historica(c,inicio,fim)
   if ref is None:
    return None,'Vigência histórica não comprovada nesta semana.'
+  if c.assinado_em and ref<c.assinado_em.date():
+   # Uma vigência cadastrada retroativamente não deve sobrepor outro vínculo
+   # conhecido do mesmo veículo. Data de assinatura não é data de locação.
+   sobreposicao=Contract.query.filter(Contract.tenant_id==c.tenant_id,
+    Contract.vehicle_id==c.vehicle_id,Contract.id!=c.id,
+    Contract.status.in_(['Assinado','Ativo','Encerrado','Finalizado'])).all()
+   for outro in sobreposicao:
+    if _baixa_manual_referencia_historica(outro,ref,ref) is not None:
+     return None,'Outro contrato do veículo estava vigente na data da cobrança; confira o histórico.'
   # Não aplicar leituras atuais a uma competência passada sem auditoria.
   # O valor contratual cadastrado é exibido para conferência explícita.
   valor=Decimal(str(c.valor_locacao or 0))
@@ -7932,7 +7943,7 @@ def _baixa_manual_contexto(items):
     OwnerSettlementSource.tenant_id==t,OwnerSettlementSource.contract_id.in_(ids),
     OwnerSettlementSource.billing_date>=inicio,OwnerSettlementSource.billing_date<=fim).all()}
  rows=[]
- bloqueadas=0
+ bloqueadas=[]
  for item in items:
   c=item['contract']
   if not c.vehicle or not _baixa_manual_matches(filtro,c.vehicle.investor_id):
@@ -7941,7 +7952,7 @@ def _baixa_manual_contexto(items):
   if row:
    rows.append(row)
   elif reason!='Competência já paga.':
-   bloqueadas+=1
+   bloqueadas.append(dict(numero=c.numero_contrato or str(c.id),placa=c.vehicle.placa or '—',motivo=reason))
  # Mantém primeiro as cobranças existentes, depois as que ainda não foram criadas.
  rows.sort(key=lambda r:(r['audit'] is None,-r['contract'].id))
  limite=BAIXA_MANUAL_LOTE_LIMITE
@@ -7951,7 +7962,7 @@ def _baixa_manual_contexto(items):
  for row in visiveis:
   row['token']=_baixa_manual_token(row,inicio)
  return dict(proprietarios=proprietarios,filtro=filtro,inicio=inicio,fim=fim,rows=visiveis,
-  quantidade=len(rows),bloqueadas=bloqueadas,pagina=pagina,paginas=paginas,limite=limite,atual=atual,retro=retro,hoje=datetime.now(_tenant_zone(t)).date(),anterior=inicio-timedelta(days=7),csrf=_settlement_csrf())
+  quantidade=len(rows),bloqueadas=len(bloqueadas),motivos_bloqueio=bloqueadas,pagina=pagina,paginas=paginas,limite=limite,atual=atual,retro=retro,hoje=datetime.now(_tenant_zone(t)).date(),anterior=inicio-timedelta(days=7),csrf=_settlement_csrf())
 
 def _baixa_manual_revalidar(t, payload, nomes, filtro, inicio, fim, bloquear=False):
  # O mesmo bloqueio do contrato é usado pela automação de cobranças e pela baixa individual.
@@ -8002,6 +8013,8 @@ def _baixa_manual_gravar(row, hoje, user_id):
  audit.payment_notes='Pagamento confirmado manualmente pela locadora, sem comprovante obrigatório no Frota Fácil.'
  if row.get('retro'):
   audit.payment_notes+=' Competência retroativa; '+('valor original preservado.' if row['audit'] else 'valor-base contratual conferido; sem recálculo de KM.')
+  if c.assinado_em and audit.billing_date<c.assinado_em.date():
+   audit.payment_notes+=' Vigência anterior à assinatura/ativação; recebimento declarado pela locadora.'
  if recebido and recebido!=registrado_em.date():
   audit.payment_notes+=' Data efetiva informada pela locadora; horário não informado.'
  audit.closed_at=registrado_em

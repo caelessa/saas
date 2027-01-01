@@ -63,11 +63,12 @@ def gerar_pdf_contrato(numero_contrato: str, texto: str, codigo_publico: str | N
     if assinatura:
         story.append(PageBreak())
         story.append(KeepTogether(assinatura))
-    if assinatura_png and '{{assinatura_motorista}}' not in (texto or ''):
+    if assinatura_png:
         story.append(PageBreak())
         story.append(Paragraph('ASSINATURA ELETRÔNICA',titulo))
-        sig_buffer=BytesIO(assinatura_png)
-        story.append(Image(sig_buffer,width=65*mm,height=19*mm,hAlign='CENTER'))
+        if '{{assinatura_motorista}}' not in (texto or ''):
+            sig_buffer=BytesIO(assinatura_png)
+            story.append(Image(sig_buffer,width=65*mm,height=19*mm,hAlign='CENTER'))
         info=assinatura_info or {}
         detalhes=[]
         if info.get('nome'): detalhes.append(f"<b>Signatário:</b> {info['nome']}")

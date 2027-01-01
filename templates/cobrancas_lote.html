@@ -22,7 +22,7 @@
       <input type="hidden" name="manual_pagina" value="{{pagina}}">
       <input type="hidden" name="etapa" value="confirmar">
       {% for row in rows %}<input type="hidden" name="selecionadas" value="{{row.token}}">{% endfor %}
-      {% if retro %}<p class="wide muted">Para cobranças novas da semana anterior, confira o valor-base do contrato: não há recálculo de KM excedente. Valores de cobranças existentes são preservados.</p>{% endif %}
+      {% if retro %}<p class="wide muted">Para cobranças novas da semana anterior, confira o valor-base do contrato: não há recálculo de KM excedente. Valores de cobranças existentes são preservados. Se a vigência começou antes da assinatura ou ativação, confirme somente os pagamentos efetivamente recebidos.</p>{% endif %}
       <label>Data efetiva do recebimento (para todos os itens)
         <input type="date" name="recebido_em" value="{{hoje.isoformat()}}" min="{{inicio.isoformat()}}" max="{{hoje.isoformat()}}" required>
       </label>
