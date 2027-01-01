@@ -325,3 +325,11 @@ Ao calcular pelo repasse líquido, uma diferença positiva habilita Salvar ocorr
 - [ ] GIW: aguardar confirmação do aluguel bruto contratual, valor realmente recebido, data e placa completa. Registrar pendência/vínculo conforme fluxo, sem inventar recebimento. Homologar inclusão no fechamento correto e nova emissão v2, histórico v1 intacto, saldo recalculado e idempotência.
 - [ ] Revisar bloqueadores remanescentes antes de novo piloto: links antigos após encerramento, crédito de contrato encerrado, WhatsApp e cron, KM, isolamento e acesso em múltiplos dispositivos. Não presumir validação pelo teste do PDF.
 - Manual e base de conhecimento: incremento documental em revisão, sem alteração de regra de negócio.
+
+
+## Assistente — homologação do conteúdo pós-repasse (01/01/2027)
+- PR #56 publicado (a9154a5c); download do manual PDF em produção conferido pelo usuário: 17 páginas, hash Git igual ao arquivo publicado.
+- Teste do assistente reprovado: “como registro uma ocorrência relativa a um repasse já realizado” orientou a criar cobrança pendente. Causa reproduzida: parser descartava parágrafos depois da primeira linha em branco e a busca selecionava ocorrência pré-baixa.
+- Correção candidata: recuperação integral de seções, intenções distintas para pré-baixa/pós-repasse, retificação, ajuste, estorno, relançamento, baixa retroativa e versões do PDF; orientação explícita para perguntar o motivo quando ambíguo, sem criar nova cobrança. Tópicos administrativos continuam fora da ajuda pública. Sem alteração de motor financeiro, banco ou transferências.
+- Testes locais do roteador e contexto (sem chamar IA ou banco), compilação Python e sincronização das duas bases. CI executa o teste do assistente junto às demais regressões. Reteste real da resposta do modelo após publicação permanece pendente.
+- CI inicial identificou colisão de intenções do tópico retroativo com a baixa em lote. Base consolidada e regressões de semana anterior, vencimento semanal e lembretes de KM adicionadas; nova CI necessária.

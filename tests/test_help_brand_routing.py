@@ -13,7 +13,7 @@ class HelpBrandRoutingTests(unittest.TestCase):
     def setUpClass(cls):
         source=ast.parse((ROOT/"app.py").read_text(encoding="utf-8"))
         names={"_HELP_STOPWORDS","_HELP_ACTIONS","_HELP_STEMS","_HELP_SYNONYMS",
-               "_help_terms","_help_sections","_help_topic"}
+               "_help_terms","_help_sections","_help_topic","_help_context","_public_help_context","_PUBLIC_HELP_TOPICS"}
         nodes=[node for node in source.body if
                (isinstance(node,ast.FunctionDef) and node.name in names) or
                (isinstance(node,ast.Assign) and any(isinstance(target,ast.Name)
@@ -23,6 +23,10 @@ class HelpBrandRoutingTests(unittest.TestCase):
         cls.route=staticmethod(namespace["_help_topic"])
         base=(ROOT/"static"/"Base_Conhecimento_IA_Frota_Facil.txt").read_text(encoding="utf-8")
         cls.sections=namespace["_help_sections"](base)
+        namespace["_help_read_static"]=lambda _:base
+        cls.context=staticmethod(namespace["_help_context"])
+        cls.public_context=staticmethod(namespace["_public_help_context"])
+        cls.parse=staticmethod(namespace["_help_sections"])
 
     def test_signature_natural_language(self):
         for q in ("Como posso consultar e comprovar a assinatura eletrônica de um contrato no Frota Fácil?",
@@ -46,6 +50,83 @@ class HelpBrandRoutingTests(unittest.TestCase):
         for q,topic in cases.items():
             with self.subTest(q=q):
                 self.assertEqual(self.route(q,self.sections),topic)
+
+    def test_parser_preserves_paragraphs_and_stops_at_heading(self):
+        actual=self.parse("Regras\n[A]\nIntenções: primeira.\nTexto 1.\n\nTexto 2.\n\n[B]\nIntenções: segunda.\nTexto 3.")
+        self.assertIn("Texto 2.",actual["A"])
+        self.assertNotIn("Texto 3.",actual["A"])
+        self.assertIn("Texto 3.",actual["B"])
+        self.assertNotIn("Regras",actual["A"])
+
+    def test_post_settlement_questions_retrieve_complete_safe_context(self):
+        for q in (
+            "como registro uma ocorrencia relativa a um repasse ja realizado",
+            "Como lançar uma ocorrência relativa a um repasse já efetuado?",
+            "Como registrar paralisação após repasse?",
+            "Como calcular horas quando o repasse já foi pago?",
+            "Como registro manutenção com repasse pago?",
+            "Como registrar uma ocorrência depois de pagar o proprietário?",
+            "Como corrigir uma ocorrência de aluguel já pago?",
+            "Como corrigir o valor líquido do repasse já fechado?",
+            "Como cancelar ocorrência de paralisação depois de paga?",
+        ):
+            with self.subTest(q=q):
+                self.assertEqual(self.route(q,self.sections),"OCORRÊNCIAS APÓS REPASSE REALIZADO")
+                context=self.context(q)
+                for phrase in ("Conferir horas após repasse","Salvar ocorrência de paralisação",
+                               "Aplicar ajuste financeiro","Retificar valor","Registrar desconto ou crédito",
+                               "pergunte qual destes casos","não use Registrar ocorrência para criar cobrança pendente"):
+                    self.assertIn(phrase,context)
+                self.assertNotIn("[OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL]",context)
+                self.assertEqual(self.public_context(q),"")
+
+    def test_other_financial_workflows_are_distinct(self):
+        cases={
+            "Como registrar uma ocorrência antes de receber o aluguel?":"OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL",
+            "Como registrar desconto por manutenção antes da baixa?":"OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL",
+            "Como registrar ocorrência antes do repasse?":"OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL",
+            "Como registrar ocorrência relativa a um repasse ainda não realizado?":"OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL",
+            "Como registrar ocorrência com cobrança ainda não paga?":"OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL",
+            "Como retificar aluguel bruto de cobrança paga?":"RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO",
+            "Como corrigir valor bruto do motorista após repasse?":"RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO",
+            "Como registrar desconto ou crédito no fechamento?":"AJUSTES E DESCONTOS DE REPASSE",
+            "Como estornar ajuste de repasse?":"AJUSTES E DESCONTOS DE REPASSE",
+            "Como estornar lançamento indevido?":"ESTORNO DE LANÇAMENTO INDEVIDO",
+            "Como cancelar um contrato indevido no repasse já realizado?":"ESTORNO DE LANÇAMENTO INDEVIDO",
+            "Como registrar relançamento pendente?":"RELANÇAMENTO PENDENTE",
+            "Como lançar baixa retroativa?":"DAR BAIXA EM COBRANÇA",
+            "Como processo a semana anterior?":"DAR BAIXA EM COBRANÇA",
+            "Como baixar demonstrativo versionado?":"DEMONSTRATIVOS VERSIONADOS E CONFERÊNCIA DE INTEGRIDADE",
+            "Como registrar pagamento de repasse já efetuado?":"REPASSES SEMANAIS E DATAVIZ",
+            "Como registrar uma cobrança paga?":"DAR BAIXA EM COBRANÇA",
+        }
+        for q,topic in cases.items():
+            with self.subTest(q=q):
+                self.assertEqual(self.route(q,self.sections),topic)
+                self.assertTrue(self.context(q))
+        self.assertIn("Competência semanal",self.context("Como processo a semana anterior?"))
+        self.assertNotIn("Aplicar ajuste financeiro",self.context("Como registrar uma ocorrência antes de receber o aluguel?"))
+        self.assertNotEqual(self.route("Como corrigir valor bruto de manutenção?",self.sections),"RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO")
+        self.assertNotEqual(self.route("Como registrar manutenção que já paguei?",self.sections),"OCORRÊNCIAS APÓS REPASSE REALIZADO")
+
+    def test_existing_billing_and_public_regressions(self):
+        cases={
+            "A cobrança semanal sempre vence na segunda-feira?":"COBRANÇAS",
+            "Como automatizar o envio de lembrete de KM?":"QUILOMETRAGEM",
+            "Como funciona o envio de km por whatsapp":"QUILOMETRAGEM",
+            "Como enviar cobrança de KM excedente pelo WhatsApp?":"COBRANÇAS",
+            "Como gerar um modelo de contrato a partir de um contrato preenchido?":"MODELOS DE CONTRATO",
+            "Como gerar contrato para um motorista e um veículo?":"CONTRATOS",
+            "Como cadastro um veículo?":"VEÍCULOS",
+        }
+        for q,topic in cases.items():
+            with self.subTest(q=q):
+                self.assertEqual(self.route(q,self.sections),topic)
+                self.assertIn(f"[{topic}]",self.public_context(q))
+        for q in ("Como enviar?","Qual o limite?","Como criar algo que voa?"):
+            with self.subTest(q=q):
+                self.assertEqual(self.context(q),"")
+                self.assertEqual(self.public_context(q),"")
 
     def test_public_questions_still_work(self):
         for q in ("O que é Frota Fácil?","Quero conhecer Frota Fácil",

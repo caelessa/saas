@@ -7,6 +7,8 @@ on:
       - 'services/fine_ocr.py'
       - 'services/document_reader.py'
       - 'tests/**'
+      - 'static/Base_Conhecimento_IA_Frota_Facil.txt'
+      - 'Base_Conhecimento_IA_Frota_Facil.txt'
       - 'templates/**'
       - '.github/workflows/financial-ledger-tests.yml'
 permissions:
@@ -21,6 +23,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt pgserver==0.1.4
+      - run: python tests/test_help_brand_routing.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_settlement_adjustments.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_rental_occurrences.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_billing_correction.py
