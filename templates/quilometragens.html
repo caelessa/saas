@@ -11,17 +11,7 @@
         {% endfor %}
       </select>
     </label>
-    {% if motoristas %}
-    <label for="km-driver">Motorista
-      <select id="km-driver" name="driver_id">
-        <option value="">Motorista do contrato</option>
-        {% for motorista in motoristas %}
-        <option value="{{ motorista.id }}">{{ motorista.nome }}</option>
-        {% endfor %}
-      </select>
-      <small>Selecione manualmente apenas se o veículo estiver sem motorista vinculado.</small>
-    </label>
-    {% endif %}
+    <p>O pedido será enviado ao motorista do contrato vigente.</p>
     <div><button class="whatsapp" type="submit">Enviar pelo WhatsApp</button></div>
   </form>
   {% else %}
