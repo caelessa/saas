@@ -340,3 +340,6 @@ Ao calcular pelo repasse líquido, uma diferença positiva habilita Salvar ocorr
 
 ## Manual do usuário — distribuição
 A página `/manual` usa `templates/manual_usuario.html`; downloads usam `static/Manual_Frota_Facil_Usuario.pdf` e `.docx`. Manter Word, PDF, texto e cópias na raiz sincronizados em cada atualização funcional. Revisão documental de 31/12/2026 inclui as rotinas de repasses e auditoria, multas, caução e ocorrências.
+
+### Resultado real do portal — 01/01/2027
+`resumo_portal_proprietario` considera descontos DOWN ativos, vinculados à cobrança e proprietário histórico, na competência original. RECT já refletido no BillingAudit. Ocorrência sem ajuste ou estornada não altera o resultado. Ajustes de outra natureza e transferências permanecem no demonstrativo de repasses.

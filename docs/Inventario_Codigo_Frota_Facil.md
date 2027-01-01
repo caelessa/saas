@@ -777,3 +777,6 @@ Ao calcular pelo repasse líquido, uma diferença positiva habilita Salvar ocorr
 
 ## Manual do usuário — 31/12/2026
 `templates/manual_usuario.html` (consulta pesquisável), `static/Manual_Frota_Facil_Usuario.{pdf,docx,txt}` e cópias homônimas na raiz: documentação de uso, sem alteração de código de negócio.
+
+### Gráficos do proprietário — 01/01/2027
+`resumo_portal_proprietario`: DOWN aplicado sem estorno integra participação ajustada, mês e ROI; `templates/portal_proprietario.html` e `templates/portal_proprietario_relatorio.html` distinguem esse valor da transferência. Regressões em test_settlement_hours.py e test_billing_correction.py.

@@ -47,6 +47,9 @@ class CorrectionTests(fixtures.FineTests):
         self.assertEqual(self.c.valor_locacao,Decimal('700'))
         h=ff._settlement_balances(x);self.assertEqual(h['total'],Decimal('574'));self.assertEqual(h['paid'],Decimal('492'));self.assertEqual(h['balance'],Decimal('82'))
         self.assertEqual(h['rows'][0]['received'],'700.00')
+        summary=ff.resumo_portal_proprietario(self.t.id,self.i.id,week,week+timedelta(days=6))
+        self.assertEqual(summary['totals']['repasse_pago'],Decimal('574'))  # RECT não é somado duas vezes.
+        self.assertEqual(summary['totals']['resultado_real'],Decimal('574'))
         self.assertEqual(ff.BillingAudit.query.filter_by(tenant_id=self.t.id).count(),1)
         self.assertEqual(ff.OwnerSettlementAdjustment.query.filter_by(tenant_id=self.t.id).count(),1)
         self.assertEqual(self.post(path,action='confirm',correction_id=r.id,confirmed='1').status_code,409)
