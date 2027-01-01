@@ -9320,11 +9320,12 @@ def _settlement_pdf(t,sid,investor=None):
  if h['integrity']['status']=='review': abort(409,'Revisão necessária: divergência interna no fechamento. Demonstrativo indisponível.')
  period=settlement_period(x.week,_settlement_calendars(t))
  relinks=_settlement_relinks(x)
- styles=getSampleStyleSheet(); story=[]; fingerprint=['report-layout-1']
+ styles=getSampleStyleSheet(); story=[]; fingerprint=['report-layout-2']
  styles['BodyText'].fontSize=9;styles['BodyText'].leading=12
  def line(value,style='BodyText'):
   fingerprint.append([style,str(value)])
-  story.extend([Paragraph(escape(str(value)),styles[style]),Spacer(1,3)])
+  story.append(Paragraph(escape(str(value)),styles[style]))
+  if style not in ('Title','Heading2'): story.append(Spacer(1,3))
  def money(value): return 'R$ '+brl(value)
  line('Frota Fácil — Demonstrativo de repasse','Title')
  line(i.nome+' | Período de apuração dos recebimentos: '+period.start.strftime('%d/%m/%Y')+' a '+period.last_day.strftime('%d/%m/%Y'))
