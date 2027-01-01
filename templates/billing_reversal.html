@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block heading %}Estornar lançamento indevido{% endblock %}
+{% block content %}
+<section class="card">
+<a href="{{url_for('cobrancas')}}">Voltar às cobranças</a>
+<h2>{{c.vehicle.placa}} · {{c.numero_contrato}}</h2>
+<p>Cobrança #{{a.id}} · Competência {{a.billing_date.strftime('%d/%m/%Y')}} · Recebimento registrado R$ {{ctx.amount|brl}}</p>
+<p>Repasse a invalidar: <strong>R$ {{ctx.share|brl}}</strong>{% if ctx.settlement_id %} · fechamento #{{ctx.settlement_id}}{% endif %}</p>
+{% if ctx.balance_after is not none %}<p>Saldo do fechamento após estorno: R$ {{ctx.balance_after|brl}}. Saldo negativo indica pago a maior; nenhuma transferência será alterada.</p>{% endif %}
+<p>Esta operação cancela integralmente o contrato indevido e invalida a cobrança, preservando as retificações, o PDF, comprovantes, histórico e transferências. Não use para uma cobrança de um contrato real em andamento. Não gera devolução, compensação, novo recebimento nem mensagem.</p>
+<form method="post">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="token" value="{{token}}">
+<label>Motivo do estorno<textarea required name="reason" maxlength="500"></textarea></label>
+<label><input type="checkbox" name="confirmed" value="1" required> Confirmo que o contrato inteiro foi cadastrado indevidamente e esta cobrança não representa um recebimento deste veículo.</label>
+<button type="submit" onclick="return confirm('Confirma o estorno integral e o cancelamento do contrato?')">Confirmar estorno</button>
+</form>
+</section>
+{% endblock %}

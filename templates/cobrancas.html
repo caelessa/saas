@@ -125,6 +125,7 @@
       <td><strong>R$ {{a.total_amount|brl}}</strong></td>
       <td>
         {% if a.payment_status=='PAGO' %}<strong>Pago</strong>
+        {% elif a.payment_status=='ESTORNADO' %}<strong>Estornado</strong>{% if reversals.get(a.id) %}<br><small>Estorno #{{reversals[a.id].id}} · {{reversals[a.id].reason}}</small>{% endif %}
         {% elif a.receipt_key %}<strong>Comprovante recebido</strong>
         {% else %}Pendente{% endif %}
         {% if a.receipt_uploaded_at %}<br><small>Enviado em {{a.receipt_uploaded_at|sp_datetime}}</small>{% endif %}
@@ -137,7 +138,8 @@
         {% endif %}
       </td>
       <td>
-        {% if a.payment_status!='PAGO' %}
+        {% if a.payment_status=='ESTORNADO' %}<small>Histórico preservado; sem nova baixa.</small>
+        {% elif a.payment_status!='PAGO' %}
         <form method="post" action="{{url_for('marcar_cobranca_paga',id=a.id)}}" class="inline">
           <select name="payment_method">
             <option value="Pix">Pix</option>
@@ -149,7 +151,7 @@
           <button class="small">Confirmar pagamento</button>
         </form>
         {% else %}
-        {% if billing_processing_enabled and current_user.perfil=='admin' %}<a class="button small" href="{{url_for('billing_correction',aid=a.id)}}">Retificar valor{% if corrections.get(a.id) %} ({{corrections[a.id]}}){% endif %}</a>{% endif %}
+        {% if billing_processing_enabled and current_user.perfil=='admin' %}<a class="button small" href="{{url_for('billing_correction',aid=a.id)}}">Retificar valor{% if corrections.get(a.id) %} ({{corrections[a.id]}}){% endif %}</a> <a class="button small secondary" href="{{url_for('billing_reverse_wrong_contract',aid=a.id)}}">Estornar lançamento indevido</a>{% endif %}
         <form method="post" action="{{url_for('reabrir_cobranca',id=a.id)}}">
           <button class="small secondary">Reabrir</button>
         </form>
