@@ -7,6 +7,7 @@
 </div>
 {% else %}<p><a href="{{url_for('owner_settlement_pdf',sid=h.record.id)}}">Baixar demonstrativo PDF</a></p>{% endif %}
 {% for row in h.rows %}
+{% if row.reversal %}<p><strong>Estorno de lançamento indevido · {{row.plate}}</strong><br>Cobrança #{{row.reversal.audit_id}} · Recebimento invalidado R$ {{row.reversal.amount|brl}} · Repasse invalidado R$ {{row.reversal.share|brl}}<br>{{row.reversal.reason}}. Transferências preservadas.</p>{% endif %}
 {% set rects=row.get('corrections',[])|list %}
 {% for item in row['items'] %}{% set _=rects.extend(item.get('corrections',[])) %}{% endfor %}
 {% if rects %}<h4>Retificações de aluguel · {{row.plate}}</h4>
@@ -20,7 +21,7 @@
 <strong>{{h.rows[a.snapshot_row_index].plate}} · {{'Desconto' if a.amount<0 else 'Crédito'}} R$ {{a.amount|abs|brl}}</strong>
 <p>{{a.effective_date.strftime('%d/%m/%Y')}} · {{a.category|capitalize}} · Responsabilidade: {{a.responsibility}} · Ref. {{a.reference}}<br>{{a.description}}{% if a.contract_id %} · Contrato #{{a.contract_id}}{% endif %}{% if a.fine_id %} · Multa #{{a.fine_id}}{% endif %}{% if a.reversal_of %} · Estorno #{{a.reversal_of}}{% elif a.id in h.revised %} · Estornado{% endif %}</p>
 {% if a.receipt_key %}<a href="{{url_for('owner_adjustment_receipt_portal' if portal else 'owner_adjustment_receipt',aid=a.id)}}">Baixar comprovante</a>{% endif %}
-{% if not portal and current_user.perfil=='admin' and not a.reversal_of and a.id not in h.revised and not (a.origin_key or '').startswith(('RECT:', 'DOWN:')) %}
+{% if not portal and current_user.perfil=='admin' and not a.reversal_of and a.id not in h.revised and not (a.origin_key or '').startswith(('RECT:', 'DOWN:', 'VOID:')) %}
 <form method="post" action="{{url_for('owner_settlement_adjust',sid=h.record.id)}}" onsubmit="return confirm('Confirma o estorno deste ajuste?')">
 <input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="nonce" value="{{h.reversal_nonces[a.id]}}">
 <input type="hidden" name="reversal" value="{{a.id}}"><label>Motivo do estorno <input name="description" maxlength="500" required></label><button>Estornar ajuste</button></form>
@@ -33,7 +34,7 @@
 <p>Somente ajustes documentados de responsabilidade financeira confirmada. O lançamento não registra novo pagamento nem modifica o fechamento original. Não inclua valores já recuperados por caução ou cobrados do motorista.</p>
 <form method="post" action="{{url_for('owner_settlement_adjust',sid=h.record.id)}}" enctype="multipart/form-data" onsubmit="return confirm('Confirma o ajuste no repasse?')">
 <input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="nonce" value="{{h.adjustment_nonce}}">
-<label>Veículo <select name="snapshot_row_index" required>{% for idx, limit in h.limits.items() %}<option value="{{idx}}">{{h.rows[idx].plate}} · saldo para desconto R$ {{limit|brl}}</option>{% endfor %}</select></label>
+<label>Veículo <select name="snapshot_row_index" required>{% for idx, limit in h.limits.items() if not h.rows[idx].reversal %}<option value="{{idx}}">{{h.rows[idx].plate}} · saldo para desconto R$ {{limit|brl}}</option>{% endfor %}</select></label>
 <label>Tipo <select name="kind"><option value="debit">Desconto</option><option value="credit">Crédito</option></select></label>
 <label>Categoria <select name="category">{% for k,v in categories.items() %}<option value="{{k}}">{{v}}</option>{% endfor %}</select></label>
 <label>Responsabilidade <select name="responsibility"><option value="proprietario">Proprietário</option><option value="locadora">Locadora (crédito)</option></select></label>

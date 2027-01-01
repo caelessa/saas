@@ -671,7 +671,7 @@ def model_rows(model, tenant_id):
 
 def tenant_backup_payload(tenant_id):
  tenant=Tenant.query.get(tenant_id)
- models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,RentalOccurrence,BillingCorrection,SettlementDowntimeCheck,TrafficFine,DepositEvent]
+ models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,BillingReversal,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,RentalOccurrence,BillingCorrection,SettlementDowntimeCheck,TrafficFine,DepositEvent]
  return {
   'formato':'frota-facil-tenant-backup-v1',
   'gerado_em_utc':datetime.now(timezone.utc).isoformat(),
@@ -1676,6 +1676,7 @@ def resumo_financeiro_proprietario(investor_id):
  receita_paga=Decimal('0'); receita_aberta=Decimal('0'); repasse_proprietario=Decimal('0'); receita_locadora=Decimal('0')
  por_veiculo={v.id:{'receita_paga':Decimal('0'),'receita_aberta':Decimal('0'),'repasse':Decimal('0'),'locadora':Decimal('0')} for v in veiculos}
  for a in auditorias:
+  if a.payment_status=='ESTORNADO': continue
   c=contrato_por_id.get(a.contract_id)
   if not c or c.vehicle_id not in ids: continue
   total=Decimal(str(a.total_amount or 0))
@@ -1914,6 +1915,7 @@ def resumo_portal_proprietario(tenant_id, investor_id, inicio, fim, vehicle_id=N
  # priorizando um registro PAGO e, em empate, o mais recente.
  audits_por_cobranca={}
  for audit in audits_raw:
+  if audit.payment_status=='ESTORNADO': continue
   chave=(audit.contract_id,audit.billing_date)
   atual=audits_por_cobranca.get(chave)
   audit_pago=(audit.payment_status or '').upper()=='PAGO'
@@ -2679,6 +2681,7 @@ def portal_motorista():
 
  audits_por_competencia={}
  for audit in audits_raw:
+  if audit.payment_status=='ESTORNADO': continue
   chave=_portal_billing_key(audit)
   atual=audits_por_competencia.get(chave)
   if atual is None or _portal_billing_rank(audit)>_portal_billing_rank(atual) or (_portal_billing_rank(audit)==_portal_billing_rank(atual) and (audit.id or 0)>(atual.id or 0)):
@@ -4955,7 +4958,9 @@ def url_comprovante_cobranca(audit):
 
 @app.route('/pagamento/<token>',methods=['GET','POST'])
 def enviar_comprovante_pagamento(token):
- audit=BillingAudit.query.filter_by(receipt_token=token).first_or_404()
+ q=BillingAudit.query.filter_by(receipt_token=token)
+ audit=(q.with_for_update() if request.method=='POST' else q).first_or_404()
+ if audit.payment_status=='ESTORNADO': abort(410,'Cobrança estornada; nenhum pagamento é devido por este registro.')
  if not _billing_processing_enabled(audit.tenant_id):
   return 'O recebimento de comprovantes pelo Frota Fácil está desativado para esta locadora.',410
  contrato=Contract.query.options(joinedload(Contract.driver),joinedload(Contract.vehicle)).filter_by(id=audit.contract_id,tenant_id=audit.tenant_id).first()
@@ -5025,10 +5030,10 @@ def cobrancas():
  auditoria=BillingAudit.query.filter_by(tenant_id=tid()).order_by(BillingAudit.created_at.desc()).limit(200).all()
  alterou=False
  for audit in auditoria if billing_processing_enabled else []:
-  if not audit.receipt_token: garantir_token_comprovante(audit); alterou=True
+  if audit.payment_status!='ESTORNADO' and not audit.receipt_token: garantir_token_comprovante(audit); alterou=True
  if alterou: db.session.commit()
  manual=_baixa_manual_contexto(items) if billing_processing_enabled else None
- rendered_html=render_template('cobrancas.html',occurrences={a.id:_occurrence_details(tid(),a.id) for a in auditoria},corrections={a.id:BillingCorrection.query.filter_by(tenant_id=tid(),audit_id=a.id).count() for a in auditoria},items=items,hoje=hoje,auditoria=auditoria,tenant=tenant,billing_processing_enabled=billing_processing_enabled,manual=manual)
+ rendered_html=render_template('cobrancas.html',reversals={r.audit_id:r for r in BillingReversal.query.filter(BillingReversal.tenant_id==tid(),BillingReversal.audit_id.in_([a.id for a in auditoria] or [-1])).all()},occurrences={a.id:_occurrence_details(tid(),a.id) for a in auditoria},corrections={a.id:BillingCorrection.query.filter_by(tenant_id=tid(),audit_id=a.id).count() for a in auditoria},items=items,hoje=hoje,auditoria=auditoria,tenant=tenant,billing_processing_enabled=billing_processing_enabled,manual=manual)
  if not billing_processing_enabled:
   aviso=(
    '<div class="container-fluid mt-4"><div class="alert alert-info" role="alert">'
@@ -5595,7 +5600,7 @@ def contrato_publico(codigo):
  documento=Document.query.filter_by(id=c.documento_id,tenant_id=c.tenant_id).first() if c.documento_id else None
  page_html=render_template('contrato_publico.html',c=c,documento=documento,signature=c.signature)
  # UX: orienta o motorista e oferece atalho direto para a área de assinatura.
- if not c.signature and c.status not in ('Assinado','Ativo','Encerrado'):
+ if not c.signature and c.status not in ('Assinado','Ativo','Encerrado','Cancelado'):
   guia_assinatura='''
   <div id="ff-signature-guide" style="position:sticky;top:0;z-index:9999;background:#fff7d6;border:1px solid #e7c84b;border-radius:12px;padding:14px 16px;margin:12px auto;max-width:980px;box-shadow:0 4px 14px rgba(0,0,0,.12);font-family:Arial,sans-serif;color:#2b2b2b">
     <div style="font-size:18px;font-weight:700;margin-bottom:5px">✍️ Para assinar seu contrato</div>
@@ -5648,7 +5653,8 @@ def contrato_publico(codigo):
 
 @app.route('/contrato-publico/<codigo>/assinar',methods=['POST'])
 def assinar_contrato_publico(codigo):
- c=Contract.query.options(joinedload(Contract.driver),joinedload(Contract.vehicle)).filter_by(codigo_publico=codigo).first_or_404()
+ c=Contract.query.filter_by(codigo_publico=codigo).populate_existing().with_for_update().first_or_404()
+ if c.status=='Cancelado': abort(410,'Contrato cancelado; assinatura indisponível.')
  if not c.arquivo_pdf or not c.hash_documento:
   flash('O documento oficial ainda não está disponível para assinatura.','danger')
   return redirect(url_for('contrato_publico',codigo=codigo))
@@ -7370,8 +7376,8 @@ def _enviar_cobranca_audit(contract,audit,cfg):
  _,cfg=_automation_cfg(contract.tenant_id)
  if not _billing_processing_enabled(contract.tenant_id,cfg):
   return None,None,'O processamento de cobranças está desabilitado para esta locadora.'
- if (audit.payment_status or 'PENDENTE').upper()=='PAGO':
-  return None,None,'Esta cobrança já está baixada como paga.'
+ if (audit.payment_status or 'PENDENTE').upper() in ('PAGO','ESTORNADO'):
+  return None,None,'Esta cobrança já está paga ou estornada.'
  info=_audit_info(audit)
  if audit.last_reminder_at and agora_sao_paulo_naive()-audit.last_reminder_at<timedelta(seconds=30):
   return None,None,'Cobrança processada recentemente. Confira o histórico.'
@@ -7401,7 +7407,9 @@ def _record_billing_attempt(audit,fila,now):
 def gerar_e_enviar_cobranca(contract,automatico=False):
  if not _wa_same_tenant(contract):
   return None,None,None,'Contrato incompatível com a locadora.'
- Contract.query.filter_by(id=contract.id,tenant_id=contract.tenant_id).with_for_update().one()
+ contract=Contract.query.filter_by(id=contract.id,tenant_id=contract.tenant_id).populate_existing().with_for_update().one()
+ if contract.status not in ('Ativo','Assinado'):
+  return None,None,None,'Contrato sem vigência ativa.'
  integration,cfg=_automation_cfg(contract.tenant_id)
  if cfg.get('provider')=='off':
   return None,None,None,'WhatsApp desativado pela plataforma.'
@@ -7430,7 +7438,7 @@ def gerar_e_enviar_cobranca(contract,automatico=False):
  audit=BillingAudit.query.filter(
   BillingAudit.tenant_id==contract.tenant_id,
   BillingAudit.contract_id==contract.id,
-  BillingAudit.payment_status!='PAGO',
+  BillingAudit.payment_status.notin_(['PAGO','ESTORNADO']),
  ).order_by(BillingAudit.billing_date.desc(),BillingAudit.id.desc()).first()
  if not audit:
   audit=BillingAudit.query.filter_by(tenant_id=contract.tenant_id,contract_id=contract.id,billing_date=hoje).order_by(BillingAudit.id.desc()).first()
@@ -7451,7 +7459,7 @@ def processar_cobrancas_automaticas(tenant_id=None):
   if periodicidade and 'seman' not in periodicidade: continue
   integration,cfg=_automation_cfg(c.tenant_id)
   if not _billing_processing_enabled(c.tenant_id,cfg) or not cfg.get('billing_automation_enabled',cfg.get('automatic_billing_enabled',False)) or not _automation_window_open(cfg,'billing',agora): continue
-  if not Contract.query.filter_by(id=c.id,tenant_id=c.tenant_id).with_for_update(skip_locked=True).first(): continue
+  if not Contract.query.filter_by(id=c.id,tenant_id=c.tenant_id).populate_existing().with_for_update(skip_locked=True).first() or c.status not in ('Ativo','Assinado'): continue
   inicio_semana,fim_semana=_periodo_semana_tenant(c.tenant_id,hoje)
   pago_semana=BillingAudit.query.filter(
    BillingAudit.tenant_id==c.tenant_id,
@@ -7466,11 +7474,11 @@ def processar_cobrancas_automaticas(tenant_id=None):
   audit=BillingAudit.query.filter(
    BillingAudit.tenant_id==c.tenant_id,
    BillingAudit.contract_id==c.id,
-   BillingAudit.payment_status!='PAGO',
+   BillingAudit.payment_status.notin_(['PAGO','ESTORNADO']),
   ).order_by(BillingAudit.billing_date.desc(),BillingAudit.id.desc()).first()
   if not audit:
    audit=BillingAudit.query.filter_by(tenant_id=c.tenant_id,contract_id=c.id,billing_date=hoje).order_by(BillingAudit.id.desc()).first()
-  if audit and (audit.payment_status or 'PENDENTE')=='PAGO': continue
+  if audit and (audit.payment_status or 'PENDENTE') in ('PAGO','ESTORNADO'): continue
   if not audit:
    fila,_,_,err=gerar_e_enviar_cobranca(c,automatico=True)
    if fila and not err: enviados+=1
@@ -7757,6 +7765,7 @@ def marcar_cobranca_paga(id):
  if not _billing_processing_enabled(tid()):
   flash('O processamento de cobranças está desabilitado para esta locadora.','warning'); return redirect(url_for('cobrancas'))
  audit=BillingAudit.query.filter_by(id=id,tenant_id=tid()).populate_existing().with_for_update().first_or_404()
+ if audit.payment_status=='ESTORNADO': abort(409,'Cobrança estornada; não pode receber nova baixa.')
  contrato=Contract.query.filter_by(id=audit.contract_id,tenant_id=tid()).first() if audit.contract_id else None
  # Uma cobrança já registrada pode ser liquidada após o encerramento do contrato.
  if not contrato or (contrato.status or '').strip().lower() not in ('assinado','ativo','encerrado','finalizado'):
@@ -8138,6 +8147,7 @@ def reabrir_cobranca(id):
   flash('O processamento de cobranças está desabilitado para esta locadora.','warning'); return redirect(url_for('cobrancas'))
  Tenant.query.filter_by(id=tid()).with_for_update().first_or_404()
  audit=BillingAudit.query.filter_by(id=id,tenant_id=tid()).populate_existing().with_for_update().first_or_404()
+ if audit.payment_status=='ESTORNADO': abort(409,'Cobrança estornada; não pode ser reaberta.')
  if OwnerSettlementSource.query.filter_by(tenant_id=tid(),contract_id=audit.contract_id,billing_date=audit.billing_date).first():
   flash('Cobrança vinculada a repasse fechado. Reabertura bloqueada.','warning'); return redirect(url_for('cobrancas'))
  if BillingCorrection.query.filter(BillingCorrection.tenant_id==tid(),BillingCorrection.audit_id==audit.id,BillingCorrection.status.in_(['PENDENTE','CONFIRMADA'])).first():
@@ -8558,6 +8568,23 @@ class OwnerSettlement(db.Model):
  created_by=db.Column(db.Integer,nullable=False)
  __table_args__=(db.UniqueConstraint('tenant_id','investor_id','week'),)
 
+class BillingReversal(db.Model):
+ __tablename__='billing_reversal'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ audit_id=db.Column(db.Integer,db.ForeignKey('billing_audit.id'),nullable=False,unique=True)
+ contract_id=db.Column(db.Integer,nullable=False,index=True)
+ vehicle_id=db.Column(db.Integer,nullable=False)
+ settlement_id=db.Column(db.Integer,index=True)
+ snapshot_row_index=db.Column(db.Integer)
+ adjustment_id=db.Column(db.Integer,unique=True)
+ amount=db.Column(db.Numeric(14,2),nullable=False)
+ share=db.Column(db.Numeric(14,2),nullable=False)
+ reason=db.Column(db.String(500),nullable=False)
+ created_by=db.Column(db.Integer,nullable=False)
+ created_at=db.Column(db.DateTime,nullable=False)
+ evidence=db.Column(db.Text,nullable=False)
+
 class OwnerSettlementSource(db.Model):
  __tablename__='owner_settlement_source'
  id=db.Column(db.Integer,primary_key=True)
@@ -8801,6 +8828,7 @@ def _settlement_balances(record):
  adjustments=OwnerSettlementAdjustment.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id).order_by(OwnerSettlementAdjustment.id).all()
  gross=total
  revised={a.reversal_of for a in adjustments if a.reversal_of}
+ voids={r.snapshot_row_index:r for r in BillingReversal.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id).all()}
  for idx,row in enumerate(rows):
   delta=sum((a.amount for a in adjustments if a.snapshot_row_index==idx),Decimal('0'))
   corrections=BillingCorrection.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id,snapshot_row_index=idx,status='CONFIRMADA').order_by(BillingCorrection.id).all()
@@ -8808,6 +8836,10 @@ def _settlement_balances(record):
   if corrections:
    row['received_original']=row['received']
    row['received']=str(Decimal(row['received'])+sum((Decimal(c['difference']) for c in row['corrections']),Decimal('0')))
+  void=voids.get(idx)
+  if void:
+   row['received_before_reversal']=row['received']; row['received']=str(Decimal(row['received'])-void.amount)
+   row['reversal']=dict(id=void.id,audit_id=void.audit_id,amount=str(void.amount),share=str(void.share),reason=void.reason,created_at=void.created_at)
   row['adjustment']=str(delta)
   row['net']=str(Decimal(row['share'])+delta)
  total+=sum((a.amount for a in adjustments),Decimal('0'))
@@ -8971,6 +9003,7 @@ def owner_settlement_adjust(sid):
  key=None; name=None; data=None
  if rev:
   old=OwnerSettlementAdjustment.query.filter_by(tenant_id=t,settlement_id=sid,id=request.form.get('reversal',type=int)).first_or_404()
+  if (old.origin_key or '').startswith('VOID:'): abort(409,'Estorno de cobrança não pode ser revertido isoladamente.')
   if (old.origin_key or '').startswith('RECT:'): abort(409,'Retifique a cobrança de origem; não estorne isoladamente.')
   if (old.origin_key or '').startswith('DOWN:'): abort(409,'Cancele a ocorrência de paralisação de origem para estornar o ajuste vinculado.')
   if old.reversal_of or old.id in h['revised']: abort(409,'Já estornado.')
@@ -8979,6 +9012,7 @@ def owner_settlement_adjust(sid):
  else:
   idx=request.form.get('snapshot_row_index',type=int)
   if idx not in h['limits']: abort(400)
+  if h['rows'][idx].get('reversal'): abort(409,'Linha estornada; não admite novos ajustes.')
   try:
    amount=_settlement_money(request.form.get('amount','').replace(',','.'))
    effective=date.fromisoformat(request.form.get('effective',''))
@@ -9083,12 +9117,15 @@ def _settlement_pdf(t,sid,investor=None):
  line('Bruto '+money(h['gross'])+' | Descontos '+money(h['debits'])+' | Créditos '+money(h['credits']))
  line('Líquido '+money(h['total'])+' | Transferido '+money(h['paid'])+(' | Pago a maior '+money(h['overpaid']) if h['overpaid'] else ' | Saldo '+money(h['balance'])))
  line('Veículos','Heading2')
- for r in h['rows']: line(r['plate']+(' — '+r['model']+(' (cadastro atual)' if r.get('model_current') else '') if r.get('model') else ' — Modelo não informado')+' | Recebido '+money(r['received'])+' | Bruto '+money(r['share'])+' | Líquido '+money(r['net']))
+ for r in h['rows']: line(r['plate']+(' — ESTORNADO' if r.get('reversal') else '')+(' — '+r['model']+(' (cadastro atual)' if r.get('model_current') else '') if r.get('model') else ' — Modelo não informado')+' | Recebido '+money(r['received'])+' | Bruto '+money(r['share'])+' | Líquido '+money(r['net']))
  line('Ocorrências contratuais incluídas no aluguel recebido','Heading2')
  for r in h['rows']:
   for item in r['items']:
    for occ in item.get('occurrences',[]):
     line(f"{r['plate']} | Cobrança #{item['id']} | {occ['category']} | {occ['reference']} | {occ['description']} | Original {money(occ['original'])} | Ajuste {money(occ['amount'])} | Aluguel após ajuste {money(occ['after'])}"+(f" | {occ['minutes']} min / 10080 min" if occ.get('minutes') else '')+(f" | {occ['start']} a {occ['end']}" if occ.get('start') else '')+(f" | Tempo equivalente estimado: {occ['equivalent_minutes']//60}h{occ['equivalent_minutes']%60:02d}min (não comprova paralisação)" if occ.get('equivalent_minutes') is not None else '')+(f" | {occ['percent']}%" if occ.get('percent') else '')+(' | Comprovante anexado' if occ.get('receipt') else ''))
+ for r in h['rows']:
+  if r.get('reversal'):
+   v=r['reversal']; line(f"Estorno #{v['id']} | {r['plate']} | Cobrança #{v['audit_id']} | Recebimento invalidado {money(v['amount'])} | Repasse invalidado {money(v['share'])} | {v['reason']}")
  line('Retificações de recebimentos','Heading2')
  for r in h['rows']:
   for cor in r.get('corrections',[])+[cor for item in r['items'] for cor in item.get('corrections',[])]:
@@ -9835,6 +9872,109 @@ def settlement_hours(aid):
  # de quanto efetivamente foi transferido por veículo.
  context.update(weekly=weekly,paid=paid,result=result,error=error,save_token=_downtime_preview(tid(),context,result))
  return render_template('settlement_hours.html',**context)
+
+def _billing_reversal_context(t,a,c):
+ # Versão restrita: lançamento de contrato integralmente indevido, com uma
+ # única baixa, sem outras obrigações financeiras. Não desfaz pagamentos bancários.
+ if a.payment_status!='PAGO' or not a.paid_at: abort(409,'Somente cobrança baixada pode ser estornada.')
+ if BillingReversal.query.filter_by(tenant_id=t,audit_id=a.id).first(): abort(409,'Cobrança já estornada.')
+ if c.status not in ('Ativo','Assinado','Cancelado') or not _wa_same_tenant(c):
+  abort(409,'Contrato sem vínculo elegível; confira o histórico.')
+ if c.vehicle.current_contract_id not in (None,c.id) or Contract.query.filter(Contract.tenant_id==t,Contract.vehicle_id==c.vehicle_id,Contract.id!=c.id,Contract.status.in_(['Ativo','Assinado'])).first():
+  abort(409,'Veículo vinculado a outro contrato; confira antes de cancelar.')
+ if BillingAudit.query.filter(BillingAudit.tenant_id==t,BillingAudit.contract_id==c.id,BillingAudit.id!=a.id).first():
+  abort(409,'Contrato possui outras cobranças; este estorno integral exige uma única cobrança.')
+ if DepositEvent.query.filter_by(tenant_id=t,contract_id=c.id).first() or TrafficFine.query.filter_by(tenant_id=t,contract_id=c.id).first():
+  abort(409,'Contrato possui cauções ou multas; regularize antes do estorno.')
+ if RentalOccurrence.query.filter_by(tenant_id=t,audit_id=a.id).first() or SettlementDowntimeCheck.query.filter_by(tenant_id=t,audit_id=a.id).first():
+  abort(409,'Cobrança possui ocorrências de aluguel/paralisação; exige conferência individual.')
+ if BillingCorrection.query.filter_by(tenant_id=t,audit_id=a.id,status='PENDENTE').first():
+  abort(409,'Cancele primeiro a retificação pendente.')
+ amount=_settlement_money(a.total_amount)
+ if amount<=0: abort(409,'Valor recebido inválido.')
+ x=None;idx=None;share=Decimal('0');balance=None;source=None
+ sources=OwnerSettlementSource.query.filter_by(tenant_id=t,contract_id=c.id).all()
+ if sources:
+  if len(sources)!=1 or sources[0].audit_id!=a.id or sources[0].billing_date!=a.billing_date:
+   abort(409,'Vínculo de fechamento divergente.')
+  source=sources[0];x=OwnerSettlement.query.filter_by(tenant_id=t,id=source.settlement_id).first_or_404()
+  h=_settlement_balances(x)
+  matches=[(n,row) for n,row in enumerate(h['rows']) if any(item.get('id')==a.id for item in row['items'])]
+  if len(matches)!=1: abort(409,'Cobrança não identificada univocamente no fechamento.')
+  idx,row=matches[0]
+  if len(row['items'])!=1 or row['vehicle_id']!=c.vehicle_id or row.get('reversal'):
+   abort(409,'Linha possui outras cobranças ou estorno anterior.')
+  if h['paid_by_row'][idx]:
+   abort(409,'Há transferência específica para este veículo. Concilie-a antes de estornar.')
+  if any(adj.snapshot_row_index==idx and not (adj.origin_key or '').startswith('RECT:') for adj in h['adjustments']):
+   abort(409,'Linha possui outros ajustes; confira antes de estornar.')
+  pct=Decimal(str(row['items'][0].get('pct')))
+  share=Decimal(row['net'])
+  if not 0<=pct<=100 or share<0 or Decimal(row['received'])!=amount or share!=_settlement_money(amount*pct/100):
+   abort(409,'Valores do fechamento divergentes; confira a cobrança.')
+  balance=h['balance']-share
+ elif c.vehicle.investor_id is not None:
+  rule=regra_proprietario_veiculo_portal(t,c.vehicle.investor_id,c.vehicle_id,a.billing_date)
+  if not rule or rule.percentual_proprietario is None or not 0<=rule.percentual_proprietario<=100:
+   abort(409,'Sem regra histórica válida de repasse.')
+  share=_settlement_money(amount*Decimal(str(rule.percentual_proprietario))/100)
+ return dict(amount=str(amount),share=str(share),settlement_id=x.id if x else None,
+  row_index=idx,source_id=source.id if source else None,balance_after=str(balance) if balance is not None else None,
+  contract_id=c.id,vehicle_id=c.vehicle_id,plate=c.vehicle.placa,contract_status=c.status,
+  paid_at=a.paid_at.isoformat(),billing_date=a.billing_date.isoformat(),
+  corrections=[r.id for r in BillingCorrection.query.filter_by(tenant_id=t,audit_id=a.id,status='CONFIRMADA').order_by(BillingCorrection.id).all()])
+
+@app.route('/cobrancas/auditoria/<int:aid>/estornar-indevido',methods=['GET','POST'])
+@login_required
+def billing_reverse_wrong_contract(aid):
+ if current_user.perfil!='admin': abort(403)
+ t=tid()
+ if not _billing_processing_enabled(t): abort(409,'Processamento de cobranças desabilitado.')
+ if request.method=='POST':
+  if request.form.get('csrf')!=_settlement_csrf(): abort(403)
+  Tenant.query.filter_by(id=t).with_for_update().first_or_404()
+ a=BillingAudit.query.filter_by(tenant_id=t,id=aid).first_or_404()
+ cq=Contract.query.filter_by(tenant_id=t,id=a.contract_id).populate_existing()
+ c=(cq.with_for_update() if request.method=='POST' else cq).first_or_404()
+ if request.method=='POST':
+  a=BillingAudit.query.filter_by(tenant_id=t,id=aid).populate_existing().with_for_update().first_or_404()
+ ctx=_billing_reversal_context(t,a,c)
+ serializer=URLSafeTimedSerializer(app.secret_key,salt='ff-billing-reversal-v1')
+ if request.method=='GET':
+  token=serializer.dumps(dict(t=t,u=current_user.id,aid=aid,ctx=ctx))
+  return render_template('billing_reversal.html',a=a,c=c,ctx=ctx,token=token,csrf=_settlement_csrf())
+ try: payload=serializer.loads(request.form.get('token',''),max_age=1800)
+ except BadSignature: abort(400,'Prévia inválida ou expirada.')
+ if (payload.get('t'),payload.get('u'),payload.get('aid'))!=(t,current_user.id,aid): abort(403)
+ if payload.get('ctx')!=ctx: abort(409,'Dados mudaram; refaça a conferência.')
+ if request.form.get('confirmed')!='1': abort(400,'Confirme que todo o contrato e a cobrança são indevidos.')
+ reason=_adjustment_text('reason',500)
+ now=agora_sao_paulo_naive()
+ reversal=BillingReversal(tenant_id=t,audit_id=a.id,contract_id=c.id,vehicle_id=c.vehicle_id,
+  settlement_id=ctx['settlement_id'],snapshot_row_index=ctx['row_index'],amount=Decimal(ctx['amount']),share=Decimal(ctx['share']),
+  reason=reason,created_by=current_user.id,created_at=now,evidence=json.dumps(ctx,ensure_ascii=False))
+ db.session.add(reversal);db.session.flush()
+ if ctx['settlement_id'] is not None and reversal.share:
+  adj=OwnerSettlementAdjustment(tenant_id=t,settlement_id=ctx['settlement_id'],snapshot_row_index=ctx['row_index'],
+   amount=-reversal.share,category='aluguel',responsibility='locadora',
+   description=f'Estorno de lançamento indevido #{reversal.id} / cobrança #{a.id}. '+reason[:350],
+   reference=f'Estorno cobrança #{a.id}',origin_key='VOID:'+str(reversal.id),contract_id=c.id,
+   effective_date=now.date(),created_at=now,created_by=current_user.id,nonce=uuid.uuid4().hex)
+  db.session.add(adj);db.session.flush();reversal.adjustment_id=adj.id
+ # Preserve valores, comprovantes, datas e retificações originais; invalidar
+ # a baixa, cancelar o contrato fictício e retirar somente lembretes pendentes.
+ a.payment_status='ESTORNADO'
+ try:
+  if c.status!='Cancelado':
+   ContractStateService(db.session,ContractEvent,VehicleEvent).transition(contract=c,new_status='Cancelado',user_id=current_user.id,now=now)
+ except (ContractStateError,VehicleStateError) as exc:
+  db.session.rollback();abort(409,str(exc))
+ registrar_evento_contrato(db.session,ContractEvent,tenant_id=t,contract_id=c.id,user_id=current_user.id,
+  evento='COBRANCA_ESTORNADA',descricao=f'Estorno #{reversal.id} de cobrança #{a.id}: '+reason,status_novo=c.status).criado_em=now
+ _cancelar_lembretes_cobranca_ids(t,[a.id],'Cobrança estornada por lançamento indevido.')
+ db.session.commit()
+ flash('Cobrança estornada e contrato cancelado. Transferências e histórico preservados. Não houve devolução ou compensação automática.','success')
+ return redirect(url_for('cobrancas'))
 
 with app.app_context(): seed()
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.getenv('PORT',5000)),debug=True)
