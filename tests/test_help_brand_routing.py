@@ -3,6 +3,7 @@ import ast
 import re
 import unicodedata
 import unittest
+from unittest.mock import Mock
 from collections import Counter
 from pathlib import Path
 
@@ -84,8 +85,8 @@ class HelpBrandRoutingTests(unittest.TestCase):
         cases={
             "Como registrar uma ocorrência antes de receber o aluguel?":"OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL",
             "Como registrar desconto por manutenção antes da baixa?":"OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL",
-            "Como registrar ocorrência antes do repasse?":"OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL",
-            "Como registrar ocorrência relativa a um repasse ainda não realizado?":"OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL",
+            "Como registrar ocorrência antes do repasse?":"OCORRÊNCIAS APÓS REPASSE REALIZADO",
+            "Como registrar ocorrência relativa a um repasse ainda não realizado?":"OCORRÊNCIAS APÓS REPASSE REALIZADO",
             "Como registrar ocorrência com cobrança ainda não paga?":"OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL",
             "Como retificar aluguel bruto de cobrança paga?":"RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO",
             "Como corrigir valor bruto do motorista após repasse?":"RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO",
@@ -108,6 +109,25 @@ class HelpBrandRoutingTests(unittest.TestCase):
         self.assertNotIn("Aplicar ajuste financeiro",self.context("Como registrar uma ocorrência antes de receber o aluguel?"))
         self.assertNotEqual(self.route("Como corrigir valor bruto de manutenção?",self.sections),"RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO")
         self.assertNotEqual(self.route("Como registrar manutenção que já paguei?",self.sections),"OCORRÊNCIAS APÓS REPASSE REALIZADO")
+
+    def test_maintenance_discount_requires_billing_phase(self):
+        for q in (
+            "Como registro uma ocorrência relativa a desconto por horas de manutenção",
+            "Como registrar desconto por horas de manutenção?",
+            "Como registrar ocorrência com cobrança paga mas repasse ainda não realizado?",
+            "Como registrar desconto por manutenção depois da baixa e antes do repasse?",
+            "Como registrar ocorrência antes do pagamento do proprietário?",
+        ):
+            with self.subTest(q=q):
+                self.assertEqual(self.route(q,self.sections),"OCORRÊNCIAS APÓS REPASSE REALIZADO")
+                context=self.context(q)
+                for phrase in ("aluguel pendente elegível", "cobrança paga, mas repasse ainda não realizado",
+                               "não use Registrar ocorrência para criar cobrança pendente",
+                               "Retificar valor somente se o bruto registrado estava errado",
+                               "Conferir repasse líquido e horas de paralisação",
+                               "Confirme responsabilidade, autorização e ausência de duplicidade"):
+                    self.assertIn(phrase,context)
+                self.assertEqual(self.public_context(q),"")
 
     def test_existing_billing_and_public_regressions(self):
         cases={
@@ -133,6 +153,65 @@ class HelpBrandRoutingTests(unittest.TestCase):
                   "Como solicitar demonstração do Frota Fácil?"):
             with self.subTest(q=q):
                 self.assertEqual(self.route(q,self.sections),"APRESENTAÇÃO E AJUDA PÚBLICA")
+
+class HelpCompletionTests(unittest.TestCase):
+    def setUp(self):
+        source=ast.parse((ROOT/"app.py").read_text(encoding="utf-8"))
+        nodes=[node for node in source.body if isinstance(node,ast.FunctionDef)
+               and node.name in {"_help_answer","_help_clean_answer"}]
+        self.requests=Mock()
+        namespace={"re":re,"requests":self.requests}
+        exec(compile(ast.Module(body=nodes,type_ignores=[]),"help-answer","exec"),namespace)
+        self.answer=namespace["_help_answer"]
+
+    def response(self,status="completed",reason=None,text="Passo concluído.",item_status="completed"):
+        result={"status":status,"output":[{"status":item_status,"content":[{"type":"output_text","text":text}]}]}
+        if reason:
+            result["incomplete_details"]={"reason":reason}
+        mock=Mock(status_code=200)
+        mock.json.return_value=result
+        return mock
+
+    def test_complete_answer_needs_no_retry(self):
+        self.requests.post.return_value=self.response(text="**Passo concluído.**")
+        self.assertEqual(self.answer("q","contexto","key","model",1500,45,retry_incomplete=True),"Passo concluído.")
+        self.requests.post.assert_called_once()
+        self.assertEqual(self.requests.post.call_args.kwargs["json"]["max_output_tokens"],1500)
+
+    def test_truncation_retries_once_and_discards_partial(self):
+        self.requests.post.side_effect=[
+            self.response("incomplete","max_output_tokens","Antes de confirmar, valide a"),
+            self.response(text="Confirme a autorização e ausência de duplicidade.")]
+        self.assertEqual(self.answer("q","contexto","key","model",1500,45,retry_incomplete=True),
+                         "Confirme a autorização e ausência de duplicidade.")
+        self.assertEqual(self.requests.post.call_count,2)
+        retry=self.requests.post.call_args.kwargs
+        self.assertIn("ainda mais conciso",retry["json"]["input"][0]["content"][0]["text"])
+        self.assertEqual(retry["timeout"],30)
+        self.assertEqual(retry["json"]["max_output_tokens"],1500)
+
+    def test_persistent_incomplete_is_not_displayed(self):
+        self.requests.post.return_value=self.response("incomplete","max_output_tokens","Aplic")
+        self.assertEqual(self.answer("q","contexto","key","model",1500,45,retry_incomplete=True),"")
+        self.assertEqual(self.requests.post.call_count,2)
+
+    def test_non_token_incomplete_no_retry(self):
+        self.requests.post.return_value=self.response("incomplete","content_filter","Parcial")
+        self.assertEqual(self.answer("q","contexto","key","model",1500,45,retry_incomplete=True),"")
+        self.requests.post.assert_called_once()
+
+    def test_partial_output_item_is_not_displayed(self):
+        self.requests.post.return_value=self.response(item_status="incomplete",text="Parcial")
+        self.assertEqual(self.answer("q","contexto","key","model",1500,45,retry_incomplete=True),"")
+        self.requests.post.assert_called_once()
+
+    def test_public_budget_and_storage_unchanged(self):
+        self.requests.post.return_value=self.response("incomplete","max_output_tokens","Parcial")
+        self.assertEqual(self.answer("q","contexto","key","model",350,20,store=False),"")
+        self.requests.post.assert_called_once()
+        payload=self.requests.post.call_args.kwargs["json"]
+        self.assertEqual(payload["max_output_tokens"],350)
+        self.assertFalse(payload["store"])
 
 if __name__=="__main__":
     unittest.main()
