@@ -883,8 +883,8 @@ def normalizar_telefones_form(campos):
   valores[campo]=normalizado
  return valores,None
 
-def active_request(vehicle_id, driver_id):
- return MileageRequest.query.filter_by(tenant_id=tid(),vehicle_id=vehicle_id,driver_id=driver_id,status='Pendente').filter(MileageRequest.expires_at>datetime.utcnow()).order_by(MileageRequest.id.desc()).first()
+def active_request(vehicle_id, driver_id, contract_id):
+ return MileageRequest.query.filter_by(tenant_id=tid(),vehicle_id=vehicle_id,driver_id=driver_id,contract_id=contract_id,status='Pendente').filter(MileageRequest.expires_at>datetime.utcnow()).order_by(MileageRequest.id.desc()).first()
 
 
 
@@ -3887,11 +3887,9 @@ def solicitar_km(id=None):
  if pagina_retorno=='quilometragens' and d and motorista_manual_id and motorista_manual_id!=d.id:
   flash('O veículo tem motorista vinculado ao contrato. Use a opção Motorista do contrato.','warning')
   return redirect(url_for(pagina_retorno))
- # Seleção manual permanece como fallback para veículos sem contrato vigente.
- if not d and motorista_manual_id:
-  d=Driver.query.filter_by(id=motorista_manual_id,tenant_id=tid()).first()
- if not d:
-  flash('Não encontrei motorista vinculado a contrato vigente deste veículo. Selecione um motorista manualmente.','warning')
+ contrato=_push_km_contract(tid(),d.id,v.id) if d else None
+ if not contrato:
+  flash('Solicitações de KM exigem motorista vinculado a contrato vigente.','warning')
   return redirect(url_for(pagina_retorno))
  channel=request.form.get('channel','whatsapp')
  if channel not in ('whatsapp','push','both'): abort(400)
@@ -3900,9 +3898,9 @@ def solicitar_km(id=None):
  telefone=normalize_phone(d.telefone)
  if not telefone and channel!='push':
   flash('Cadastre um telefone/WhatsApp válido para o motorista.','danger'); return redirect(url_for(pagina_retorno))
- req=active_request(v.id,d.id)
+ req=active_request(v.id,d.id,contrato.id)
  if not req:
-  req=MileageRequest(tenant_id=tid(),vehicle_id=v.id,driver_id=d.id,contract_id=v.current_contract_id,token=uuid.uuid4().hex+uuid.uuid4().hex,expires_at=datetime.utcnow()+timedelta(days=7),previous_km=v.km_atual)
+  req=MileageRequest(tenant_id=tid(),vehicle_id=v.id,driver_id=d.id,contract_id=contrato.id,token=uuid.uuid4().hex+uuid.uuid4().hex,expires_at=datetime.utcnow()+timedelta(days=7),previous_km=v.km_atual)
   db.session.add(req); db.session.flush()
  if channel in ('push','both'):
   db.session.commit()
@@ -3936,6 +3934,13 @@ def _send_mileage(req,d,v,cfg):
 @app.route('/km/<token>',methods=['GET','POST'])
 def registrar_quilometragem_publica(token):
  req=MileageRequest.query.options(joinedload(MileageRequest.vehicle),joinedload(MileageRequest.driver)).filter_by(token=token).first_or_404()
+ if not req.vehicle or not req.driver or req.vehicle.tenant_id!=req.tenant_id or req.driver.tenant_id!=req.tenant_id:
+  abort(410,description='Este link de quilometragem não está mais disponível.')
+ contrato=Contract.query.filter_by(id=req.contract_id,tenant_id=req.tenant_id,vehicle_id=req.vehicle_id,driver_id=req.driver_id).filter(Contract.status.in_(['Assinado','Ativo']))
+ if request.method=='POST':
+  contrato=contrato.with_for_update()
+ if contrato.first() is None:
+  abort(410,description='Este link de quilometragem não está mais disponível.')
  if req.status in ('Concluído','Aguardando conferência'): return render_template('quilometragem_sucesso.html',req=req,ja_enviado=True)
  if req.expires_at and req.expires_at<datetime.utcnow():
   return render_template('quilometragem_publica.html',req=req,expirado=True),410

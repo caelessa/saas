@@ -997,7 +997,31 @@ class AppTests(Meta):
             route, data={"vehicle_id": unlinked_vehicle.id, "driver_id": self.d.id}
         )
         self.assertEqual(response.location, "/quilometragens")
-        self.assertEqual(self.post.call_count, 2)
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_public_mileage_link_requires_original_active_contract(self):
+        client = self.client()
+        km_request = ff.MileageRequest(
+            tenant_id=self.t, vehicle_id=self.v.id, driver_id=self.d.id,
+            contract_id=self.c.id, token="km-contrato-vigente", previous_km=0,
+        )
+        self.db.add(km_request)
+        self.db.commit()
+        url = "/km/" + km_request.token
+        self.assertEqual(client.get(url).status_code, 200)
+        other = ff.Tenant(nome="Outra locadora")
+        self.db.add(other)
+        self.db.flush()
+        for status, tenant in (("Encerrado", self.t), ("Cancelado", self.t), ("Ativo", other.id)):
+            with self.subTest(status=status, tenant=tenant):
+                self.c.status = status
+                self.c.tenant_id = tenant
+                self.db.commit()
+                with patch.object(ff.storage, "upload") as upload:
+                    self.assertEqual(client.get(url).status_code, 410)
+                    self.assertEqual(client.post(url, data={"km": "100"}).status_code, 410)
+                    upload.assert_not_called()
+                self.assertIsNone(km_request.submitted_at)
 
     def test_portal_links_from_contact_lists(self):
         client = self.client()

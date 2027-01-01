@@ -1,5 +1,9 @@
 # Changelog
 
+## Solicitações de KM vinculadas ao contrato
+- O link público exige o contrato original em estado Assinado ou Ativo, da mesma locadora, veículo e motorista. Links encerrados, cancelados ou sem vínculo respondem 410 sem registrar leitura ou foto. Solicitações avulsas não geram novos links; o KM manual administrativo não foi alterado. Sem migração.
+- Checklist: validar abertura com contrato ativo, recusa de GET/POST após encerramento, cancelamento e vínculo de outra locadora. Não envia mensagens reais nos testes automatizados.
+
 ## Contratos retroativos e vigência no PDF — 01/01/2027 (candidata)
 - A baixa manual histórica passa a considerar a vigência civil declarada, não o instante posterior de assinatura/ativação. Contratos ativos/assinados e encerrados com evento continuam sujeitos às verificações existentes de vínculo, proprietário histórico, duplicidade e fechamento. Novo lançamento anterior à assinatura com outro contrato comprovadamente vigente no veículo na data da cobrança é bloqueado. Nenhum pagamento automático, nenhuma alteração de assinatura, snapshot ou migração; data efetiva do recebimento permanece obrigatória e define o período do repasse. Diagnóstico por número de contrato, placa e motivo.
 - Novos contratos validam início/término, congelam a vigência no texto oficial antes de gerar o PDF e reconhecem marcadores de data com espaços, aliases e lacunas explícitas de data em minutas. Datas literais e formatos não reconhecidos de cláusulas não são reescritos; conferir a minuta. A data de assinatura deixa de ser presumida pela vigência; o comprovante de assinatura própria registra a data/hora real inclusive quando há assinatura visual no modelo. Evidências de contratos anteriores mostram vigência cadastral, com ressalva explícita; PDFs já armazenados, hashes e assinaturas não são regravados. Se houver lacuna no original assinado, retificação/nova assinatura deve ser tratada separadamente.
