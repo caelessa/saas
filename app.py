@@ -32,7 +32,7 @@ from services.maintenance_notification_service import maintenance_message, remin
 from services.odometer_ocr_service import read_odometer
 from services.settlement_calendar import settlement_period
 from io import BytesIO
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 from docx import Document as DocxDocument
 from functools import wraps
@@ -8833,10 +8833,14 @@ def _settlement_balances(record):
  adjustments=OwnerSettlementAdjustment.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id).order_by(OwnerSettlementAdjustment.id).all()
  gross=total
  revised={a.reversal_of for a in adjustments if a.reversal_of}
- voids={r.snapshot_row_index:r for r in BillingReversal.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id).all()}
+ reversals=BillingReversal.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id).all()
+ voids={r.snapshot_row_index:r for r in reversals}
+ sources=OwnerSettlementSource.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id).all()
+ source_by_audit={r.audit_id:r for r in sources}
+ confirmed_corrections=BillingCorrection.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id,status='CONFIRMADA').order_by(BillingCorrection.id).all()
  for idx,row in enumerate(rows):
   delta=sum((a.amount for a in adjustments if a.snapshot_row_index==idx),Decimal('0'))
-  corrections=BillingCorrection.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id,snapshot_row_index=idx,status='CONFIRMADA').order_by(BillingCorrection.id).all()
+  corrections=[c for c in confirmed_corrections if c.snapshot_row_index==idx]
   row['corrections']=[dict(id=c.id,reference=c.reference,description=c.description,**json.loads(c.calculation)) for c in corrections]
   if corrections:
    row['received_original']=row['received']
@@ -8844,7 +8848,7 @@ def _settlement_balances(record):
   void=voids.get(idx)
   if void:
    row['received_before_reversal']=row['received']; row['received']=str(Decimal(row['received'])-void.amount)
-   row['reversal']=dict(id=void.id,audit_id=void.audit_id,amount=str(void.amount),share=str(void.share),reason=void.reason,created_at=void.created_at)
+   row['reversal']=dict(id=void.id,audit_id=void.audit_id,amount=str(void.amount),share=str(void.share),reason=void.reason,created_at=void.created_at,adjustment_id=void.adjustment_id,billing_date=source_by_audit[void.audit_id].billing_date if void.audit_id in source_by_audit else None)
   row['adjustment']=str(delta)
   row['net']=str(Decimal(row['share'])+delta)
  total+=sum((a.amount for a in adjustments),Decimal('0'))
@@ -8856,10 +8860,124 @@ def _settlement_balances(record):
  limits={idx:min(balance,Decimal(row['net'])-paid_by_row[idx]) for idx,row in enumerate(rows)}
  for idx,row in enumerate(rows):
   row['overpaid']=str(max(Decimal('0'),paid_by_row[idx]-Decimal(row['net'])))
- return dict(rows=rows,total=total,gross=gross,payments=payments,paid=paid,balance=balance,overpaid=max(-balance,Decimal('0')),limits=limits,
+ h=dict(rows=rows,total=total,gross=gross,payments=payments,paid=paid,balance=balance,overpaid=max(-balance,Decimal('0')),limits=limits,
   paid_by_row=paid_by_row,adjustments=adjustments,downtime_checks=_downtime_records(record.tenant_id,settlement_id=record.id,investor_id=record.investor_id),revised=revised,adjustment_nonce=uuid.uuid4().hex,reversal_nonces={a.id:uuid.uuid4().hex for a in adjustments},
   debits=-sum((a.amount for a in adjustments if a.amount<0),Decimal('0')),
   credits=sum((a.amount for a in adjustments if a.amount>0),Decimal('0')))
+ h['integrity']=_settlement_integrity(record,supplements,h,sources,reversals,confirmed_corrections)
+ return h
+
+
+def _settlement_integrity(record,supplements,h,sources,reversals,corrections):
+ # Conferência independente do saldo calculado; não altera dados e não
+ # comprova pagamentos externos. Históricos com detalhes legados incompletos
+ # continuam disponíveis com ressalva, nunca recebem selo de conferência plena.
+ errors=[]; incomplete=False
+ def require(ok,message):
+  if not ok and message not in errors: errors.append(message)
+ def money(value):
+  v=Decimal(str(value))
+  if not v.is_finite() or v!=v.quantize(Decimal('0.01')): raise ValueError('Valor inválido')
+  return v
+ try:
+  rows=h['rows']; n=len(rows)
+  frozen=[]; items_by_id={}; row_by_audit={}
+  for part in [record]+list(supplements):
+   part_rows=json.loads(part.snapshot)
+   require(sum((money(r['share']) for r in part_rows),Decimal(0))==money(part.total),'Subtotal do fechamento original ou complementar não corresponde às linhas.')
+   frozen.extend(part_rows)
+  require(len(frozen)==n,'Quantidade de linhas divergente do fechamento.')
+  for idx,row in enumerate(frozen):
+   details=row.get('items',[])
+   if not details:
+    if money(row['share']) or money(row['received']): incomplete=True
+   else:
+    complete=all(all(k in item for k in ('amount','share','pct','billing','received_at')) for item in details)
+    if not complete: incomplete=True
+    if complete:
+     require(sum((money(i['share']) for i in details),Decimal(0))==money(row['share']),'Repasse bruto da linha não corresponde às cobranças congeladas.')
+     require(sum((money(i['amount']) for i in details),Decimal(0))==money(row['received']),'Recebimento original da linha não corresponde às cobranças congeladas.')
+     for i in details:
+      pct=Decimal(str(i['pct']))
+      require(pct.is_finite() and 0<=pct<=100 and _settlement_money(money(i['amount'])*pct/100)==money(i['share']),'Percentual histórico ou participação da cobrança divergente.')
+    for i in details:
+     aid=i.get('id')
+     if aid is None: incomplete=True; continue
+     require(aid not in items_by_id,'Cobrança duplicada no fechamento.')
+     items_by_id[aid]=i; row_by_audit[aid]=idx
+  source_ids=[s.audit_id for s in sources]
+  require(len(set(source_ids))==len(source_ids) and len({(s.contract_id,s.billing_date) for s in sources})==len(sources),'Fonte de cobrança duplicada.')
+  require(set(source_ids)==set(items_by_id),'Vínculo entre cobranças e fontes do fechamento divergente.')
+  for source in sources:
+   item=items_by_id.get(source.audit_id,{})
+   if item.get('billing'): require(item['billing']==source.billing_date.isoformat(),'Competência original da cobrança divergente da fonte.')
+  adj_by_id={a.id:a for a in h['adjustments']}; origins={}; row_delta=Counter(); inverse=Counter()
+  for a in h['adjustments']:
+   require(type(a.snapshot_row_index) is int and 0<=a.snapshot_row_index<n,'Ajuste aponta para linha inexistente.')
+   require(money(a.amount)!=0,'Ajuste com valor inválido.')
+   row_delta[a.snapshot_row_index]+=money(a.amount)
+   if a.origin_key:
+    require(a.origin_key not in origins,'Origem de ajuste duplicada.')
+    origins[a.origin_key]=a
+   if a.reversal_of:
+    original=adj_by_id.get(a.reversal_of)
+    inverse[a.reversal_of]+=1
+    require(original is not None and not original.reversal_of and original.snapshot_row_index==a.snapshot_row_index and money(original.amount)==-money(a.amount),'Estorno de ajuste sem contrapartida válida.')
+  require(all(v==1 for v in inverse.values()),'Ajuste estornado mais de uma vez.')
+  expected_origins=set(); received_delta=Counter(); audit_delta=Counter()
+  for c in corrections:
+   calc=json.loads(c.calculation); idx=c.snapshot_row_index
+   require(row_by_audit.get(c.audit_id)==idx and idx is not None,'Retificação sem vínculo com a cobrança original.')
+   received_delta[idx]+=money(calc['difference']); audit_delta[c.audit_id]+=money(calc['difference'])
+   delta=money(calc['share_delta']); origin='RECT:'+str(c.id)
+   if delta:
+    expected_origins.add(origin); a=origins.get(origin)
+    require(a is not None and a.id==c.adjustment_id and a.snapshot_row_index==idx and money(a.amount)==delta and not inverse[a.id],'Ajuste da retificação ausente, duplicado ou divergente.')
+   else: require(not c.adjustment_id and origin not in origins,'Retificação sem diferença possui ajuste financeiro.')
+  reversed_rows=set(); reversed_audits=set()
+  for rev in reversals:
+   idx=rev.snapshot_row_index; origin='VOID:'+str(rev.id)
+   require(idx not in reversed_rows and rev.audit_id not in reversed_audits,'Estorno integral duplicado.')
+   reversed_rows.add(idx); reversed_audits.add(rev.audit_id)
+   require(row_by_audit.get(rev.audit_id)==idx and idx is not None and 0<=idx<n and rows[idx]['vehicle_id']==rev.vehicle_id,'Estorno integral sem vínculo com a linha original.')
+   received_delta[idx]-=money(rev.amount)
+   if money(rev.share):
+    expected_origins.add(origin); a=origins.get(origin)
+    require(a is not None and a.id==rev.adjustment_id and a.snapshot_row_index==idx and money(a.amount)==-money(rev.share) and not inverse[a.id],'Ajuste do estorno integral ausente, duplicado ou divergente.')
+   else: require(not rev.adjustment_id and origin not in origins,'Estorno sem participação possui ajuste financeiro.')
+   require(idx is not None and 0<=idx<n and money(rows[idx]['received'])==0 and money(rows[idx]['net'])==0,'Estorno integral não zerou o recebimento e o repasse da linha.')
+  audits={a.id:a for a in BillingAudit.query.filter(BillingAudit.tenant_id==record.tenant_id,BillingAudit.id.in_(source_ids)).populate_existing().all()} if source_ids else {}
+  for source in sources:
+   audit=audits.get(source.audit_id); item=items_by_id.get(source.audit_id,{})
+   require(audit is not None and audit.contract_id==source.contract_id and audit.billing_date==source.billing_date,'Fonte não corresponde ao registro de cobrança.')
+   if audit is not None and all(k in item for k in ('amount','share','pct','billing','received_at')):
+    require(audit.payment_status==('ESTORNADO' if audit.id in reversed_audits else 'PAGO') and audit.paid_at is not None and audit.paid_at.isoformat()==item['received_at'] and money(audit.total_amount)==money(item['amount'])+audit_delta[audit.id],'Baixa original divergente da cobrança e das retificações registradas.')
+  for d in h['downtime_checks']:
+   r=d['record']; origin='DOWN:'+str(r.id); a=origins.get(origin)
+   if a:
+    expected_origins.add(origin)
+    require(row_by_audit.get(r.audit_id)==a.snapshot_row_index and money(a.amount)==-money(d['calc']['difference']) and bool(inverse[a.id])==bool(r.cancelled_at),'Ajuste de paralisação divergente da ocorrência ou do cancelamento.')
+  for origin in origins:
+   if origin.startswith(('RECT:','VOID:','DOWN:')): require(origin in expected_origins,'Ajuste financeiro sem registro de origem.')
+  for idx,row in enumerate(rows):
+   if idx>=len(frozen): break
+   require(money(row['share'])==money(frozen[idx]['share']),'Repasse bruto original da linha alterado.')
+   require(money(row['received'])==money(frozen[idx]['received'])+received_delta[idx],'Recebimento líquido da linha divergente da trilha de ajustes.')
+   require(money(row['net'])==money(row['share'])+row_delta[idx],'Repasse líquido da linha divergente dos ajustes.')
+  gross=sum((money(r['share']) for r in rows),Decimal(0))
+  net=sum((money(r['net']) for r in rows),Decimal(0))
+  debits=-sum((money(a.amount) for a in h['adjustments'] if a.amount<0),Decimal(0))
+  credits=sum((money(a.amount) for a in h['adjustments'] if a.amount>0),Decimal(0))
+  require(gross==h['gross'] and net==h['total'] and gross-debits+credits==net and debits==h['debits'] and credits==h['credits'],'Totais do demonstrativo não reconciliados.')
+  paid=Decimal(0); payment_nonces=set()
+  for p in h['payments']:
+   require(p.snapshot_row_index is None or type(p.snapshot_row_index) is int and 0<=p.snapshot_row_index<n,'Transferência aponta para linha inexistente.')
+   require(money(p.amount)>0 and p.nonce not in payment_nonces,'Transferência com valor inválido ou referência duplicada.')
+   paid+=money(p.amount); payment_nonces.add(p.nonce)
+  require(paid==h['paid'] and net-paid==h['balance'] and max(paid-net,Decimal(0))==h['overpaid'],'Transferências e saldo do fechamento não reconciliados.')
+ except (ValueError,TypeError,KeyError,IndexError,InvalidOperation,OverflowError):
+  errors.append('Dados financeiros incompletos ou inválidos na conferência.')
+ return dict(status='review' if errors else 'partial' if incomplete else 'verified',errors=errors)
 
 
 def _settlement_history(t,i,schedules):
@@ -9110,34 +9228,42 @@ def _settlement_pdf(t,sid,investor=None):
  from xml.sax.saxutils import escape
  q=OwnerSettlement.query.filter_by(tenant_id=t,id=sid)
  if investor is not None: q=q.filter_by(investor_id=investor)
+ Tenant.query.filter_by(id=t).with_for_update().first_or_404()
  x=q.first_or_404()
  i=Investor.query.filter_by(tenant_id=t,id=x.investor_id).first_or_404()
- h=_settlement_balances(x); period=settlement_period(x.week,_settlement_calendars(t))
+ try: h=_settlement_balances(x)
+ except (ValueError,TypeError,KeyError,IndexError,InvalidOperation,OverflowError):
+  abort(409,'Revisão necessária: dados do fechamento inválidos. Demonstrativo indisponível.')
+ if h['integrity']['status']=='review': abort(409,'Revisão necessária: divergência interna no fechamento. Demonstrativo indisponível.')
+ period=settlement_period(x.week,_settlement_calendars(t))
  styles=getSampleStyleSheet(); story=[]
  def line(value,style='BodyText'):
   story.extend([Paragraph(escape(str(value)),styles[style]),Spacer(1,5)])
  def money(value): return 'R$ '+brl(value)
  line('Frota Fácil — Demonstrativo de repasse','Title')
- line(i.nome+' | '+period.start.strftime('%d/%m/%Y')+' a '+period.last_day.strftime('%d/%m/%Y'))
- line('Bruto '+money(h['gross'])+' | Descontos '+money(h['debits'])+' | Créditos '+money(h['credits']))
+ line(i.nome+' | Período de apuração dos recebimentos: '+period.start.strftime('%d/%m/%Y')+' a '+period.last_day.strftime('%d/%m/%Y'))
+ line('Repasse bruto original '+money(h['gross'])+' | Descontos '+money(h['debits'])+' | Créditos '+money(h['credits']))
  line('Líquido '+money(h['total'])+' | Transferido '+money(h['paid'])+(' | Pago a maior '+money(h['overpaid']) if h['overpaid'] else ' | Saldo '+money(h['balance'])))
+ line('Integridade financeira verificada — conferência interna de valores, fontes, ajustes e saldo; não comprova transferência bancária.' if h['integrity']['status']=='verified' else 'Conferência parcial — detalhes históricos incompletos. Totais reconciliados; não comprova transferência bancária.')
+ if h['overpaid']: line('Pago a maior apurado neste fechamento, com base nas transferências registradas. Eventual acerto deve ser conciliado separadamente; não há compensação automática.')
  line('Veículos','Heading2')
- for r in h['rows']: line(r['plate']+(' — ESTORNADO' if r.get('reversal') else '')+(' — '+r['model']+(' (cadastro atual)' if r.get('model_current') else '') if r.get('model') else ' — Modelo não informado')+' | Recebido '+money(r['received'])+' | Bruto '+money(r['share'])+' | Líquido '+money(r['net']))
+ for r in h['rows']: line(r['plate']+(' — ESTORNADO' if r.get('reversal') else '')+(' — '+r['model']+(' (cadastro atual)' if r.get('model_current') else '') if r.get('model') else ' — Modelo não informado')+' | Recebido '+money(r['received'])+' | Bruto original '+money(r['share'])+' | Líquido '+money(r['net']))
  line('Ocorrências contratuais incluídas no aluguel recebido','Heading2')
  for r in h['rows']:
   for item in r['items']:
    for occ in item.get('occurrences',[]):
     line(f"{r['plate']} | Cobrança #{item['id']} | {occ['category']} | {occ['reference']} | {occ['description']} | Original {money(occ['original'])} | Ajuste {money(occ['amount'])} | Aluguel após ajuste {money(occ['after'])}"+(f" | {occ['minutes']} min / 10080 min" if occ.get('minutes') else '')+(f" | {occ['start']} a {occ['end']}" if occ.get('start') else '')+(f" | Tempo equivalente estimado: {occ['equivalent_minutes']//60}h{occ['equivalent_minutes']%60:02d}min (não comprova paralisação)" if occ.get('equivalent_minutes') is not None else '')+(f" | {occ['percent']}%" if occ.get('percent') else '')+(' | Comprovante anexado' if occ.get('receipt') else ''))
+ if any(r.get('reversal') for r in h['rows']): line('Estornos de lançamentos indevidos','Heading2')
  for r in h['rows']:
   if r.get('reversal'):
-   v=r['reversal']; line(f"Estorno #{v['id']} | {r['plate']} | Cobrança #{v['audit_id']} | Recebimento invalidado {money(v['amount'])} | Repasse invalidado {money(v['share'])} | {v['reason']}")
+   v=r['reversal']; line(f"Estorno #{v['id']} | {r['plate']} | Cobrança #{v['audit_id']} | Recebimento invalidado {money(v['amount'])} | Repasse invalidado {money(v['share'])} | Competência original {v['billing_date']:%d/%m/%Y} | Registrado em {v['created_at']:%d/%m/%Y %H:%M} | {v['reason']}"+(f" | Ajuste financeiro #{v['adjustment_id']} (já incluído nos descontos)" if v['adjustment_id'] else ''))
  line('Retificações de recebimentos','Heading2')
  for r in h['rows']:
   for cor in r.get('corrections',[])+[cor for item in r['items'] for cor in item.get('corrections',[])]:
-   line(f"{r['plate']} | #{cor['id']} | {cor['reference']} | Aluguel {money(cor['before'])} → {money(cor['after'])} | Diferença de repasse {money(cor['share_delta'])} | {cor['description']}")
+   line(f"{r['plate']} | #{cor['id']} | "+('Retificação anterior ao estorno integral | ' if r.get('reversal') else '')+f"{cor['reference']} | Aluguel {money(cor['before'])} → {money(cor['after'])} | Diferença de repasse {money(cor['share_delta'])} | {cor['description']}")
  line('Ajustes e estornos','Heading2')
  for a in h['adjustments']:
-  line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | {a.effective_date:%d/%m/%Y} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
+  line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | Data do ajuste {a.effective_date:%d/%m/%Y} | Registrado em {a.created_at:%d/%m/%Y %H:%M} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
  if not h['adjustments']: line('Sem ajustes.')
  if h['downtime_checks']:
   line('Conferências de paralisação pós-repasse','Heading2')
