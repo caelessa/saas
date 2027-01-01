@@ -4110,15 +4110,20 @@ def _help_topic(question,sections):
  occurrence_core=bool(re.search(r'\b(ocorrenc\w*|paralis\w*|parad[oa]s?)\b',normalized))
  correction=bool(re.search(r'\b(corrig\w*|retific\w*|revis\w*|ajust\w*|cancel\w*|estorn\w*|descont\w*|credit\w*)\b',normalized))
  repasse='repass' in question_terms
- occurrence=occurrence_core or (repasse and post and bool(re.search(r'\b(manutenc\w*|horas?)\b',normalized)))
+ maintenance_discount=bool(re.search(r'\b(manutenc\w*|horas?)\b',normalized)) and bool(re.search(r'\b(descont\w*|abat\w*|paralis\w*)\b',normalized))
+ occurrence=occurrence_core or maintenance_discount or (repasse and post and bool(re.search(r'\b(manutenc\w*|horas?)\b',normalized)))
  pre=bool(re.search(r'\bantes\b|\bainda nao\b|\bnao (?:foi )?(?:pag[oa]|realizad[oa]|efetuad[oa]|fechad[oa])\b',normalized))
  gross='bruto' in question_terms or 'motorista' in question_terms and 'recebido' in question_terms
  other_charge=bool(question_terms&{'multa','caucao','manutenc'}) and 'aluguel' not in question_terms
  if gross and correction and not other_charge and bool(question_terms&{'aluguel','cobr','motorista','recebido','baixa','repass'}) and 'RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO' in sections:
   return 'RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO'
- if occurrence and pre and 'OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL' in sections:
+ # Antes do repasse não significa antes da baixa. Só a fase explicitamente
+ # pendente leva direto ao fluxo pré-baixa; nos demais casos, orientar triagem.
+ pending=bool(re.search(r'\bantes (?:d[aeo] )?(?:baixa|receber)\b|\bantes (?:d[eo] )?pagamento (?:do motorista|do aluguel)\b|\bcobranca (?:ainda )?(?:nao paga|pendente|em aberto)\b|\baluguel (?:ainda )?nao (?:pago|recebido)\b',normalized))
+ paid=bool(re.search(r'\b(?:cobranca|aluguel) (?:ja )?(?:paga|pago|baixada|baixado|recebido)\b|\bja (?:baixei|recebi|pagou)\b|\bapos (?:a )?baixa\b|\bdepois (?:da )?baixa\b',normalized))
+ if occurrence and pending and not paid and 'OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL' in sections:
   return 'OCORRÊNCIAS CONTRATUAIS E ALUGUEL PROPORCIONAL'
- if occurrence and (repasse or (post and bool(question_terms&{'pag','cobr','aluguel','proprietario'}))) and 'OCORRÊNCIAS APÓS REPASSE REALIZADO' in sections:
+ if occurrence and (repasse or maintenance_discount or paid or ('proprietario' in question_terms and 'pag' in question_terms) or (post and not pre and bool(question_terms&{'pag','cobr','aluguel','proprietario'}))) and 'OCORRÊNCIAS APÓS REPASSE REALIZADO' in sections:
   return 'OCORRÊNCIAS APÓS REPASSE REALIZADO'
  if repasse and post and correction and not pre and not question_terms&{'indevido','errado','credito','desconto','estorno'} and 'OCORRÊNCIAS APÓS REPASSE REALIZADO' in sections:
   return 'OCORRÊNCIAS APÓS REPASSE REALIZADO'
@@ -4226,25 +4231,40 @@ def _reserve_public_help(limit):
  db.session.commit()
  return reserved_key is not None
 
-def _help_answer(question,context,api_key,model,max_tokens,timeout,*,store=None):
- payload={'model':model,'input':[{'role':'system','content':[{'type':'input_text','text':context}]},
-  {'role':'user','content':[{'type':'input_text','text':question}]}],'max_output_tokens':max_tokens}
- if store is not None:
-  payload['store']=store
- resp=requests.post('https://api.openai.com/v1/responses',headers={'Authorization':f'Bearer {api_key}',
-  'Content-Type':'application/json'},json=payload,timeout=timeout)
- if resp.status_code>=400:
-  try:
-   api_error=(resp.json().get('error') or {}).get('code') or (resp.json().get('error') or {}).get('type') or 'sem_codigo'
-  except Exception:
-   api_error='resposta_invalida'
-  raise RuntimeError('HTTP %s %s' % (resp.status_code,api_error))
- partes=[]
- for out in resp.json().get('output',[]):
-  for item in out.get('content',[]):
-   if item.get('type')=='output_text' and item.get('text'):
-    partes.append(item['text'].strip())
- return _help_clean_answer('\n'.join(partes))
+def _help_answer(question,context,api_key,model,max_tokens,timeout,*,store=None,retry_incomplete=False):
+ # A API pode retornar HTTP 200 com texto parcial e status incomplete.
+ # Não exibir instruções interrompidas, sobretudo as financeiras.
+ for attempt in range(2 if retry_incomplete else 1):
+  guidance=context+'\nResponda de forma breve, com passos completos e sem interromper frases.'
+  if attempt:
+   guidance+='\nSeja ainda mais conciso: priorize o caminho correto, as condições e os avisos essenciais; omita exemplos e detalhes opcionais.'
+  payload={'model':model,'input':[{'role':'system','content':[{'type':'input_text','text':guidance}]},
+   {'role':'user','content':[{'type':'input_text','text':question}]}],'max_output_tokens':max_tokens}
+  if store is not None:
+   payload['store']=store
+  resp=requests.post('https://api.openai.com/v1/responses',headers={'Authorization':f'Bearer {api_key}',
+   'Content-Type':'application/json'},json=payload,timeout=min(timeout,30) if attempt else timeout)
+  if resp.status_code>=400:
+   try:
+    api_error=(resp.json().get('error') or {}).get('code') or (resp.json().get('error') or {}).get('type') or 'sem_codigo'
+   except Exception:
+    api_error='resposta_invalida'
+   raise RuntimeError('HTTP %s %s' % (resp.status_code,api_error))
+  result=resp.json()
+  status=result.get('status')
+  if status=='incomplete' and (result.get('incomplete_details') or {}).get('reason')=='max_output_tokens' and retry_incomplete and not attempt:
+   continue
+  if status not in (None,'completed'):
+   return ''
+  partes=[]
+  for out in result.get('output',[]):
+   if out.get('status') not in (None,'completed'):
+    return ''
+   for item in out.get('content',[]):
+    if item.get('type')=='output_text' and item.get('text'):
+     partes.append(item['text'].strip())
+  return _help_clean_answer('\n'.join(partes))
+ return ''
 
 @app.route('/ajuda/assistente',methods=['GET','POST'])
 @login_required
@@ -4261,7 +4281,7 @@ def ajuda_assistente():
      base=_help_context(pergunta)
      if base:
       model=(os.getenv('FROTA_FACIL_HELP_MODEL') or 'gpt-5.6-luna').strip()
-      resposta=_help_answer(pergunta,base,api_key,model,600,45)
+      resposta=_help_answer(pergunta,base,api_key,model,1500,45,retry_incomplete=True)
       if not resposta: erro='Não consegui gerar uma resposta agora. Você pode abrir uma solicitação de suporte.'
      else:
       resposta='Especifique a tarefa, por exemplo: solicitar KM, confirmar um pagamento ou importar um documento.'

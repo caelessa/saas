@@ -333,3 +333,8 @@ Ao calcular pelo repasse líquido, uma diferença positiva habilita Salvar ocorr
 - Correção candidata: recuperação integral de seções, intenções distintas para pré-baixa/pós-repasse, retificação, ajuste, estorno, relançamento, baixa retroativa e versões do PDF; orientação explícita para perguntar o motivo quando ambíguo, sem criar nova cobrança. Tópicos administrativos continuam fora da ajuda pública. Sem alteração de motor financeiro, banco ou transferências.
 - Testes locais do roteador e contexto (sem chamar IA ou banco), compilação Python e sincronização das duas bases. CI executa o teste do assistente junto às demais regressões. Reteste real da resposta do modelo após publicação permanece pendente.
 - CI inicial identificou colisão de intenções do tópico retroativo com a baixa em lote. Base consolidada e regressões de semana anterior, vencimento semanal e lembretes de KM adicionadas; nova CI necessária.
+
+## Assistente — respostas completas e triagem financeira (candidata, 01/01/2027)
+- Evita exibir respostas explicitamente incompletas da IA; limite autenticado 1.500 tokens e uma tentativa adicional concisa se atingido o limite. Ajuda pública mantém orçamento e chamada única.
+- Corrige orientação de desconto por horas de manutenção: cobrança pendente elegível, cobrança paga sem repasse e repasse realizado são fases distintas. Base e regressões atualizadas; motor financeiro intacto.
+- Testes locais aprovados (14 testes com roteamento e API simulada, compilação e sincronização das bases); CI e homologação real pendentes.
