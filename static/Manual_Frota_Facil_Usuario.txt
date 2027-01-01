@@ -6,7 +6,7 @@ Frota Fácil
 
 Operação, automações e respostas rápidas
 
-Versão atualizada - 09/12/2026
+Versão atualizada - 31/12/2026
 
   -----------------------------------------------------------------------
   Objetivo deste manual: Explicar somente as funções disponíveis na
@@ -730,7 +730,7 @@ ajudarem no diagnóstico.
   O comprovante não        Confirme se o motorista usou o link daquela
   aparece.                 cobrança.
 
-  A cobrança foi paga por  Use Reabrir.
+  A cobrança foi paga por  Use Reabrir apenas se a cobrança estiver elegível.
   engano.                  
 
   A automação não enviou.  Confira Configurações > Automações e mensagens, integração
@@ -812,19 +812,112 @@ Todo mês
 
   -----------------------------------------------------------------------
 
+20. ROI Inteligente — Portal do Proprietário
 
-Atualização — ROI Inteligente e repasses
-
-ROI Inteligente — Portal do Proprietário
 Abra o Portal do Proprietário e o Simulador de rentabilidade. Selecione um veículo ou Toda a frota. Informe o valor de aquisição, valor estimado após 12 meses, repasse semanal, comissão adicional (zero se já descontada), despesas anuais e taxa líquida da aplicação. A receita e os custos históricos são referências do ano corrente, não uma projeção anual validada; o repasse semanal inicial é a receita acumulada dividida por 48, devendo ser ajustado.
+
 O ponto de equilíbrio mostra o menor número inteiro de semanas (0 a 52) em que o resultado econômico supera estritamente o rendimento da aplicação, comparando valores arredondados a centavos. Resultado econômico = repasse semanal após comissão × semanas − despesas anuais fixas − (aquisição − valor final). A aplicação rende aquisição × taxa líquida anual. Ociosidade máxima = 52 − semanas mínimas. Se não houver solução, aparece Inviável em 52 semanas. Sem aquisição positiva, o indicador não é calculado.
+
 A barra de 52 semanas representa a ocupação necessária. O controle deslizante altera as semanas da projeção principal. Os três cenários editáveis começam em 26, 39 e 47 semanas. O comparativo mostra a diferença em reais e pontos percentuais de ROI. Na frota, pressupõe ocupação igual para todos os veículos. Não considera reinvestimento, financiamento ou custos não informados. Não salva dados nem garante rentabilidade.
 
-Repasses semanais — Locadora
-Abra Repasses semanais no menu. Selecione a semana (segunda-feira), proprietário e situação e clique Consultar. Os indicadores acompanham os filtros. A tabela mostra placa, recebido, percentual e repasse; expanda Cobranças para conferir competência e baixa. Ordene pelos cabeçalhos disponíveis e use Exportar CSV (Excel) para baixar as linhas filtradas. O cálculo considera cobranças elegíveis recebidas na semana, não cobranças pendentes. Confira antes de Fechar semana; valores fechados são preservados. No Histórico, registre somente transferências efetivamente realizadas, com valor parcial ou integral e comprovante opcional. O registro não executa transferência bancária. O proprietário consulta o histórico no seu portal.
+21. CRLV em lote e aplicativos dos portais
 
-CRLV em lote
-Em Veículos, abra Atualizar CRLVs em lote. Selecione de 1 a 10 PDFs de até 5 MB cada, clique em Verificar documentos e inspecione o resultado. Use Confirmar selecionados nos arquivos corretos. Um documento de exercício igual ou anterior ao vigente não substitui o atual.
+Em Veículos > Atualizar CRLVs em lote, selecione de 1 a 10 PDFs de até 5 MB cada, clique Verificar documentos e confira os resultados. Use Confirmar selecionados nos arquivos corretos. Um documento de exercício igual ou anterior ao vigente não substitui o atual.
 
-PWA e acessos
 No iPhone, abra o portal no Safari e use Compartilhar > Adicionar à Tela de Início. No Android, procure a opção de instalação ou de adicionar à tela inicial, quando disponível. Em aparelhos compatíveis, abra Notificações push no portal, use Ativar e conceda a permissão. Use Enviar teste para conferir a inscrição.
+
+22. Baixa manual em lote e competências anteriores
+
+Em Cobranças > Baixa manual, selecione a data da competência ou use Semana anterior; filtre por proprietário quando necessário. A competência é a semana do aluguel, não necessariamente a data em que o dinheiro entrou.
+
+Marque somente as cobranças efetivamente recebidas, confira valores, KM excedente e total, e avance para a confirmação. Informe a data real do recebimento (comum às cobranças do lote). A baixa não envia WhatsApp. Para recebimentos em datas diferentes, use lotes separados.
+
+Para competências anteriores, confira a vigência contratual e os valores históricos. Se não existia cobrança, não presuma que o aluguel atual ou o KM excedente do cadastro represente o passado. Se algum valor recebido já baixado estiver errado, use Retificar valor; não simule uma data de recebimento para encaixar o valor no repasse.
+
+23. Multas de trânsito — cadastro, OCR e quitação
+
+Abra Multas e cauções > Cadastrar multa. Escolha o veículo, órgão, número do auto de infração (AIT), data e hora, descrição, valor original e prazos conhecidos. Para leitura automática, selecione a notificação PDF, JPG ou PNG de até 10 MB e toque em Ler documento (OCR). Confira cada campo, corrija o que for necessário e selecione novamente o arquivo para anexá-lo. Use Cadastrar e conferir vínculo.
+
+Selecione e confirme o contrato que estava vigente na data da infração somente quando houver evidência. Se não houver vínculo comprovado, mantenha a multa vinculada apenas ao veículo. A leitura não presume vencimento: prazo de defesa ou indicação não é prazo de pagamento.
+
+Abra a multa e registre separadamente os atos já realizados: indicação do condutor, recebimento direto do motorista, abatimento da caução ou Quitação ao órgão autuador. Informe data efetiva, justificativa e comprovante quando exigido. Registre o valor realmente pago ao órgão, inclusive eventual desconto, sem confundir com o valor original ou o valor recebido do motorista.
+
+A multa pode estar cobrada ou abatida da caução e ainda não estar quitada. O Frota Fácil não consulta nem transmite atos à SENATRAN e não paga multas. Confira a situação no órgão antes de registrar quitação.
+
+24. Caução — extrato e ressarcimentos
+
+Em Multas e cauções > Cauções por contrato > Extrato, consulte valor contratado e saldo disponível. O valor contratado não é um recebimento. Registre Recebimento / complementação, Abatimento ou Devolução somente quando realmente ocorrer.
+
+Informe valor, data efetiva e motivo. Para abatimento, selecione categoria e destinação, confirme a autorização expressa no contrato e anexe comprovante. Para multas, faça o abatimento dentro da multa correspondente. O histórico mostra saldo anterior, variação, saldo final, referência e comprovantes; use Imprimir demonstrativo quando necessário.
+
+Se o abatimento tiver destinação ao proprietário, acompanhe Ressarcimentos ao proprietário e registre somente a transferência efetivamente realizada. O abatimento de caução não comprova pagamento da multa, transferência ao proprietário nem recebimento de aluguel. Use o estorno disponível para corrigir um lançamento; preserve o histórico e não duplique a recuperação em outro módulo.
+
+25. Ocorrências contratuais antes da baixa
+
+Em Cobranças > Ocorrências contratuais > Registrar ocorrência, selecione o contrato e a competência. Também há atalho a partir de manutenções concluídas. Use esta rotina para corrigir o aluguel ainda pendente, por exemplo paralisação para manutenção, locação parcial ou devolução antecipada.
+
+Escolha o tipo e a forma de cálculo: Horas / dias indisponíveis (datas e horas), Duração informada (horas e minutos), Aluguel bruto informado (calcular horas equivalentes), Valor fixo ou Percentual do aluguel original. Informe a referência única e o motivo; se aplicável vincule a manutenção. Separe períodos que atravessam competências.
+
+Clique Calcular e conferir; revise aluguel original, valor do ajuste, aluguel ajustado, KM excedente preservado, total pendente e repasse estimado. Confirme ocorrência apenas se o critério foi acordado e não há duplicidade. O comprovante é opcional e poderá ser visualizado pelo proprietário no demonstrativo fechado.
+
+Base de cálculo: 168 horas semanais, ou 10.080 minutos. Exemplo fictício: aluguel bruto semanal de R$ 900,00; aluguel bruto após manutenção de R$ 710,89; abatimento bruto de R$ 189,11. Tempo equivalente de 35h18min. Com participação histórica de 82%, o repasse líquido passa de R$ 738,00 para R$ 582,93. Informe R$ 710,89 nesta rotina, não R$ 582,93.
+
+Não dá baixa, não envia mensagem, não altera o custo da manutenção nem registra multa ou caução. Para cobrança já baixada, consulte a rotina de retificação ou conferência pós-repasse. Se uma cobrança estiver protegida, não force um segundo lançamento.
+
+26. Repasses semanais — calendário, fechamento e pagamento
+
+Em Repasses semanais, escolha Data dentro do período, proprietário e situação; clique Consultar. Confira as datas exatas de apuração e a participação histórica por veículo. Em Configurar calendário de repasses, o administrador pode definir o início da apuração e o dia previsto de pagamento. A tela informa quando a configuração passa a valer; períodos anteriores são preservados.
+
+A competência da cobrança e a data efetiva de recebimento são informações distintas. O repasse considera recebimentos elegíveis no período de apuração. Expanda Cobranças para conferir os detalhes. Períodos futuros mostram previsão contratual, não valores recebidos ou exigíveis. Selecione veículos elegíveis e use Fechar veículos selecionados apenas após conferência.
+
+No Histórico, registre o pagamento somente após a transferência real; escolha repasse geral ou linha de veículo quando disponível, data, valor e comprovante opcional. Registrar pagamento não executa PIX. Não altere datas para fazer números coincidirem.
+
+Para conferir, use a exportação CSV (Excel) e o demonstrativo PDF. O repasse líquido é o valor bruto do fechamento menos descontos e mais créditos. O saldo é o devido menos as transferências registradas; se as transferências excederem o devido, aparece Pago a maior. Não há compensação automática em outra semana.
+
+27. Ajustes e estornos do repasse fechado
+
+Em Repasses semanais > Histórico do fechamento, use Registrar ajuste quando disponível. Escolha veículo, natureza, responsabilidade, valor, data, referência única e justificativa; anexe o comprovante exigido para o tipo quando aplicável. Confirme a autorização e que o valor não foi recuperado nem lançado em duplicidade.
+
+Os ajustes não reescrevem o fechamento nem comprovam transferência. Débitos reduzem o repasse líquido; créditos aumentam. Multas exigem quitação comprovada quando usadas como desconto de repasse; não use essa rotina para valores já cobrados do motorista ou recuperados da caução. Os bloqueios de saldo e duplicidade devem ser respeitados.
+
+Para desfazer um ajuste manual, use Estornar ajuste e informe o motivo quando a opção estiver disponível. Ajustes originados por retificação ou ocorrência seguem o fluxo próprio; não faça um estorno avulso para contornar uma proteção.
+
+28. Retificar cobrança paga — corrigir o aluguel bruto
+
+Em Cobranças > Histórico e conferência > Retificar valor, use Retificar aluguel bruto registrado somente quando o valor da baixa original estiver errado. Informe o aluguel bruto correto, sem comissão nem KM excedente, uma referência única e o motivo. Clique Calcular diferença; revise o valor recebido corrigido, participação histórica e diferença de repasse.
+
+Use Salvar previsão de retificação para guardar a proposta sem alterar valores financeiros. Confirme somente se o valor correto já foi efetivamente recebido na data original. Não use a retificação para pagamentos novos nem para informar o valor líquido transferido ao proprietário. A previsão pode ser cancelada até a confirmação.
+
+Exemplo fictício: aluguel registrado R$ 600,00, correto R$ 700,00, participação de 82%. A retificação aumenta o repasse devido em R$ 82,00. O KM excedente e a transferência efetiva registrada são preservados. Se a correção reduzir um repasse já transferido além do saldo permitido, salve a previsão e regularize o excedente antes de confirmar.
+
+29. Conferir horas de paralisação depois do repasse
+
+Em Repasses semanais > Conferir horas após repasse, selecione a cobrança. Também existe o bloco Conferir repasse líquido e horas de paralisação na tela Retificar cobrança paga, quando há repasse registrado e regra histórica identificada.
+
+Confira competência, aluguel semanal original e participação histórica. Informe o repasse líquido final de aluguel efetivamente pago ao proprietário por aquela cobrança, sem KM excedente, multas, caução ou outros descontos. Não informe o total da transferência geral nem pagamento parcial. A estimativa aparece automaticamente ao digitar um valor válido; se necessário, use Calcular horas equivalentes.
+
+Exemplo fictício: aluguel semanal R$ 900,00, participação 82%, repasse esperado R$ 738,00, repasse líquido informado R$ 582,93. A diferença líquida é R$ 155,07. A taxa líquida por hora é R$ 738,00 ÷ 168 (aproximadamente R$ 4,39), equivalente a 35h18min. O cálculo é uma estimativa, não prova a duração real na oficina.
+
+Para registrar, informe data dentro da semana da cobrança, motivo e comprovante opcional. Confirme que o repasse informado é final e que a diferença decorre exclusivamente da paralisação. Clique Salvar ocorrência de paralisação. Por padrão, o registro é informativo; não altera valores financeiros.
+
+Para aplicar o desconto, marque Aplicar ajuste financeiro ao repasse líquido somente se a responsabilidade do proprietário estiver confirmada, o desconto autorizado e sem duplicidade. Em uma ocorrência informativa já salva, use Aplicar ajuste financeiro no histórico, sem recadastrar. O ajuste preserva o aluguel originalmente registrado e as transferências; o valor devido pode ser menor do que o já transferido.
+
+Se houver erro no valor ou competência, abra o histórico, use Cancelar ocorrência e estornar ajuste (ou Cancelar registro informativo), informe o motivo e confirme. A reversão preserva a trilha de auditoria. Registre novamente somente na competência correta. Não acumule a mesma parada com retificação, ocorrência incorporada ao aluguel ou desconto manual.
+
+30. Portal do proprietário — demonstrativo e PDF no celular
+
+Abra Meus repasses no portal. Selecione o período exibido e expanda Veículos para ver placa, modelo, recebido e repasse líquido. O demonstrativo também informa bruto original, descontos, créditos, transferências, saldo ou pago a maior; consulte as seções de retificações, ajustes e paralisações registradas.
+
+Use Baixar demonstrativo PDF. No iPhone, se preferir salvar em Arquivos ou enviar pelo WhatsApp, toque em Preparar PDF para salvar ou compartilhar; quando pronto, toque em Salvar em Arquivos ou compartilhar e escolha o destino no menu nativo. Se o aparelho não oferecer esse botão, abra o PDF pelo link e use Compartilhar no navegador. A disponibilidade depende do aparelho.
+
+Confira o PDF salvo e os comprovantes. O demonstrativo registra informações da locadora; não substitui comprovante bancário. Não presuma pagamento por veículo a partir de transferência geral.
+
+31. Conferência semanal — escolha a rotina correta
+
+1. Compare o período real de apuração, inclusive datas de início e fim: uma data final exclusiva não pertence ao intervalo. Confira a data efetiva de recebimento e a competência de cada cobrança.
+
+2. Compare, por placa, o aluguel bruto esperado, o aluguel bruto efetivo, a participação histórica, os demais ajustes, o repasse líquido devido e a transferência efetiva. Não confunda aluguel bruto com repasse líquido.
+
+3. Use Ocorrências contratuais para aluguel pendente; Retificar valor para erro no bruto da baixa original; Conferir horas após repasse para diferença líquida exclusivamente de paralisação; Ajustes e estornos para outros ajustes documentados; Multas e cauções para movimentos próprios.
+
+4. Confira valores no portal e no PDF, documente diferenças e confirme a transferência somente quando realizada. Não lance um mesmo desconto em mais de uma rotina. Se houver dúvida sobre valor ou competência, mantenha o registro apenas como previsão/informação até esclarecer.
