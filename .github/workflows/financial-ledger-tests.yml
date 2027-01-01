@@ -26,6 +26,7 @@ jobs:
       - run: FF_TEST_LOCAL_PG=1 python tests/test_billing_correction.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_billing_reversal.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_settlement_integrity.py
+      - run: FF_TEST_LOCAL_PG=1 python tests/test_settlement_report_versions.py
       - run: FF_TEST_LOCAL_PG=1 python tests/test_settlement_hours.py
       - run: node tests/test_settlement_hours_ui.js
       - run: node tests/test_settlement_pdf_share.js

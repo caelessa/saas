@@ -9,7 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from flask import Flask, render_template, request, redirect, url_for, flash, send_from_directory, send_file, abort, session, g
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, deferred
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy import Integer, String, case, cast, inspect, text, or_, func
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
@@ -671,7 +671,7 @@ def model_rows(model, tenant_id):
 
 def tenant_backup_payload(tenant_id):
  tenant=Tenant.query.get(tenant_id)
- models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,BillingReversal,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,RentalOccurrence,BillingCorrection,SettlementDowntimeCheck,TrafficFine,DepositEvent]
+ models=[Driver,Investor,InvestorAccess,InvestorVehicleRule,VehicleInvestment,VehicleInvestmentHistory,Vehicle,Odometer,MileageRequest,ContractTemplate,Contract,ContractEvent,Document,Maintenance,Inspection,Alert,Integration,MessageQueue,MessageEvent,BillingAudit,BillingReversal,SupportTicket,OwnerSettlement,OwnerSettlementSource,OwnerSettlementSupplement,OwnerSettlementPayment,OwnerSettlementAdjustment,OwnerSettlementReportVersion,OwnerSettlementRelink,RentalOccurrence,BillingCorrection,SettlementDowntimeCheck,TrafficFine,DepositEvent]
  return {
   'formato':'frota-facil-tenant-backup-v1',
   'gerado_em_utc':datetime.now(timezone.utc).isoformat(),
@@ -8590,6 +8590,34 @@ class BillingReversal(db.Model):
  created_at=db.Column(db.DateTime,nullable=False)
  evidence=db.Column(db.Text,nullable=False)
 
+class OwnerSettlementReportVersion(db.Model):
+ __tablename__='owner_settlement_report_version'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ settlement_id=db.Column(db.Integer,db.ForeignKey('owner_settlement.id'),nullable=False,index=True)
+ version=db.Column(db.Integer,nullable=False)
+ fingerprint=db.Column(db.String(64),nullable=False)
+ sha256=db.Column(db.String(64),nullable=False)
+ # Text base64 is intentionally portable in tenant backup. Deferred on listings.
+ pdf_base64=deferred(db.Column(db.Text,nullable=False))
+ issued_at=db.Column(db.DateTime,nullable=False)
+ __table_args__=(db.UniqueConstraint('tenant_id','settlement_id','version'),)
+
+class OwnerSettlementRelink(db.Model):
+ __tablename__='owner_settlement_relink'
+ id=db.Column(db.Integer,primary_key=True)
+ tenant_id=db.Column(db.Integer,nullable=False,index=True)
+ settlement_id=db.Column(db.Integer,db.ForeignKey('owner_settlement.id'),nullable=False,index=True)
+ reversal_id=db.Column(db.Integer,db.ForeignKey('billing_reversal.id'),nullable=False,unique=True)
+ target_vehicle_id=db.Column(db.Integer,nullable=False)
+ target_plate=db.Column(db.String(20),nullable=False)
+ reason=db.Column(db.String(500),nullable=False)
+ created_by=db.Column(db.Integer,nullable=False)
+ created_at=db.Column(db.DateTime,nullable=False)
+ replacement_audit_id=db.Column(db.Integer,db.ForeignKey('billing_audit.id'),unique=True)
+ linked_by=db.Column(db.Integer)
+ linked_at=db.Column(db.DateTime)
+
 class OwnerSettlementSource(db.Model):
  __tablename__='owner_settlement_source'
  id=db.Column(db.Integer,primary_key=True)
@@ -8980,10 +9008,52 @@ def _settlement_integrity(record,supplements,h,sources,reversals,corrections):
  return dict(status='review' if errors else 'partial' if incomplete else 'verified',errors=errors)
 
 
+def _settlement_relinks(record):
+ # Operational tracking only. No correction, payment, or compensation is created.
+ rows=OwnerSettlementRelink.query.filter_by(tenant_id=record.tenant_id,settlement_id=record.id).order_by(OwnerSettlementRelink.id).all()
+ audits={a.id:a for a in BillingAudit.query.filter(BillingAudit.tenant_id==record.tenant_id,BillingAudit.id.in_([r.replacement_audit_id for r in rows if r.replacement_audit_id] or [-1])).all()} if rows else {}
+ return [dict(record=r,pending=not r.replacement_audit_id or r.replacement_audit_id not in audits or audits[r.replacement_audit_id].payment_status!='PAGO') for r in rows]
+
+def _settlement_report_meta(x):
+ return dict(relinks=_settlement_relinks(x),versions=OwnerSettlementReportVersion.query.filter_by(tenant_id=x.tenant_id,settlement_id=x.id).order_by(OwnerSettlementReportVersion.version.desc()).all())
+
+@app.post('/repasses/<int:sid>/reconciliacao/<int:rid>')
+@login_required
+def settlement_relink(sid,rid):
+ if current_user.perfil!='admin' or request.form.get('csrf')!=_settlement_csrf(): abort(403)
+ t=tid()
+ Tenant.query.filter_by(id=t).with_for_update().first_or_404()
+ x=OwnerSettlement.query.filter_by(tenant_id=t,id=sid).first_or_404()
+ rev=BillingReversal.query.filter_by(tenant_id=t,settlement_id=sid,id=rid).first_or_404()
+ rel=OwnerSettlementRelink.query.filter_by(tenant_id=t,settlement_id=sid,reversal_id=rid).first()
+ action=request.form.get('action')
+ if action=='pending':
+  if rel: abort(409,'Pendência já registrada.')
+  plate=(request.form.get('plate') or '').strip().upper()
+  vehicles=Vehicle.query.filter_by(tenant_id=t,investor_id=x.investor_id,placa=plate).all()
+  if len(vehicles)!=1 or vehicles[0].id==rev.vehicle_id: abort(400,'Informe a placa completa de outro veículo do mesmo proprietário.')
+  db.session.add(OwnerSettlementRelink(tenant_id=t,settlement_id=sid,reversal_id=rid,target_vehicle_id=vehicles[0].id,target_plate=plate,reason=_adjustment_text('reason',500),created_by=current_user.id,created_at=agora_sao_paulo_naive()))
+ elif action=='link':
+  if not rel or rel.replacement_audit_id: abort(409,'Pendência inexistente ou já vinculada.')
+  aid=request.form.get('audit_id',type=int)
+  if not aid or aid==rev.audit_id: abort(400)
+  source=OwnerSettlementSource.query.filter_by(tenant_id=t,settlement_id=sid,audit_id=aid).first_or_404()
+  original=OwnerSettlementSource.query.filter_by(tenant_id=t,settlement_id=sid,audit_id=rev.audit_id).first_or_404()
+  a=BillingAudit.query.filter_by(tenant_id=t,id=aid,contract_id=source.contract_id,payment_status='PAGO').first_or_404()
+  c=Contract.query.filter_by(tenant_id=t,id=source.contract_id,vehicle_id=rel.target_vehicle_id).first_or_404()
+  if a.billing_date!=source.billing_date or source.billing_date!=original.billing_date: abort(409,'Competência diferente da cobrança original.')
+  if OwnerSettlementRelink.query.filter_by(tenant_id=t,replacement_audit_id=aid).first(): abort(409,'Cobrança já vinculada.')
+  if _settlement_balances(x)['integrity']['status']!='verified': abort(409,'Confira a integridade antes de vincular.')
+  rel.replacement_audit_id=aid;rel.linked_by=current_user.id;rel.linked_at=agora_sao_paulo_naive()
+ else: abort(400)
+ db.session.commit()
+ flash('Rastreabilidade registrada. Nenhum valor ou transferência foi alterado.','success')
+ return redirect(url_for('owner_settlements',week=x.week.isoformat(),owner=x.investor_id))
+
 def _settlement_history(t,i,schedules):
  result=[]
  for x in OwnerSettlement.query.filter_by(tenant_id=t,investor_id=i).order_by(OwnerSettlement.week.desc()).all():
-  result.append(dict(record=x,period=settlement_period(x.week,schedules),nonce=uuid.uuid4().hex,**_settlement_balances(x)))
+  result.append(dict(record=x,period=settlement_period(x.week,schedules),nonce=uuid.uuid4().hex,**_settlement_balances(x),**_settlement_report_meta(x)))
  return result
 
 @app.route('/repasses',methods=['GET','POST'])
@@ -9223,22 +9293,38 @@ def owner_adjustment_receipt_portal(aid):
  return _adjustment_receipt(g.portal_access.tenant_id,aid,g.portal_access.investor_id)
 
 def _settlement_pdf(t,sid,investor=None):
- from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
  from reportlab.lib.styles import getSampleStyleSheet
+ from reportlab.lib import colors
  from xml.sax.saxutils import escape
  q=OwnerSettlement.query.filter_by(tenant_id=t,id=sid)
  if investor is not None: q=q.filter_by(investor_id=investor)
  Tenant.query.filter_by(id=t).with_for_update().first_or_404()
  x=q.first_or_404()
+ def serve(v):
+  try: data=base64.b64decode(v.pdf_base64,validate=True)
+  except (ValueError,TypeError,binascii.Error): abort(409,'Arquivo arquivado inválido.')
+  if hashlib.sha256(data).hexdigest()!=v.sha256: abort(409,'Arquivo arquivado divergente.')
+  response=send_file(BytesIO(data),mimetype='application/pdf',as_attachment=True,download_name=f'repasse-{x.week}-{sid}-v{v.version}.pdf')
+  response.headers['Cache-Control']='private, no-store'
+  response.headers['X-Report-Version']=str(v.version)
+  return response
+ if 'version' in request.args:
+  version=request.args.get('version',type=int)
+  if not version or version<1: abort(400)
+  return serve(OwnerSettlementReportVersion.query.filter_by(tenant_id=t,settlement_id=sid,version=version).first_or_404())
  i=Investor.query.filter_by(tenant_id=t,id=x.investor_id).first_or_404()
  try: h=_settlement_balances(x)
  except (ValueError,TypeError,KeyError,IndexError,InvalidOperation,OverflowError):
   abort(409,'Revisão necessária: dados do fechamento inválidos. Demonstrativo indisponível.')
  if h['integrity']['status']=='review': abort(409,'Revisão necessária: divergência interna no fechamento. Demonstrativo indisponível.')
  period=settlement_period(x.week,_settlement_calendars(t))
- styles=getSampleStyleSheet(); story=[]
+ relinks=_settlement_relinks(x)
+ styles=getSampleStyleSheet(); story=[]; fingerprint=['report-layout-1']
+ styles['BodyText'].fontSize=9;styles['BodyText'].leading=12
  def line(value,style='BodyText'):
-  story.extend([Paragraph(escape(str(value)),styles[style]),Spacer(1,5)])
+  fingerprint.append([style,str(value)])
+  story.extend([Paragraph(escape(str(value)),styles[style]),Spacer(1,3)])
  def money(value): return 'R$ '+brl(value)
  line('Frota Fácil — Demonstrativo de repasse','Title')
  line(i.nome+' | Período de apuração dos recebimentos: '+period.start.strftime('%d/%m/%Y')+' a '+period.last_day.strftime('%d/%m/%Y'))
@@ -9246,9 +9332,18 @@ def _settlement_pdf(t,sid,investor=None):
  line('Líquido '+money(h['total'])+' | Transferido '+money(h['paid'])+(' | Pago a maior '+money(h['overpaid']) if h['overpaid'] else ' | Saldo '+money(h['balance'])))
  line('Integridade financeira verificada — conferência interna de valores, fontes, ajustes e saldo; não comprova transferência bancária.' if h['integrity']['status']=='verified' else 'Conferência parcial — detalhes históricos incompletos. Totais reconciliados; não comprova transferência bancária.')
  if h['overpaid']: line('Pago a maior apurado neste fechamento, com base nas transferências registradas. Eventual acerto deve ser conciliado separadamente; não há compensação automática.')
+ if any(link['pending'] for link in relinks): line('Saldo provisório: há relançamento pendente de conciliação operacional.')
  line('Veículos','Heading2')
- for r in h['rows']: line(r['plate']+(' — ESTORNADO' if r.get('reversal') else '')+(' — '+r['model']+(' (cadastro atual)' if r.get('model_current') else '') if r.get('model') else ' — Modelo não informado')+' | Recebido '+money(r['received'])+' | Bruto original '+money(r['share'])+' | Líquido '+money(r['net']))
- line('Ocorrências contratuais incluídas no aluguel recebido','Heading2')
+ data=[['Veículo','Recebido','Bruto original','Ajuste líquido','Líquido']]
+ for r in h['rows']:
+  data.append([r['plate']+(' - ESTORNADO' if r.get('reversal') else '')+' / '+(r.get('model') or 'Modelo não informado')+(' (cadastro atual)' if r.get('model_current') else ''),money(r['received']),money(r['share']),money(r['adjustment']),money(r['net'])])
+ data.append(['Total',money(sum((Decimal(r['received']) for r in h['rows']),Decimal(0))),money(h['gross']),money(h['credits']-h['debits']),money(h['total'])])
+ fingerprint.append(data)
+ table=Table([[Paragraph(escape(str(v)),styles['BodyText']) if j==0 else v for j,v in enumerate(row)] for row in data],colWidths=[172,75,82,82,75],repeatRows=1)
+ table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#e0ebf5')),('BACKGROUND',(0,-1),(-1,-1),colors.HexColor('#e0ebf5')),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),('FONTNAME',(0,-1),(-1,-1),'Helvetica-Bold'),('FONTSIZE',(0,0),(-1,-1),8),('ALIGN',(1,1),(-1,-1),'RIGHT'),('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,-1),0.3,colors.lightgrey)]))
+ story.extend([table,Spacer(1,7)])
+ line('Líquido = bruto original - descontos + créditos. Os ajustes detalhados abaixo já estão incluídos; não deduzir novamente.')
+ if any(item.get('occurrences') for r in h['rows'] for item in r['items']): line('Ocorrências contratuais incluídas no aluguel recebido','Heading2')
  for r in h['rows']:
   for item in r['items']:
    for occ in item.get('occurrences',[]):
@@ -9257,25 +9352,40 @@ def _settlement_pdf(t,sid,investor=None):
  for r in h['rows']:
   if r.get('reversal'):
    v=r['reversal']; line(f"Estorno #{v['id']} | {r['plate']} | Cobrança #{v['audit_id']} | Recebimento invalidado {money(v['amount'])} | Repasse invalidado {money(v['share'])} | Competência original {v['billing_date']:%d/%m/%Y} | Registrado em {v['created_at']:%d/%m/%Y %H:%M} | {v['reason']}"+(f" | Ajuste financeiro #{v['adjustment_id']} (já incluído nos descontos)" if v['adjustment_id'] else ''))
- line('Retificações de recebimentos','Heading2')
+ if any(r.get('corrections') or any(i.get('corrections') for i in r['items']) for r in h['rows']): line('Retificações de recebimentos','Heading2')
  for r in h['rows']:
   for cor in r.get('corrections',[])+[cor for item in r['items'] for cor in item.get('corrections',[])]:
-   line(f"{r['plate']} | #{cor['id']} | "+('Retificação anterior ao estorno integral | ' if r.get('reversal') else '')+f"{cor['reference']} | Aluguel {money(cor['before'])} → {money(cor['after'])} | Diferença de repasse {money(cor['share_delta'])} | {cor['description']}")
- line('Ajustes e estornos','Heading2')
+   line(f"{r['plate']} | #{cor['id']} | "+('Retificação anterior ao estorno integral; histórico, sem novo efeito financeiro | ' if r.get('reversal') else '')+f"{cor['reference']} | Aluguel {money(cor['before'])} → {money(cor['after'])} | Diferença de repasse {money(cor['share_delta'])} | {cor['description']}")
+ if h['adjustments']: line('Ajustes e estornos (já incluídos no líquido)','Heading2')
  for a in h['adjustments']:
-  line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | Data do ajuste {a.effective_date:%d/%m/%Y} | Registrado em {a.created_at:%d/%m/%Y %H:%M} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
- if not h['adjustments']: line('Sem ajustes.')
+  line(f'#{a.id} | {h["rows"][a.snapshot_row_index]["plate"]} | Competência do fechamento {x.week:%d/%m/%Y} | Data do ajuste {a.effective_date:%d/%m/%Y} | Registrado em {a.created_at:%d/%m/%Y %H:%M} | {money(a.amount)} | {_SETTLEMENT_ADJUSTMENT_CATEGORIES[a.category]} | {a.responsibility} | {a.reference} | {a.description}'+(f' | Contrato #{a.contract_id}' if a.contract_id else '')+(f' | Multa #{a.fine_id}' if a.fine_id else '')+(f' | Estorno de #{a.reversal_of}' if a.reversal_of else '')+(' | Comprovante anexado' if a.receipt_key else ''))
  if h['downtime_checks']:
   line('Conferências de paralisação pós-repasse','Heading2')
   for d in h['downtime_checks']:
    r=d['record'];line(f"{r.plate} | {r.occurred_on:%d/%m/%Y} | "+_downtime_summary(d)+(' | Comprovante anexado' if r.receipt_key else ''))
- line('Transferências registradas','Heading2')
- for p in h['payments']: line(f'{p.paid_at:%d/%m/%Y} | {money(p.amount)}'+(' | Comprovante anexado' if p.receipt_key else ''))
- line('Este demonstrativo não comprova transferência bancária. Consulte os comprovantes anexados.')
- buf=BytesIO(); SimpleDocTemplate(buf,title='Demonstrativo de repasse').build(story); buf.seek(0)
- response=send_file(buf,mimetype='application/pdf',as_attachment=True,download_name=f'repasse-{x.week}-{sid}.pdf')
- response.headers['Cache-Control']='private, no-store'
- return response
+ if relinks:
+  line('Conciliação operacional','Heading2')
+  for link in relinks:
+   r=link['record'];line(f"Estorno #{r.reversal_id} | Veículo substituto {r.target_plate} | "+('Relançamento pendente; saldo provisório.' if link['pending'] else f'Relançamento vinculado à cobrança #{r.replacement_audit_id}; conciliação bancária não confirmada.')+f' | {r.reason} | Registrado em {r.created_at:%d/%m/%Y %H:%M}'+(f' | Vinculado em {r.linked_at:%d/%m/%Y %H:%M}' if r.linked_at else ''))
+ if h['payments']: line('Transferências registradas','Heading2')
+ for p in h['payments']: line(f'#{p.id} | {p.paid_at:%d/%m/%Y} | {money(p.amount)}'+(' | Comprovante anexado' if p.receipt_key else ''))
+ # The version changes only when the represented content changes, not on repeated downloads.
+ digest=hashlib.sha256(json.dumps(fingerprint,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+ prev=OwnerSettlementReportVersion.query.filter_by(tenant_id=t,settlement_id=sid).order_by(OwnerSettlementReportVersion.version.desc()).first()
+ if prev and prev.fingerprint==digest: return serve(prev)
+ version=(prev.version+1) if prev else 1
+ issued=agora_sao_paulo_naive()
+ def footer(canvas,doc):
+  canvas.saveState();canvas.setFont('Helvetica',8)
+  canvas.drawString(42,32,f'Fechamento #{sid} | Versão {version} | Emitido em {issued:%d/%m/%Y %H:%M}')
+  canvas.drawRightString(553,32,f'Página {doc.page}')
+  canvas.drawString(42,21,'Demonstrativo não comprova transferência bancária.')
+  canvas.restoreState()
+ buf=BytesIO();SimpleDocTemplate(buf,title='Demonstrativo de repasse',leftMargin=42,rightMargin=42,topMargin=42,bottomMargin=48).build(story,onFirstPage=footer,onLaterPages=footer)
+ content=buf.getvalue()
+ v=OwnerSettlementReportVersion(tenant_id=t,settlement_id=sid,version=version,fingerprint=digest,sha256=hashlib.sha256(content).hexdigest(),pdf_base64=base64.b64encode(content).decode('ascii'),issued_at=issued)
+ db.session.add(v);db.session.commit()
+ return serve(v)
 
 @app.get('/repasses/<int:sid>/demonstrativo')
 @login_required

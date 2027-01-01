@@ -1,3 +1,4 @@
+<p><strong>Composição:</strong> bruto original − descontos + créditos = líquido. Os ajustes detalhados abaixo já estão incluídos no líquido.</p>
 <p><strong>Repasse bruto original:</strong> R$ {{h.gross|brl}} · Descontos: R$ {{h.debits|brl}} · Créditos: R$ {{h.credits|brl}} · <strong>Líquido: R$ {{h.total|brl}}</strong></p>
 {% if h.integrity.status == 'verified' %}
 <p role="status" style="color:#166534"><strong>Integridade financeira verificada.</strong> Conferência interna do fechamento, não comprova transferência bancária.</p>
@@ -16,14 +17,35 @@
 </div>
 {% else %}<p><a href="{{url_for('owner_settlement_pdf',sid=h.record.id)}}">Baixar demonstrativo PDF</a></p>{% endif %}
 {% endif %}
+{% if h.versions %}
+<details><summary>Versões emitidas do demonstrativo</summary><p>Versões anteriores são preservadas. Baixe o demonstrativo atual para emitir uma nova versão se houver alterações.</p>
+<ul>{% for v in h.versions %}<li><a href="{{url_for('owner_settlement_pdf_portal' if portal else 'owner_settlement_pdf',sid=h.record.id,version=v.version)}}">Versão {{v.version}} · {{v.issued_at.strftime('%d/%m/%Y %H:%M')}}</a> <small style="overflow-wrap:anywhere">SHA-256: {{v.sha256}}</small></li>{% endfor %}</ul></details>
+{% endif %}
+{% if h.relinks %}<h4>Conciliação operacional</h4>{% for link in h.relinks %}<p><strong>{{'Relançamento pendente — saldo provisório' if link.pending else 'Relançamento vinculado — conciliação bancária não confirmada'}}</strong><br>Estorno #{{link.record.reversal_id}} · Veículo correto {{link.record.target_plate}}{% if link.record.replacement_audit_id %} · Cobrança #{{link.record.replacement_audit_id}}{% endif %}<br>{{link.record.reason}} · Registrado em {{link.record.created_at.strftime('%d/%m/%Y %H:%M')}}</p>{% endfor %}{% endif %}
 {% if h.rows|selectattr('reversal','defined')|list %}<h4>Estornos de lançamentos indevidos</h4>{% endif %}
 {% for row in h.rows %}
 {% if row.reversal %}<p><strong>Estorno de lançamento indevido · {{row.plate}}</strong><br>Cobrança #{{row.reversal.audit_id}} · Recebimento invalidado R$ {{row.reversal.amount|brl}} · Repasse invalidado R$ {{row.reversal.share|brl}}<br>Competência original: {{row.reversal.billing_date.strftime('%d/%m/%Y') if row.reversal.billing_date else 'Não identificada'}} · Registrado em {{row.reversal.created_at.strftime('%d/%m/%Y %H:%M')}}{% if row.reversal.adjustment_id %} · Ajuste #{{row.reversal.adjustment_id}} (já incluído nos descontos){% endif %}<br>{{row.reversal.reason}}. Transferências preservadas.</p>{% endif %}
+{% if row.reversal and not portal and current_user.perfil=='admin' %}
+{% set linked=h.relinks|selectattr('record.reversal_id','equalto',row.reversal.id)|list %}
+{% if not linked %}
+<details><summary>Registrar relançamento pendente</summary>
+<form method="post" action="{{url_for('settlement_relink',sid=h.record.id,rid=row.reversal.id)}}">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="pending">
+<label>Placa completa do veículo correto <input name="plate" maxlength="20" required></label>
+<label>Motivo <input name="reason" maxlength="500" required></label>
+<button>Registrar pendência</button></form></details>
+{% elif not linked[0].record.replacement_audit_id %}
+<form method="post" action="{{url_for('settlement_relink',sid=h.record.id,rid=row.reversal.id)}}" onsubmit="return confirm('Confirma vínculo com a cobrança correta? Nenhum valor será alterado.')">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="action" value="link">
+<label>Cobrança correta já incluída neste fechamento (ID) <input type="number" name="audit_id" min="1" required></label>
+<button>Vincular relançamento</button></form>
+{% endif %}{% endif %}
+
 {% endfor %}
 {% for row in h.rows %}
 {% set rects=row.get('corrections',[])|list %}
 {% for item in row['items'] %}{% set _=rects.extend(item.get('corrections',[])) %}{% endfor %}
-{% if rects %}<h4>Retificações de aluguel · {{row.plate}}</h4>{% if row.reversal %}<p>Retificações anteriores ao estorno integral (histórico).</p>{% endif %}
+{% if rects %}<h4>Retificações de aluguel · {{row.plate}}</h4>{% if row.reversal %}<p>Retificações anteriores ao estorno integral (histórico, sem novo efeito financeiro).</p>{% endif %}
 {% for cor in rects %}<p>{{cor.reference}} · {{cor.description}}<br>Aluguel registrado R$ {{cor.before|brl}} → R$ {{cor.after|brl}} · Diferença de repasse R$ {{cor.share_delta|brl}}</p>{% endfor %}
 {% endif %}
 {% endfor %}

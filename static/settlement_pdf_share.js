@@ -37,7 +37,9 @@
         if (!response.ok || !/^application\/pdf(?:;|$)/i.test(response.headers.get('Content-Type') || '')) throw new Error('PDF indisponível');
         const blob = await response.blob();
         if (!blob.size) throw new Error('PDF vazio');
-        const prepared = new File([blob], root.dataset.filename, {type: 'application/pdf'});
+        const version = response.headers.get('X-Report-Version');
+        const filename = /^\d+$/.test(version || '') ? root.dataset.filename.replace(/\.pdf$/, '-v' + version + '.pdf') : root.dataset.filename;
+        const prepared = new File([blob], filename, {type: 'application/pdf'});
         if (!navigator.canShare({files: [prepared]})) {
           reset();
           status.textContent = 'O aparelho não permite compartilhar arquivos por este aplicativo. Abra ou baixe o PDF e use o menu Compartilhar do Safari.';
