@@ -1,5 +1,8 @@
 # Changelog
 
+## Manual do usuário — 31/12/2026
+- Sincronizadas as versões pesquisável, Word, PDF e texto; acrescentados procedimentos homologados e explicações sobre baixa, multas, caução, ocorrências, repasses, retificações, paralisações, estornos e salvamento móvel. Sem alterações de dados ou lógica.
+
 ## Multas e cauções — candidata 30/12/2026
 - Cadastro por veículo e auto com revisão do contrato histórico, anexos, prévia OCR, indicação, recebimento e quitação independentes. Extrato de caução por contrato com saldo efetivo, abatimentos, devoluções e estornos; ressarcimento separado ao proprietário. Portais com controle por vínculo. Duas novas tabelas, sem alterar cobranças e repasses anteriores.
 

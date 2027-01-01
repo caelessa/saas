@@ -774,3 +774,6 @@ Ao calcular pelo repasse líquido, uma diferença positiva habilita Salvar ocorr
 ## Salvamento de demonstrativo PDF no portal móvel — 31/12/2026
 - Meus repasses: link direto com atributo download e botão Preparar PDF para salvar ou compartilhar quando Web Share API com arquivos está disponível. Download autenticado no mesmo domínio, sem cache; valida resposta PDF e não compartilha página de login. Após preparação, um segundo toque chama o menu nativo com gesto do usuário preservado. Safari/Arquivos e outros destinos dependem do suporte do aparelho; link direto permanece disponível, com orientação quando compartilhamento não é suportado. Nenhuma alteração financeira, no PDF, em autorização ou armazenamento.
 - Testes: simulação JS para dois gestos, arquivo autenticado, resposta HTML inválida, ausência de suporte e cancelamento; CI verifica HTML do portal e regressões financeiras. Homologar no iPhone/PWA: preparar, tocar em Salvar em Arquivos ou compartilhar, gravar o PDF, abrir o arquivo salvo para conferir todas as páginas. Testar Safari, iPhone instalado e Android; não presumir sucesso no aparelho antes da homologação.
+
+## Manual do usuário — 31/12/2026
+`templates/manual_usuario.html` (consulta pesquisável), `static/Manual_Frota_Facil_Usuario.{pdf,docx,txt}` e cópias homônimas na raiz: documentação de uso, sem alteração de código de negócio.
