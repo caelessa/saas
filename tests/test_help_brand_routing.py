@@ -94,7 +94,8 @@ class HelpBrandRoutingTests(unittest.TestCase):
             "Como estornar lançamento indevido?":"ESTORNO DE LANÇAMENTO INDEVIDO",
             "Como cancelar um contrato indevido no repasse já realizado?":"ESTORNO DE LANÇAMENTO INDEVIDO",
             "Como registrar relançamento pendente?":"RELANÇAMENTO PENDENTE",
-            "Como lançar baixa retroativa?":"BAIXA RETROATIVA",
+            "Como lançar baixa retroativa?":"DAR BAIXA EM COBRANÇA",
+            "Como processo a semana anterior?":"DAR BAIXA EM COBRANÇA",
             "Como baixar demonstrativo versionado?":"DEMONSTRATIVOS VERSIONADOS E CONFERÊNCIA DE INTEGRIDADE",
             "Como registrar pagamento de repasse já efetuado?":"REPASSES SEMANAIS E DATAVIZ",
             "Como registrar uma cobrança paga?":"DAR BAIXA EM COBRANÇA",
@@ -103,9 +104,29 @@ class HelpBrandRoutingTests(unittest.TestCase):
             with self.subTest(q=q):
                 self.assertEqual(self.route(q,self.sections),topic)
                 self.assertTrue(self.context(q))
+        self.assertIn("Competência semanal",self.context("Como processo a semana anterior?"))
         self.assertNotIn("Aplicar ajuste financeiro",self.context("Como registrar uma ocorrência antes de receber o aluguel?"))
         self.assertNotEqual(self.route("Como corrigir valor bruto de manutenção?",self.sections),"RETIFICAÇÃO DE ALUGUEL BRUTO RECEBIDO")
         self.assertNotEqual(self.route("Como registrar manutenção que já paguei?",self.sections),"OCORRÊNCIAS APÓS REPASSE REALIZADO")
+
+    def test_existing_billing_and_public_regressions(self):
+        cases={
+            "A cobrança semanal sempre vence na segunda-feira?":"COBRANÇAS",
+            "Como automatizar o envio de lembrete de KM?":"QUILOMETRAGEM",
+            "Como funciona o envio de km por whatsapp":"QUILOMETRAGEM",
+            "Como enviar cobrança de KM excedente pelo WhatsApp?":"COBRANÇAS",
+            "Como gerar um modelo de contrato a partir de um contrato preenchido?":"MODELOS DE CONTRATO",
+            "Como gerar contrato para um motorista e um veículo?":"CONTRATOS",
+            "Como cadastro um veículo?":"VEÍCULOS",
+        }
+        for q,topic in cases.items():
+            with self.subTest(q=q):
+                self.assertEqual(self.route(q,self.sections),topic)
+                self.assertIn(f"[{topic}]",self.public_context(q))
+        for q in ("Como enviar?","Qual o limite?","Como criar algo que voa?"):
+            with self.subTest(q=q):
+                self.assertEqual(self.context(q),"")
+                self.assertEqual(self.public_context(q),"")
 
     def test_public_questions_still_work(self):
         for q in ("O que é Frota Fácil?","Quero conhecer Frota Fácil",
