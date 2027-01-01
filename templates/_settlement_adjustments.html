@@ -1,4 +1,13 @@
-<p><strong>Repasse bruto:</strong> R$ {{h.gross|brl}} · Descontos: R$ {{h.debits|brl}} · Créditos: R$ {{h.credits|brl}} · <strong>Líquido: R$ {{h.total|brl}}</strong></p>
+<p><strong>Repasse bruto original:</strong> R$ {{h.gross|brl}} · Descontos: R$ {{h.debits|brl}} · Créditos: R$ {{h.credits|brl}} · <strong>Líquido: R$ {{h.total|brl}}</strong></p>
+{% if h.integrity.status == 'verified' %}
+<p role="status" style="color:#166534"><strong>Integridade financeira verificada.</strong> Conferência interna do fechamento, não comprova transferência bancária.</p>
+{% elif h.integrity.status == 'partial' %}
+<p role="status"><strong>Conferência parcial.</strong> Totais reconciliados; detalhes históricos incompletos.</p>
+{% else %}
+<div role="alert" style="border:1px solid #b45309;padding:10px;border-radius:6px"><strong>Revisão necessária — demonstrativo PDF indisponível.</strong><p>Foi identificada divergência interna no fechamento. Os registros originais foram preservados.</p>{% if not portal %}<ul>{% for issue in h.integrity.errors %}<li>{{issue}}</li>{% endfor %}</ul>{% endif %}</div>
+{% endif %}
+{% if h.overpaid and h.integrity.status != 'review' %}<p>Pago a maior apurado neste fechamento. Eventual acerto deve ser conciliado separadamente; não há compensação automática.</p>{% endif %}
+{% if h.integrity.status != 'review' %}
 {% if portal %}
 <div data-settlement-pdf data-filename="repasse-{{h.record.week}}-{{h.record.id}}.pdf" style="margin:12px 0">
 <p><a href="{{url_for('owner_settlement_pdf_portal',sid=h.record.id)}}" download="repasse-{{h.record.week}}-{{h.record.id}}.pdf">Baixar demonstrativo PDF</a></p>
@@ -6,11 +15,15 @@
 <p role="status" aria-live="polite" style="font-size:.85em;color:#526078"></p>
 </div>
 {% else %}<p><a href="{{url_for('owner_settlement_pdf',sid=h.record.id)}}">Baixar demonstrativo PDF</a></p>{% endif %}
+{% endif %}
+{% if h.rows|selectattr('reversal','defined')|list %}<h4>Estornos de lançamentos indevidos</h4>{% endif %}
 {% for row in h.rows %}
-{% if row.reversal %}<p><strong>Estorno de lançamento indevido · {{row.plate}}</strong><br>Cobrança #{{row.reversal.audit_id}} · Recebimento invalidado R$ {{row.reversal.amount|brl}} · Repasse invalidado R$ {{row.reversal.share|brl}}<br>{{row.reversal.reason}}. Transferências preservadas.</p>{% endif %}
+{% if row.reversal %}<p><strong>Estorno de lançamento indevido · {{row.plate}}</strong><br>Cobrança #{{row.reversal.audit_id}} · Recebimento invalidado R$ {{row.reversal.amount|brl}} · Repasse invalidado R$ {{row.reversal.share|brl}}<br>Competência original: {{row.reversal.billing_date.strftime('%d/%m/%Y') if row.reversal.billing_date else 'Não identificada'}} · Registrado em {{row.reversal.created_at.strftime('%d/%m/%Y %H:%M')}}{% if row.reversal.adjustment_id %} · Ajuste #{{row.reversal.adjustment_id}} (já incluído nos descontos){% endif %}<br>{{row.reversal.reason}}. Transferências preservadas.</p>{% endif %}
+{% endfor %}
+{% for row in h.rows %}
 {% set rects=row.get('corrections',[])|list %}
 {% for item in row['items'] %}{% set _=rects.extend(item.get('corrections',[])) %}{% endfor %}
-{% if rects %}<h4>Retificações de aluguel · {{row.plate}}</h4>
+{% if rects %}<h4>Retificações de aluguel · {{row.plate}}</h4>{% if row.reversal %}<p>Retificações anteriores ao estorno integral (histórico).</p>{% endif %}
 {% for cor in rects %}<p>{{cor.reference}} · {{cor.description}}<br>Aluguel registrado R$ {{cor.before|brl}} → R$ {{cor.after|brl}} · Diferença de repasse R$ {{cor.share_delta|brl}}</p>{% endfor %}
 {% endif %}
 {% endfor %}
@@ -18,8 +31,8 @@
 <h4>Ajustes e estornos</h4>
 {% for a in h.adjustments %}
 <div style="border-bottom:1px solid #ddd;padding:8px 0">
-<strong>{{h.rows[a.snapshot_row_index].plate}} · {{'Desconto' if a.amount<0 else 'Crédito'}} R$ {{a.amount|abs|brl}}</strong>
-<p>{{a.effective_date.strftime('%d/%m/%Y')}} · {{a.category|capitalize}} · Responsabilidade: {{a.responsibility}} · Ref. {{a.reference}}<br>{{a.description}}{% if a.contract_id %} · Contrato #{{a.contract_id}}{% endif %}{% if a.fine_id %} · Multa #{{a.fine_id}}{% endif %}{% if a.reversal_of %} · Estorno #{{a.reversal_of}}{% elif a.id in h.revised %} · Estornado{% endif %}</p>
+<strong>{{h.rows[a.snapshot_row_index].plate if 0 <= a.snapshot_row_index < h.rows|length else 'Linha não identificada'}} · {{'Desconto' if a.amount<0 else 'Crédito'}} R$ {{a.amount|abs|brl}}</strong>
+<p>Data do ajuste: {{a.effective_date.strftime('%d/%m/%Y')}} · Registrado em {{a.created_at.strftime('%d/%m/%Y %H:%M')}} · {{a.category|capitalize}} · Responsabilidade: {{a.responsibility}} · Ref. {{a.reference}}<br>{{a.description}}{% if a.contract_id %} · Contrato #{{a.contract_id}}{% endif %}{% if a.fine_id %} · Multa #{{a.fine_id}}{% endif %}{% if a.reversal_of %} · Estorno #{{a.reversal_of}}{% elif a.id in h.revised %} · Estornado{% endif %}</p>
 {% if a.receipt_key %}<a href="{{url_for('owner_adjustment_receipt_portal' if portal else 'owner_adjustment_receipt',aid=a.id)}}">Baixar comprovante</a>{% endif %}
 {% if not portal and current_user.perfil=='admin' and not a.reversal_of and a.id not in h.revised and not (a.origin_key or '').startswith(('RECT:', 'DOWN:', 'VOID:')) %}
 <form method="post" action="{{url_for('owner_settlement_adjust',sid=h.record.id)}}" onsubmit="return confirm('Confirma o estorno deste ajuste?')">
