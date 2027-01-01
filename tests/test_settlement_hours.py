@@ -138,6 +138,25 @@ class HoursTests(fixtures.FineTests):
         apply=f'/repasses/conferir-horas/ocorrencias/{check.id}/aplicar'
         cancel=f'/repasses/conferir-horas/ocorrencias/{check.id}/cancelar'
         self.assertIn('Aplicar ajuste financeiro',self.client.get(path).get_data(as_text=True))
+        ff.db.session.add(ff.VehicleInvestment(tenant_id=self.t.id,investor_id=self.i.id,vehicle_id=self.v.id,capital_proprio=10000));ff.db.session.commit()
+        def summary(start=week,end=week+timedelta(days=6),**kwargs):
+            return ff.resumo_portal_proprietario(self.t.id,self.i.id,start,end,**kwargs)
+        def assert_result(expected):
+            d=summary()
+            expected=Decimal(expected)
+            self.assertEqual(d['totals']['repasse_pago'],expected)
+            self.assertEqual(d['totals']['resultado_real'],expected)
+            self.assertEqual(d['totals']['pago'],Decimal('900'))
+            self.assertEqual(d['vehicles'][0]['resultado_real'],expected)
+            self.assertEqual(d['vehicles'][0]['roi_periodo'],expected/100)
+            self.assertEqual(d['totals']['roi_periodo'],expected/100)
+            self.assertEqual(sum(Decimal(str(m['pago'])) for m in d['months']),expected)
+            self.assertEqual(summary(vehicle_id=self.v.id)['totals']['resultado_real'],expected)
+            self.assertEqual(summary(placa=self.v.placa)['totals']['resultado_real'],expected)
+            self.assertEqual(summary(start=week+timedelta(days=1))['totals']['resultado_real'],Decimal('0'))
+            other_t,_,_,other_i,_,_,_=self.tenant[1]
+            self.assertEqual(ff.resumo_portal_proprietario(other_t.id,other_i.id,week,week+timedelta(days=6))['totals']['resultado_real'],Decimal('0'))
+        assert_result('738')  # Registro informativo ainda não é desconto.
         self.assertEqual(self.post(apply).status_code,400)
         self.assertEqual(self.tenant[1][-1].post(apply,data={'csrf':'csrf','financial_confirmed':'1'}).status_code,404)
         self.assertEqual(self.post(apply,financial_confirmed='1').status_code,302)
@@ -145,6 +164,7 @@ class HoursTests(fixtures.FineTests):
         h=ff._settlement_balances(x)
         self.assertEqual((h['gross'],h['total'],h['paid'],h['balance'],h['overpaid']),tuple(map(Decimal,['738','710.89','721.60','-10.71','10.71'])))
         self.assertEqual(h['rows'][0]['net'],'710.89')
+        assert_result('710.89')
         self.assertEqual(h['rows'][0]['overpaid'],'10.71')
         adj=h['adjustments'][0]
         self.assertEqual(adj.origin_key,'DOWN:'+str(check.id))
@@ -169,15 +189,26 @@ class HoursTests(fixtures.FineTests):
         h=ff._settlement_balances(x)
         self.assertEqual(h['balance'],Decimal('16.40'));self.assertEqual(len(h['adjustments']),2)
         self.assertEqual(h['adjustments'][1].reversal_of,adj.id)
+        assert_result('738')
         self.assertEqual(self.post(apply,financial_confirmed='1').status_code,409)
         # New occurrence and adjustment in one transaction; altered base denied atomically.
         token=self.post(path,weekly='950',paid='710.89',automatic='1').get_json()['save_token']
         self.assertEqual(self.post(path+'/salvar',**dict(data,token=token,financial_confirmed='1')).status_code,409)
         self.assertEqual(ff.SettlementDowntimeCheck.query.filter_by(tenant_id=self.t.id).count(),1)
-        token=self.post(path,weekly='900',paid='710.89',automatic='1').get_json()['save_token']
+        token=self.post(path,weekly='900',paid='582.93',automatic='1').get_json()['save_token']
         self.assertEqual(self.post(path+'/salvar',**dict(data,token=token,financial_confirmed='1')).status_code,302)
-        self.assertEqual(ff._settlement_balances(x)['balance'],Decimal('-10.71'))
+        self.assertEqual(ff._settlement_balances(x)['balance'],Decimal('-138.67'))
         self.assertEqual(ff.OwnerSettlementAdjustment.query.filter_by(tenant_id=self.t.id).count(),3)
+        assert_result('582.93')
+        dashboard=portal.get('/portal-proprietario?inicio='+week.isoformat()+'&fim='+(week+timedelta(days=6)).isoformat())
+        self.assertEqual(dashboard.status_code,200)
+        html=dashboard.get_data(as_text=True)
+        chart=html.split('id="actualVehicleChart"',1)[1].split('</section>',1)[0]
+        self.assertIn('582,93',chart)
+        self.assertNotIn('738,00',chart)
+        self.assertIn('const resultadoRealTotal=582.93',html)
+        self.assertIn('"pago": 582.93',html)
+        self.assertIn('5,83%',html)
         ff.db.session.refresh(a);ff.db.session.refresh(x);ff.db.session.refresh(payment)
         self.assertEqual(a.total_amount,Decimal('900'));self.assertEqual(x.snapshot,original)
         self.assertEqual((payment.id,payment.paid_at,payment.amount),(payment_id,paid_at,Decimal('721.60')))

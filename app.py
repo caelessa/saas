@@ -1921,6 +1921,45 @@ def resumo_portal_proprietario(tenant_id, investor_id, inicio, fim, vehicle_id=N
   if atual is None or (audit_pago and not atual_pago) or (audit_pago==atual_pago and (audit.id or 0)>(atual.id or 0)):
    audits_por_cobranca[chave]=audit
 
+ # Acertos de paralisação posteriores à baixa não alteram BillingAudit.
+ # Considere apenas o ajuste financeiro confirmado, ligado ao proprietário
+ # histórico e à mesma cobrança. A retificação RECT já altera a baixa; uma
+ # segunda soma duplicaria o seu efeito. A competência original é mantida.
+ audit_ids=[a.id for a in audits_por_cobranca.values() if (a.payment_status or '').upper()=='PAGO']
+ downtime_deltas={}
+ if audit_ids:
+  checks=SettlementDowntimeCheck.query.join(OwnerSettlementSource,db.and_(
+   OwnerSettlementSource.id==SettlementDowntimeCheck.source_id,
+   OwnerSettlementSource.tenant_id==SettlementDowntimeCheck.tenant_id,
+   OwnerSettlementSource.audit_id==SettlementDowntimeCheck.audit_id,
+   OwnerSettlementSource.contract_id==SettlementDowntimeCheck.contract_id,
+   OwnerSettlementSource.settlement_id==SettlementDowntimeCheck.settlement_id
+  )).join(OwnerSettlement,db.and_(
+   OwnerSettlement.id==SettlementDowntimeCheck.settlement_id,
+   OwnerSettlement.tenant_id==SettlementDowntimeCheck.tenant_id,
+   OwnerSettlement.investor_id==SettlementDowntimeCheck.investor_id
+  )).filter(SettlementDowntimeCheck.tenant_id==tenant_id,
+   SettlementDowntimeCheck.investor_id==investor_id,
+   SettlementDowntimeCheck.vehicle_id.in_(ids),
+   SettlementDowntimeCheck.audit_id.in_(audit_ids),
+   SettlementDowntimeCheck.cancelled_at.is_(None)).all()
+  by_origin={'DOWN:'+str(c.id):c for c in checks}
+  if by_origin:
+   amendments=OwnerSettlementAdjustment.query.filter(
+    OwnerSettlementAdjustment.tenant_id==tenant_id,
+    OwnerSettlementAdjustment.origin_key.in_(by_origin),
+    OwnerSettlementAdjustment.reversal_of.is_(None),
+    OwnerSettlementAdjustment.amount<0).all()
+   reversed_ids={a.reversal_of for a in OwnerSettlementAdjustment.query.filter(
+    OwnerSettlementAdjustment.tenant_id==tenant_id,
+    OwnerSettlementAdjustment.reversal_of.in_([a.id for a in amendments] or [-1])).all()}
+   for adj in amendments:
+    check=by_origin[adj.origin_key]
+    contract=contract_map.get(check.contract_id)
+    if (adj.id not in reversed_ids and adj.settlement_id==check.settlement_id
+        and adj.contract_id==check.contract_id and contract and contract.vehicle_id==check.vehicle_id):
+     downtime_deltas[check.audit_id]=downtime_deltas.get(check.audit_id,Decimal('0'))+adj.amount
+
  for audit in audits_por_cobranca.values():
   contract=contract_map.get(audit.contract_id)
   if not contract or contract.vehicle_id not in rows:
@@ -1939,7 +1978,7 @@ def resumo_portal_proprietario(tenant_id, investor_id, inicio, fim, vehicle_id=N
   if pagamento_status=='PAGO':
    rule=regra_proprietario_veiculo_portal(tenant_id,investor_id,vehicle.id,audit.billing_date)
    pct=Decimal(str(rule.percentual_proprietario or 0)) if rule else Decimal('100')
-   share=total*pct/Decimal('100')
+   share=total*pct/Decimal('100')+downtime_deltas.get(audit.id,Decimal('0'))
    row['pago']+=total; row['repasse_pago']+=share; month_bucket(audit.billing_date)['pago']+=share
   elif not contrato_cancelado:
    row['aberto']+=total

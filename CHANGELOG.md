@@ -1,5 +1,8 @@
 # Changelog
 
+## Portal do proprietário — 01/01/2027
+- Indicadores realizados (participação, resultado, evolução mensal, ranking ROI e relatório) passam a considerar ajustes financeiros de paralisação pós-repasse confirmados na competência original. Cancelamentos restauram o valor anterior. Retificações já refletidas na baixa não são somadas duas vezes; previsão contratual, demais ajustes do fechamento e transferências permanecem distintos.
+
 ## Manual do usuário — 31/12/2026
 - Sincronizadas as versões pesquisável, Word, PDF e texto; acrescentados procedimentos homologados e explicações sobre baixa, multas, caução, ocorrências, repasses, retificações, paralisações, estornos e salvamento móvel. Sem alterações de dados ou lógica.
 

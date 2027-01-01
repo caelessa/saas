@@ -201,3 +201,7 @@ Ao calcular pelo repasse líquido, uma diferença positiva habilita Salvar ocorr
 
 ## Atualização do manual do usuário — 31/12/2026
 - Manual pesquisável, Word, PDF e texto alinhados às rotinas recentes; exemplos fictícios, distinção entre recebimento bruto e repasse líquido, registro informativo e ajuste financeiro explícito. Conferência documental e renderização PDF realizadas; homologação da navegação e downloads na interface permanece a cargo do piloto. Sem migração, mudança de regras ou envio automático.
+
+## Indicadores de paralisação no portal — 01/01/2027
+- A visão realizada soma à participação calculada sobre a baixa apenas descontos DOWN vinculados à cobrança, tenant, proprietário histórico e fechamento, sem estorno/cancelamento, no intervalo de billing_date. Retificações RECT já alteram a baixa; não somar novamente. O bruto recebido, previsão, snapshots, custos de oficina e transferências não mudam. Outras naturezas continuam em Meus repasses (evita tratar despesas/reembolsos como redução de aluguel).
+- Testar valor 900 × 82% = 738; ocorrência informativa não altera; aplicar 710,89, cancelar retorna 738, substituir por 582,93; conferir total, gráfico, ranking, filtros e mês original, duas locadoras. Testar retificação 600 → 700 (574, não 656). Homologação no portal do aparelho pendente.
