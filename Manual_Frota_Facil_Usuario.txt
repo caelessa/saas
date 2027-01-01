@@ -6,50 +6,40 @@ Frota Fácil
 
 Operação, automações e respostas rápidas
 
-Versão atualizada - 31/12/2026
+Versão atualizada - 01/01/2027
 
-  -----------------------------------------------------------------------
-  Objetivo deste manual: Explicar somente as funções disponíveis na
-  interface e oferecer passos objetivos para usuários e para o Assistente
-  Frota Fácil. Recursos futuros não são tratados como funções atuais.
-  -----------------------------------------------------------------------
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Objetivo deste manual: Explicar somente as funções disponíveis na interface e oferecer passos objetivos para usuários e para o Assistente Frota Fácil. Recursos futuros não são tratados como funções atuais.
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Os procedimentos financeiros atualizados estão na seção 20 em diante: baixa em lote, multas, caução, ocorrências, retificação, repasse e demonstrativo PDF.
 
 1. Visão geral
 
-O Frota Fácil centraliza a operação da locadora: motoristas, veículos,
-proprietários, contratos, cobranças, quilometragem, vistorias,
-manutenções, documentos, automações e portais de autoatendimento.
+O Frota Fácil centraliza a operação da locadora: motoristas, veículos, proprietários, contratos, cobranças, quilometragem, vistorias, manutenções, documentos, automações e portais de autoatendimento.
 
--   Gestão para a locadora: rotina operacional e financeira em um único
-    sistema.
+-   Gestão para a locadora: rotina operacional e financeira em um único sistema.
 
--   Transparência para o proprietário: veículos, receitas, custos,
-    indicadores e histórico.
+-   Transparência para o proprietário: veículos, receitas, custos, indicadores e histórico.
 
--   Autonomia para o motorista: pendências, pagamentos, vistoria,
-    quilometragem e documentos autorizados.
+-   Autonomia para o motorista: pendências, pagamentos, vistoria, quilometragem e documentos autorizados.
 
-  -----------------------------------------------------------------------
-  Limite importante: O sistema reduz tarefas repetitivas, mas não
-  substitui a conferência administrativa. A análise de vistoria por IA é
-  assistiva; a decisão final permanece com a locadora.
-  -----------------------------------------------------------------------
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Limite importante: O sistema reduz tarefas repetitivas, mas não substitui a conferência administrativa. A análise de vistoria por IA é assistiva; a decisão final permanece com a locadora.
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 2. Primeiros passos
 
-  -----------------------------------------------------------------------
-  Para que serve                      Preparar a locadora para operar com
-                                      cadastros, mensagens e automações
-                                      coerentes.
-  ----------------------------------- -----------------------------------
-  Onde acessar                        Configurações, cadastros principais
-                                      e Dashboard.
+  ----------------------------------------------------------------------------------------------------------------------
+  Para que serve                      Preparar a locadora para operar com cadastros, mensagens e automações coerentes.
+  ----------------------------------- ----------------------------------------------------------------------------------
+  Onde acessar                        Configurações, cadastros principais e Dashboard.
 
-  -----------------------------------------------------------------------
+  ----------------------------------------------------------------------------------------------------------------------
 
 1. Acesse Configurações e complete os Dados da locadora.
 
@@ -65,22 +55,20 @@ manutenções, documentos, automações e portais de autoatendimento.
 
 7. Use Dashboard, Alertas e Central de Ajuda para acompanhar a operação.
 
-  -----------------------------------------------------------------------
-  Durante testes: Mantenha desativadas as automações que não devem enviar
-  mensagens reais a motoristas ou proprietários.
-  -----------------------------------------------------------------------
+  ------------------------------------------------------------------------------------------------------------------------
+  Durante testes: Mantenha desativadas as automações que não devem enviar mensagens reais a motoristas ou proprietários.
+  ------------------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  ------------------------------------------------------------------------------------------------------------------------
 
 3. Acesso e navegação
 
-  -----------------------------------------------------------------------
-  Para que serve                      Entrar no ambiente da locadora e
-                                      localizar as áreas de trabalho.
-  ----------------------------------- -----------------------------------
+  ------------------------------------------------------------------------------------------------------
+  Para que serve                      Entrar no ambiente da locadora e localizar as áreas de trabalho.
+  ----------------------------------- ------------------------------------------------------------------
   Onde acessar                        Tela de acesso e menu lateral.
 
-  -----------------------------------------------------------------------
+  ------------------------------------------------------------------------------------------------------
 
 Entrar e sair
 
@@ -94,8 +82,7 @@ Entrar e sair
 
 Localizar uma função rapidamente
 
-Use o campo Buscar função... no menu lateral. Digite uma palavra
-relacionada ao que deseja fazer e selecione o resultado correspondente.
+Use o campo Buscar função... no menu lateral. Digite uma palavra relacionada ao que deseja fazer e selecione o resultado correspondente.
 
 -   Para cadastrar ou consultar uma manutenção, digite manutenção.
 
@@ -103,8 +90,7 @@ relacionada ao que deseja fazer e selecione o resultado correspondente.
 
 -   Para conferir quilometragem, digite KM ou quilometragem.
 
--   A busca ajuda a abrir a tela correta; depois siga as orientações
-    exibidas no módulo ou consulte o Assistente.
+-   A busca ajuda a abrir a tela correta; depois siga as orientações exibidas no módulo ou consulte o Assistente.
 
 Quando não conseguir entrar
 
@@ -112,44 +98,31 @@ Quando não conseguir entrar
 
 -   Revise e-mail e senha.
 
--   Se o acesso estiver bloqueado ou a recuperação não resolver, abra
-    uma solicitação de suporte.
+-   Se o acesso estiver bloqueado ou a recuperação não resolver, abra uma solicitação de suporte.
 
 4. Motoristas e Portal do Motorista
 
-  -----------------------------------------------------------------------
-  Para que serve                      Cadastrar dados pessoais,
-                                      documentos e contato usados em
-                                      contratos e comunicações.
-  ----------------------------------- -----------------------------------
+  ------------------------------------------------------------------------------------------------------------------------
+  Para que serve                      Cadastrar dados pessoais, documentos e contato usados em contratos e comunicações.
+  ----------------------------------- ------------------------------------------------------------------------------------
   Onde acessar                        Motoristas.
 
-  Antes de começar                    Tenha identificação, contato, CNH e
-                                      endereço disponíveis.
-  -----------------------------------------------------------------------
+  Antes de começar                    Tenha identificação, contato, CNH e endereço disponíveis.
+  ------------------------------------------------------------------------------------------------------------------------
 
 Cadastrar motorista
 
 1. Abra Motoristas.
 
-2. Para importar a CNH, selecione o arquivo em Cadastro automático por
-CNH e clique em Extrair dados. Revise os dados em Conferir CNH e use
-Confirmar cadastro.
+2. Escolha criar um novo cadastro.
 
-3. Para preencher à mão, use a seção Novo motorista e clique em Salvar
-motorista.
+3. Preencha identificação, contato, CNH, endereço e demais campos disponíveis.
 
-Enviar acesso ao Portal do Motorista
-
-Na linha do cadastro, clique em Enviar acesso ao portal ou Reenviar link
-do portal. Confira nome e WhatsApp e confirme o envio. Para redefinir ou
-bloquear um acesso, abra Gerenciar acessos ao portal.
+4. Confira os dados e salve.
 
 Portal do Motorista
 
-O Portal do Motorista reúne as ações necessárias naquele momento. Uma
-pendência é uma ação que o motorista precisa realizar, e não qualquer
-situação administrativa ainda em análise.
+O Portal do Motorista reúne as ações necessárias naquele momento. Uma pendência é uma ação que o motorista precisa realizar, e não qualquer situação administrativa ainda em análise.
 
 -   Contratos atuais e histórico.
 
@@ -157,44 +130,31 @@ situação administrativa ainda em análise.
 
 -   Situação dos pagamentos.
 
--   CRLV-e do veículo vinculado a contrato atual, quando disponível e
-    autorizado.
+-   CRLV-e do veículo vinculado a contrato atual, quando disponível e autorizado.
 
 -   Acesso por convite e criação de senha própria.
 
 5. Veículos
 
-  -----------------------------------------------------------------------
-  Para que serve                      Manter o prontuário operacional de
-                                      cada veículo.
-  ----------------------------------- -----------------------------------
+  -------------------------------------------------------------------------------------------------------------------------
+  Para que serve                      Manter o prontuário operacional de cada veículo.
+  ----------------------------------- -------------------------------------------------------------------------------------
   Onde acessar                        Veículos.
 
-  Antes de começar                    Tenha a placa do veículo. Para
-                                      importar os dados, tenha o CRLV-e.
-  -----------------------------------------------------------------------
+  Antes de começar                    Tenha placa, RENAVAM, chassi, marca/modelo, ano, cor, quilometragem e proprietário.
+  -------------------------------------------------------------------------------------------------------------------------
 
-Na tela Veículos, a opção de leitura por OCR fica à esquerda no computador. Os campos do cadastro manual aparecem à direita, na seção Novo veículo.
+Cadastrar veículo
 
-Cadastrar veículo pelo CRLV-e
+1. Abra Veículos.
 
-1. Em Cadastro automático por CRLV-e, selecione o arquivo do documento.
+2. Crie um novo cadastro.
 
-2. Clique em Extrair dados.
+3. Preencha os dados do veículo e informe a quilometragem atual correta.
 
-3. Na tela Conferir CRLV-e, revise os dados extraídos e complete o que faltar.
+4. Vincule o proprietário quando aplicável.
 
-4. Se aplicável, selecione o Proprietário vinculado e clique em Confirmar cadastro.
-
-Cadastrar veículo manualmente
-
-1. Na tela Veículos, localize a seção Novo veículo.
-
-2. Preencha a Placa e os dados disponíveis, incluindo o Km atual quando conhecido.
-
-3. Se aplicável, selecione o Proprietário vinculado.
-
-4. Clique em Salvar veículo e confira o cadastro na lista.
+5. Salve e confira o cadastro.
 
 O que aparece no histórico
 
@@ -206,27 +166,21 @@ O que aparece no histórico
 
 -   Manutenções, custos, documentos e comprovantes.
 
-  -----------------------------------------------------------------------
-  Cadastro duplicado: Antes de excluir um veículo antigo ou duplicado,
-  verifique vínculos com contratos, KM, vistorias, documentos e
-  manutenções. Quando disponível, prefira inativar ou alterar o status.
-  -----------------------------------------------------------------------
+  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Cadastro duplicado: Antes de excluir um veículo antigo ou duplicado, verifique vínculos com contratos, KM, vistorias, documentos e manutenções. Quando disponível, prefira inativar ou alterar o status.
+  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 6. Proprietários e Portal do Proprietário
 
-  -----------------------------------------------------------------------
-  Para que serve                      Vincular veículos, configurar
-                                      regras financeiras e oferecer
-                                      consulta direta ao proprietário.
-  ----------------------------------- -----------------------------------
+  ----------------------------------------------------------------------------------------------------------------------------------
+  Para que serve                      Vincular veículos, configurar regras financeiras e oferecer consulta direta ao proprietário.
+  ----------------------------------- ----------------------------------------------------------------------------------------------
   Onde acessar                        Proprietários.
 
-  Antes de começar                    Cadastre nome, CPF/CNPJ, telefone e
-                                      e-mail; vincule pelo menos um
-                                      veículo quando aplicável.
-  -----------------------------------------------------------------------
+  Antes de começar                    Cadastre nome, CPF/CNPJ, telefone e e-mail; vincule pelo menos um veículo quando aplicável.
+  ----------------------------------------------------------------------------------------------------------------------------------
 
 Cadastrar e configurar repasse
 
@@ -240,15 +194,19 @@ Cadastrar e configurar repasse
 
 5. Defina a data de início da regra e salve.
 
-Enviar ou gerenciar acesso ao Portal do Proprietário
+Criar ou conferir acesso ao portal
 
-1. Na linha do cadastro em Proprietários, clique em Enviar acesso ao
-portal ou Reenviar link do portal.
+1. Abra Proprietários.
 
-2. Confira o destinatário e o número. Clique em Enviar pelo WhatsApp.
+2. Acesse Acesso ao portal.
 
-3. O destinatário usa o link para ativar a conta ou entrar com a senha
-que já cadastrou. Use Acesso ao portal para gerenciar a conta.
+3. Configure as credenciais disponíveis no fluxo atual.
+
+4. Confirme se o acesso está ativo.
+
+5. Envie ao proprietário o link e as credenciais.
+
+6. Se necessário, bloqueie o acesso sem excluir o cadastro do proprietário.
 
 O que o proprietário acompanha
 
@@ -264,79 +222,35 @@ O que o proprietário acompanha
 
 -   Histórico individual e informações de manutenção.
 
-  -----------------------------------------------------------------------
-  Se o proprietário não entrar: Abra Proprietários > Acesso ao portal e
-  confira credenciais e status. Se ele entrar, mas não visualizar um
-  veículo, confirme o vínculo do veículo com o proprietário correto.
-  -----------------------------------------------------------------------
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Se o proprietário não entrar: Abra Proprietários > Acesso ao portal e confira credenciais e status. Se ele entrar, mas não visualizar um veículo, confirme o vínculo do veículo com o proprietário correto.
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 7. Contratos
 
-  -----------------------------------------------------------------------
-  Para que serve                      Vincular motorista, veículo,
-                                      valores e regras comerciais,
-                                      mantendo o documento e seu status.
-  ----------------------------------- -----------------------------------
+  ----------------------------------------------------------------------------------------------------------------------------------
+  Para que serve                      Vincular motorista, veículo, valores e regras comerciais, mantendo o documento e seu status.
+  ----------------------------------- ----------------------------------------------------------------------------------------------
   Onde acessar                        Contratos.
 
-  Antes de começar                    Motorista e veículo devem estar
-                                      cadastrados.
-  -----------------------------------------------------------------------
-
-Criar um modelo de contrato
-
-  -----------------------------------------------------------------------
-  Use um contrato preenchido em DOCX ou PDF legível. Isso ajuda o
-  Frota Fácil a reconhecer nomes, documentos, veículo, valores e datas
-  e a sugerir marcadores que você pode revisar.
-  -----------------------------------------------------------------------
-
-  -----------------------------------------------------------------------
-
-1. No campo Buscar função... do menu lateral, digite modelo de contrato
-e abra Modelos de contrato.
-
-2. Clique em Novo modelo / Upload e informe nome, descrição, tipo de veículo e se
-há limite de KM.
-
-3. Preencha os dados da gestora e da empresa parceira quando forem
-aplicáveis.
-
-4. Selecione o DOCX ou PDF em Arquivo do contrato preenchido e clique em
-Analisar e preparar contrato.
-
-5. Revise o texto preparado e os marcadores inseridos, como
-{{motorista_nome}}, {{veiculo_placa}}, {{valor_locacao}} e
-{{data_inicio_formatada}}.
-
-6. Remova ou corrija qualquer dado pessoal que tenha permanecido fixo no
-texto.
-
-7. Salve o modelo, confirme que ele está ativo e defina-o como padrão se
-desejar.
-
-8. Gere um contrato de teste e confira todo o documento antes de enviar
-para assinatura.
-
-Os marcadores precisam permanecer exatamente entre chaves duplas. Ao
-editar um modelo existente, o sistema salva uma nova versão; contratos
-gerados anteriormente não são alterados.
+  Antes de começar                    Motorista e veículo devem estar cadastrados.
+  ----------------------------------------------------------------------------------------------------------------------------------
 
 Fluxo recomendado
 
-1. Abra Contratos. Em Novo contrato, selecione Motorista, Veículo e
-Modelo.
+1. Abra Contratos.
 
-2. Preencha valores, datas, periodicidade, Vencimento, limite de KM e
-demais regras aplicáveis.
+2. Crie o contrato e selecione motorista e veículo.
 
-3. Clique em Preencher e gerar contrato. Em Contratos gerados, clique em
-Abrir e confira o documento.
+3. Preencha valores, datas, periodicidade, limite de KM e demais regras disponíveis.
 
-4. Use Enviar por WhatsApp para encaminhar o link de assinatura. Quando
-disponível, use Baixar PDF assinado para obter a versão final.
+4. Gere o documento e confira os dados.
+
+5. Envie para assinatura conforme o fluxo adotado.
+
+6. Atualize o status para refletir a situação real.
 
 Significado dos status
 
@@ -346,80 +260,59 @@ Significado dos status
 
 -   Ativo: contrato em operação.
 
--   Cancelado: contrato encerrado e retirado dos fluxos vigentes quando
-    aplicável.
+-   Cancelado: contrato invalidado ou cancelado; não confundir com Encerrado, que finaliza uma locação real.
 
-  -----------------------------------------------------------------------
-  Atenção: Contratos cancelados não devem continuar gerando cobranças ou
-  tarefas atuais.
-  -----------------------------------------------------------------------
+  ----------------------------------------------------------------------------------------
+  Atenção: Contratos cancelados não devem continuar gerando cobranças ou tarefas atuais.
+  ----------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  ----------------------------------------------------------------------------------------
 
 8. Cobranças, pagamentos e comprovantes
 
-  -----------------------------------------------------------------------
-  Para que serve                      Acompanhar a competência semanal,
-                                      aluguel, limite de KM, excedente,
-                                      total e situação do pagamento.
-  ----------------------------------- -----------------------------------
+  ----------------------------------------------------------------------------------------------------------------------------------------
+  Para que serve                      Acompanhar a competência semanal, aluguel, limite de KM, excedente, total e situação do pagamento.
+  ----------------------------------- ----------------------------------------------------------------------------------------------------
   Onde acessar                        Cobranças.
 
-  Antes de começar                    Mantenha contrato, vencimento e
-                                      valores coerentes; valide templates
-                                      antes de automatizar.
-  -----------------------------------------------------------------------
+  Antes de começar                    Mantenha contrato, vencimento e valores coerentes; valide templates antes de automatizar.
+  ----------------------------------------------------------------------------------------------------------------------------------------
 
 Dar baixa manual
 
 1. Abra Cobranças.
 
-2. Em Histórico e conferência, localize a cobrança e o motorista.
+2. Localize a competência e o motorista.
 
-3. Escolha o meio de pagamento e clique em Confirmar pagamento.
+3. Se a cobrança já existe, use Marcar como pago.
 
-4. Confira se o status aparece como Pago.
+4. Se ainda não existe, use o fluxo disponível para criar e marcar como paga sem enviar mensagem.
+
+5. Confirme que a competência aparece como paga.
 
 Comprovante pelo link
 
-Quando o motorista usa o link correto da cobrança, o comprovante fica
-vinculado à própria competência para conferência e baixa. Isso evita
-procurar imagens em conversas de WhatsApp.
+Quando o motorista usa o link correto da cobrança, o comprovante fica vinculado à própria competência para conferência e baixa. Isso evita procurar imagens em conversas de WhatsApp.
 
 Automação de cobrança
 
-O Vencimento é definido no contrato. Dias de envio fica em
-Configurações > Automações e mensagens e indica quando a locadora quer
-disparar as mensagens, mesmo que o vencimento seja em outro dia.
+A cobrança possui controle próprio. Quando desativada, não envia mensagens automáticas; o envio manual continua disponível. Enquanto a cobrança não estiver paga, os lembretes seguem a configuração aplicável. Após a baixa, os lembretes daquela competência devem parar.
 
-Desligar só a automação preserva o envio manual se Processar cobranças
-no Frota Fácil estiver ativo. Depois de confirmar o pagamento, a cobrança
-deixa de receber lembretes.
+  -------------------------------------------------------------------------------------------------------------------------------------------
+  Cobrança paga por engano: Use Reabrir cobrança apenas se estiver elegível. Se a baixa estiver protegida, consulte a seção de retificação.
+  -------------------------------------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
-  Cobrança paga por engano: Use Reabrir e revise a situação
-  antes de novos envios.
-  -----------------------------------------------------------------------
-
-  -----------------------------------------------------------------------
+  -------------------------------------------------------------------------------------------------------------------------------------------
 
 9. Quilometragem e foto do painel
 
-  -----------------------------------------------------------------------
-  Para que serve                      Solicitar, registrar e conferir a
-                                      KM com apoio da foto do painel.
-  ----------------------------------- -----------------------------------
+  -------------------------------------------------------------------------------------------------------
+  Para que serve                      Solicitar, registrar e conferir a KM com apoio da foto do painel.
+  ----------------------------------- -------------------------------------------------------------------
   Onde acessar                        Quilometragens e Conferir KM.
 
-  Antes de começar                    Veículo e motorista devem estar
-                                      vinculados ao fluxo aplicável.
-  -----------------------------------------------------------------------
-
-Solicitar KM pela locadora
-
-Em Quilometragens > Solicitar KM, escolha o veículo e clique em Enviar
-pelo WhatsApp. Se o veículo estiver sem motorista vinculado, escolha o
-motorista manualmente.
+  Antes de começar                    Veículo e motorista devem estar vinculados ao fluxo aplicável.
+  -------------------------------------------------------------------------------------------------------
 
 Fluxo do motorista
 
@@ -433,39 +326,25 @@ Fluxo do motorista
 
 5. A locadora confere a leitura e a foto quando necessário.
 
-A vistoria também pode registrar foto do painel e KM. Quando a vistoria
-satisfaz a obrigação, o sistema evita uma solicitação redundante de
-quilometragem.
+A vistoria também pode registrar foto do painel e KM. Quando a vistoria satisfaz a obrigação, o sistema evita uma solicitação redundante de quilometragem.
 
-  -----------------------------------------------------------------------
-  KM incorreta: Abra Conferir KM e compare o valor digitado com a foto do
-  painel. Não confirme uma leitura incompatível.
-  -----------------------------------------------------------------------
+  ------------------------------------------------------------------------------------------------------------------------
+  KM incorreta: Abra Conferir KM e compare o valor digitado com a foto do painel. Não confirme uma leitura incompatível.
+  ------------------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  ------------------------------------------------------------------------------------------------------------------------
 
 10. Vistorias
 
-  -----------------------------------------------------------------------
-  Para que serve                      Registrar o estado do veículo com
-                                      imagens consistentes e comparáveis.
-  ----------------------------------- -----------------------------------
-  Onde acessar                        Vistorias; dias e horários
-                                      automáticos ficam em
-                                      Configurações > Automações e mensagens.
+  ---------------------------------------------------------------------------------------------------------------------------
+  Para que serve                      Registrar o estado do veículo com imagens consistentes e comparáveis.
+  ----------------------------------- ---------------------------------------------------------------------------------------
+  Onde acessar                        Vistorias; dias e horários automáticos ficam em Configurações > Automações.
 
-  Antes de começar                    O formato é Fotos guiadas - 4
-                                      lados + painel. Valide o fluxo com
-                                      um usuário de teste.
-  -----------------------------------------------------------------------
+  Antes de começar                    O formato é Fotos guiadas - 4 lados + painel. Valide o fluxo com um usuário de teste.
+  ---------------------------------------------------------------------------------------------------------------------------
 
-Solicitar vistoria
-
-Em Vistorias > Nova vistoria, escolha o veículo, confira a Validade do
-link e clique em Gerar link de vistoria. Em Solicitações, use Copiar link
-ou WhatsApp para encaminhar ao motorista.
-
-Fotos guiadas — 4 lados + painel
+Fotos guiadas - 4 lados + painel
 
 1. Fotografe a frente do veículo.
 
@@ -481,74 +360,55 @@ Fotos guiadas — 4 lados + painel
 
 7. Revise e envie.
 
-As fotos devem ser capturadas na hora e podem ser refeitas antes de
-avançar. Nas fotos laterais, vire o celular na horizontal e enquadre o
-carro inteiro, com as duas rodas visíveis. Fotos laterais feitas com o
-celular na vertical são recusadas antes de serem salvas. Após o envio
-completo, a vistoria e os pedidos anteriores ainda
-abertos do mesmo contrato são encerrados automaticamente.
+As fotos devem ser capturadas na hora e podem ser refeitas antes de avançar. Após o envio completo, a vistoria e os pedidos anteriores ainda abertos do mesmo contrato são encerrados automaticamente.
 
 Análise assistida por IA
 
-Quando habilitada, a IA analisa as quatro fotos externas e pode indicar
-possíveis avarias. Se houver vistoria anterior do mesmo veículo, pode
-comparar a mesma posição para procurar mudanças visuais.
+Quando habilitada, a IA analisa as quatro fotos externas e pode indicar possíveis avarias. Se houver vistoria anterior do mesmo veículo, pode comparar a mesma posição para procurar mudanças visuais.
 
-  -----------------------------------------------------------------------
-  Revisão por exceção: A vistoria não depende de aprovação. A IA apenas
-  sinaliza exceções. Uma solicitação pode partir da locadora ou da
-  automação configurada.
-  -----------------------------------------------------------------------
+  -----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Revisão por exceção: A vistoria não depende de aprovação. A IA apenas sinaliza exceções; não aprova nem reprova. Uma nova solicitação só ocorre por ação da locadora.
+  -----------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  -----------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 11. Manutenções
 
-  -----------------------------------------------------------------------
-  Para que serve                      Organizar manutenções preventivas e
-                                      corretivas por data ou KM, com
-                                      alertas, custos e comprovantes.
-  ----------------------------------- -----------------------------------
+  ----------------------------------------------------------------------------------------------------------------------------------------
+  Para que serve                      Organizar manutenções preventivas e corretivas por data ou KM, com alertas, custos e comprovantes.
+  ----------------------------------- ----------------------------------------------------------------------------------------------------
   Onde acessar                        Manutenções.
 
-  Antes de começar                    Veículo cadastrado e KM atual
-                                      coerente.
-  -----------------------------------------------------------------------
+  Antes de começar                    Veículo cadastrado e KM atual coerente.
+  ----------------------------------------------------------------------------------------------------------------------------------------
 
 Registrar manutenção
 
-1. No campo Buscar função... do menu lateral, digite manutenção e abra
-Manutenções. Você também pode abrir o módulo diretamente pelo menu.
+1. No campo Buscar função... do menu lateral, digite manutenção e abra Manutenções. Você também pode abrir o módulo diretamente pelo menu.
 
 2. Selecione o veículo.
 
 3. Informe tipo, descrição, data/KM e valor.
 
-4. Clique em Registrar manutenção.
+4. Anexe comprovantes quando disponíveis.
 
-5. No histórico, use Concluir manutenção e, se tiver comprovantes,
-anexe os arquivos antes de usar Confirmar conclusão. Para acrescentar
-um arquivo depois, abra Comprovantes de manutenção.
+5. Salve e acompanhe alertas e histórico.
 
 -   Manutenções podem ser canceladas quando necessário.
 
--   Notas fiscais, recibos e documentos da oficina permanecem vinculados
-    ao histórico.
+-   Notas fiscais, recibos e documentos da oficina permanecem vinculados ao histórico.
 
 -   A manutenção registrada alimenta os indicadores aplicáveis.
 
 12. Documentos
 
-  -----------------------------------------------------------------------
-  Para que serve                      Centralizar documentos de
-                                      motoristas e veículos.
-  ----------------------------------- -----------------------------------
-  Onde acessar                        Documentos e cadastros
-                                      relacionados.
+  ----------------------------------------------------------------------------------------
+  Para que serve                      Centralizar documentos de motoristas e veículos.
+  ----------------------------------- ----------------------------------------------------
+  Onde acessar                        Documentos e cadastros relacionados.
 
-  Antes de começar                    Use arquivos legíveis e confira o
-                                      vínculo correto.
-  -----------------------------------------------------------------------
+  Antes de começar                    Use arquivos legíveis e confira o vínculo correto.
+  ----------------------------------------------------------------------------------------
 
 -   CNH do motorista.
 
@@ -558,22 +418,17 @@ um arquivo depois, abra Comprovantes de manutenção.
 
 CRLV-e no Portal do Motorista
 
-Quando o CRLV-e está cadastrado, o motorista pode visualizar e baixar o
-documento do veículo vinculado a um contrato atual autorizado. O acesso
-respeita a locadora e o vínculo motorista-veículo.
+Quando o CRLV-e está cadastrado, o motorista pode visualizar e baixar o documento do veículo vinculado a um contrato atual autorizado. O acesso respeita a locadora e o vínculo motorista-veículo.
 
 13. WhatsApp e automações
 
-  -----------------------------------------------------------------------
-  Para que serve                      Enviar solicitações e lembretes
-                                      conforme regras da locadora.
-  ----------------------------------- -----------------------------------
-  Onde acessar                        Integrações e Configurações >
-                                      Automações.
+  --------------------------------------------------------------------------------------------------
+  Para que serve                      Enviar solicitações e lembretes conforme regras da locadora.
+  ----------------------------------- --------------------------------------------------------------
+  Onde acessar                        Integrações e Configurações > Automações.
 
-  Antes de começar                    Integração WhatsApp conectada e
-                                      templates Meta aprovados.
-  -----------------------------------------------------------------------
+  Antes de começar                    Integração WhatsApp conectada e templates Meta aprovados.
+  --------------------------------------------------------------------------------------------------
 
 Antes de ativar
 
@@ -589,8 +444,7 @@ Antes de ativar
 
 6. Ative somente a automação validada.
 
--   KM, cobrança, vistoria e manutenção usam os controles disponíveis
-    para cada fluxo.
+-   KM, cobrança, vistoria e manutenção usam os controles disponíveis para cada fluxo.
 
 -   Evite mensagens redundantes pedindo a mesma informação.
 
@@ -598,83 +452,61 @@ Antes de ativar
 
 -   Desligar a integração interrompe os envios pelo WhatsApp.
 
-  -----------------------------------------------------------------------
-  Automação não enviou: Confira Configurações > Automações e mensagens e depois o
-  status da integração e do template. Se tudo estiver correto, abra
-  suporte com horário, motorista e fluxo testado.
-  -----------------------------------------------------------------------
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Automação não enviou: Confira Configurações > Automações e depois o status da integração e do template. Se tudo estiver correto, abra suporte com horário, motorista e fluxo testado.
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 14. Configurações da locadora
 
-  -----------------------------------------------------------------------
-  Para que serve                      Definir dados, identidade visual,
-                                      fuso horário e comportamento
-                                      operacional.
-  ----------------------------------- -----------------------------------
+  -----------------------------------------------------------------------------------------------------------------
+  Para que serve                      Definir dados, identidade visual, fuso horário e comportamento operacional.
+  ----------------------------------- -----------------------------------------------------------------------------
   Onde acessar                        Configurações.
 
-  Antes de começar                    Use dados oficiais da locadora e
-                                      faça alterações com cuidado em
-                                      produção.
-  -----------------------------------------------------------------------
+  Antes de começar                    Use dados oficiais da locadora e faça alterações com cuidado em produção.
+  -----------------------------------------------------------------------------------------------------------------
 
 Fuso horário
 
-Em Configurações > Dados da locadora, confira Fuso horário da locadora.
-A janela das automações de KM, cobranças e vistorias usa esse fuso.
-Outras rotinas podem ter regras de horário próprias.
+Cada locadora define seu fuso horário. Históricos e automações consideram essa configuração.
 
 Formato das vistorias
 
-Em Configurações > Automações e mensagens, defina os dias e horários das vistorias
-automáticas. O Frota Fácil utiliza Fotos guiadas - 4 lados + painel para
-facilitar a adesão, padronizar as evidências e permitir comparação entre
-vistorias.
+Em Configurações > Automações, defina os dias e horários das vistorias automáticas. O Frota Fácil utiliza Fotos guiadas - 4 lados + painel para facilitar a adesão, padronizar as evidências e permitir comparação entre vistorias.
 
 Identidade visual
 
-Em Dados da locadora, revise os campos de personalização disponíveis,
-salve e atualize a página para conferir a aplicação.
+Em Dados da locadora, revise os campos de personalização disponíveis, salve e atualize a página para conferir a aplicação.
 
 15. Financeiro da locadora e do proprietário
 
-  -----------------------------------------------------------------------
-  Para que serve                      Consolidar valores previstos e
-                                      realizados a partir de contratos,
-                                      cobranças, pagamentos, custos e
-                                      regras de repasse.
-  ----------------------------------- -----------------------------------
-  Onde acessar                        Cobranças, Repasses semanais e Portal do
-                                      Proprietário.
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------
+  Para que serve                      Consolidar valores previstos e realizados a partir de contratos, cobranças, pagamentos, custos e regras de repasse.
+  ----------------------------------- ---------------------------------------------------------------------------------------------------------------------
+  Onde acessar                        Financeiro, Dashboard e Portal do Proprietário.
 
-  Antes de começar                    Cadastros financeiros e baixas
-                                      devem estar atualizados.
-  -----------------------------------------------------------------------
+  Antes de começar                    Cadastros financeiros e baixas devem estar atualizados.
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------
 
-Ao dar baixa corretamente em uma cobrança, os dados realizados passam a
-refletir a confirmação nos indicadores. Os mesmos registros alimentam as
-visões correspondentes sem exigir digitação duplicada.
+Ao dar baixa corretamente em uma cobrança, os dados realizados passam a refletir a confirmação nos indicadores. Os mesmos registros alimentam as visões correspondentes sem exigir digitação duplicada.
 
-  -----------------------------------------------------------------------
-  Repasse incorreto: Abra Proprietários > Valores e veículos e confira
-  percentuais, veículo e data de vigência.
-  -----------------------------------------------------------------------
+  ---------------------------------------------------------------------------------------------------------------
+  Repasse incorreto: Abra Proprietários > Valores e veículos e confira percentuais, veículo e data de vigência.
+  ---------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  ---------------------------------------------------------------------------------------------------------------
 
 16. Ajuda, Assistente e Suporte
 
-  -----------------------------------------------------------------------
-  Para que serve                      Consultar orientações e registrar
-                                      situações específicas da locadora.
-  ----------------------------------- -----------------------------------
+  ----------------------------------------------------------------------------------------------------------
+  Para que serve                      Consultar orientações e registrar situações específicas da locadora.
+  ----------------------------------- ----------------------------------------------------------------------
   Onde acessar                        Ajuda e Suporte.
 
-  Antes de começar                    Descreva o contexto sem incluir
-                                      senhas ou chaves secretas.
-  -----------------------------------------------------------------------
+  Antes de começar                    Descreva o contexto sem incluir senhas ou chaves secretas.
+  ----------------------------------------------------------------------------------------------------------
 
 Perguntar ao Assistente Frota Fácil
 
@@ -682,11 +514,9 @@ Perguntar ao Assistente Frota Fácil
 
 2. Escreva uma pergunta objetiva sobre o uso do sistema.
 
-3. Leia a orientação e confirme se ela corresponde ao seu perfil e à
-tela acessada.
+3. Leia a orientação e confirme se ela corresponde ao seu perfil e à tela acessada.
 
-4. Se a base não tiver a resposta ou a situação for específica da
-locadora, abra suporte.
+4. Se a base não tiver a resposta ou a situação for específica da locadora, abra suporte.
 
 Abrir uma solicitação
 
@@ -696,57 +526,41 @@ Abrir uma solicitação
 
 3. Descreva o que estava fazendo, o que esperava e o que aconteceu.
 
-4. Inclua tela, data, horário e identificação do registro quando
-ajudarem no diagnóstico.
+4. Inclua tela, data, horário e identificação do registro quando ajudarem no diagnóstico.
 
 5. Envie e acompanhe em Minhas solicitações.
 
 17. Dúvidas rápidas
 
-  -----------------------------------------------------------------------
-  Dúvida                   Resposta rápida
-  ------------------------ ----------------------------------------------
-  Como encontro uma função Use o campo Buscar função... no menu lateral,
-  no menu?                 digite uma palavra relacionada, como
-                           manutenção, e selecione o resultado
-                           correspondente.
+  --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Dúvida                                   Resposta rápida
+  ---------------------------------------- ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Como encontro uma função no menu?        Use o campo Buscar função... no menu lateral, digite uma palavra relacionada, como manutenção, e selecione o resultado correspondente.
 
-  Como acessar o Portal do A locadora usa Enviar acesso ao portal na
-  Proprietário?            lista de Proprietários. O titular recebe
-                           um link de ativação ou login.
+  Como acessar o Portal do Proprietário?   A locadora abre Proprietários > Acesso ao portal, configura as credenciais, confirma que o acesso está ativo e envia ao proprietário o link e as credenciais.
 
-  O proprietário não       Confira credenciais e status em
-  consegue entrar.         Proprietários > Acesso ao portal.
+  O proprietário não consegue entrar.      Confira credenciais e status em Proprietários > Acesso ao portal.
 
-  O proprietário não vê um Confirme se o veículo está vinculado ao
-  veículo.                 proprietário correto.
+  O proprietário não vê um veículo.        Confirme se o veículo está vinculado ao proprietário correto.
 
-  O repasse parece errado. Revise Proprietários > Valores e veículos,
-                           percentuais e vigência.
+  O repasse parece errado.                 Revise Proprietários > Valores e veículos, percentuais e vigência.
 
-  A KM parece incorreta.   Abra Conferir KM e compare o valor com a foto
-                           do painel.
+  A KM parece incorreta.                   Abra Conferir KM e compare o valor com a foto do painel.
 
-  O comprovante não        Confirme se o motorista usou o link daquela
-  aparece.                 cobrança.
+  O comprovante não aparece.               Confirme se o motorista usou o link daquela cobrança.
 
-  A cobrança foi paga por  Use Reabrir apenas se a cobrança estiver elegível.
-  engano.                  
+  A cobrança foi paga por engano.          Use Reabrir cobrança.
 
-  A automação não enviou.  Confira Configurações > Automações e mensagens, integração
-                           WhatsApp e template.
+  A automação não enviou.                  Confira Configurações > Automações, integração WhatsApp e template.
 
-  WhatsApp não envia.      Verifique conexão da integração, template
-                           aprovado e parâmetros.
+  WhatsApp não envia.                      Verifique conexão da integração, template aprovado e parâmetros.
 
-  A personalização não     Revise Dados da locadora, salve e atualize a
-  apareceu.                página.
+  A personalização não apareceu.           Revise Dados da locadora, salve e atualize a página.
 
-  Preciso aprovar a        Não. O envio completo conclui a vistoria. A IA
-  vistoria?                apenas sinaliza exceções para revisão.
+  Preciso aprovar a vistoria?              Não. O envio completo conclui a vistoria. A IA apenas sinaliza exceções para revisão.
 
-  Onde abrir suporte?      Ajuda > Suporte.
-  -----------------------------------------------------------------------
+  Onde abrir suporte?                      Ajuda > Suporte.
+  --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 18. Rotina recomendada
 
@@ -776,41 +590,37 @@ Todo mês
 
 19. Resumo: onde fazer
 
-  -----------------------------------------------------------------------
-  Dúvida                   Resposta rápida
-  ------------------------ ----------------------------------------------
-  Cadastrar motorista      Motoristas
+  -------------------------------------------------------------------------------
+  Dúvida                           Resposta rápida
+  -------------------------------- ----------------------------------------------
+  Cadastrar motorista              Motoristas
 
-  Cadastrar veículo        Veículos
+  Cadastrar veículo                Veículos
 
-  Cadastrar proprietário   Proprietários
+  Cadastrar proprietário           Proprietários
 
-  Criar acesso do          Proprietários > Acesso ao portal
-  proprietário             
+  Criar acesso do proprietário     Proprietários > Acesso ao portal
 
-  Criar contrato           Contratos
+  Criar contrato                   Contratos
 
-  Dar baixa em cobrança    Cobranças
+  Dar baixa em cobrança            Cobranças
 
-  Conferir KM              Conferir KM no menu lateral
+  Conferir KM                      Quilometragens > Conferir KM
 
-  Analisar vistoria        Vistorias
+  Analisar vistoria                Vistorias
 
-  Cadastrar manutenção     Manutenções
+  Cadastrar manutenção             Manutenções
 
-  Configurar vistoria      Configurações > Automações e mensagens
-  automática               
+  Configurar vistoria automática   Configurações > Automações
 
-  Abrir chamado            Ajuda > Suporte
-  -----------------------------------------------------------------------
+  Abrir chamado                    Ajuda > Suporte
+  -------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
-  Frota Fácil: Gestão inteligente para locadoras e frotas. O objetivo é
-  reduzir solicitações repetitivas, organizar a operação e manter cada
-  usuário com acesso somente às informações do seu papel.
-  -----------------------------------------------------------------------
+  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Frota Fácil: Gestão inteligente para locadoras e frotas. O objetivo é reduzir solicitações repetitivas, organizar a operação e manter cada usuário com acesso somente às informações do seu papel.
+  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-  -----------------------------------------------------------------------
+  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 20. ROI Inteligente — Portal do Proprietário
 
@@ -921,3 +731,27 @@ Confira o PDF salvo e os comprovantes. O demonstrativo registra informações da
 3. Use Ocorrências contratuais para aluguel pendente; Retificar valor para erro no bruto da baixa original; Conferir horas após repasse para diferença líquida exclusivamente de paralisação; Ajustes e estornos para outros ajustes documentados; Multas e cauções para movimentos próprios.
 
 4. Confira valores no portal e no PDF, documente diferenças e confirme a transferência somente quando realizada. Não lance um mesmo desconto em mais de uma rotina. Se houver dúvida sobre valor ou competência, mantenha o registro apenas como previsão/informação até esclarecer.
+
+32. Contratos — vigência, assinatura e encerramento
+
+Em Contratos, informe as datas reais de início e término, inclusive se a vigência começar em semana anterior. O término não pode anteceder o início. Clique em Preencher e gerar contrato e abra o PDF antes de enviar: confira o resumo da vigência e as cláusulas do modelo. Datas literais e lacunas não reconhecidas em modelos importados exigem revisão da minuta.
+
+Depois da assinatura, use Baixar PDF assinado e, se necessário, PDF original. O administrador pode usar Baixar certificado de evidências ou Baixar PDF assinado + evidências. O certificado contém a data e hora registradas, aceite, IP, navegador e hashes SHA-256. O horário local é registrado sem fuso separado. IP e navegador são registros técnicos, não identificação inequívoca; não se trata de certificado ICP-Brasil. O arquivo combinado é uma cópia de consulta, não o PDF assinado canônico.
+
+Para finalizar uma locação real, use Alterar status > Encerrado. Confira a liberação do veículo, a ausência na lista de cobranças dos contratos ativos e os documentos preservados no contrato e na Central de Documentos. Cobranças anteriores legítimas continuam no histórico. Não regrave PDFs já assinados; se houver erro no documento original, trate a correção e eventual nova assinatura separadamente.
+
+33. Baixa retroativa e estorno de lançamento indevido
+
+Em Cobranças > Baixa manual de cobranças, escolha Competência semanal e clique Filtrar. Contratos gerados posteriormente podem ser elegíveis em semana anterior se a vigência declarada abrangia aquela competência e os vínculos e demais regras forem válidos. Se não existir cobrança, o sistema sugere o aluguel cadastrado, sem reconstruir KM excedente de semanas passadas. Confira o histórico antes de confirmar. A data real do recebimento determina o período de apuração do repasse; não confunda com a competência.
+
+Se o aluguel bruto recebido de uma cobrança legítima estiver errado, use Retificar valor. Se o contrato inteiro foi cadastrado indevidamente e a baixa não representa recebimento daquele veículo, o administrador pode abrir Cobranças > Histórico e conferência > Estornar lançamento indevido. Revise cobrança, competência, valor invalidado, repasse e saldo projetado. Informe motivo, marque a declaração de que todo o contrato é indevido e clique Confirmar estorno somente se verdadeiro. A operação cancela o contrato, invalida a baixa e preserva originais, comprovantes, retificações, histórico e transferências. Pode ser bloqueada por outros vínculos ou movimentos. Não devolve dinheiro, não envia mensagem e não compensa outra semana.
+
+Se houver veículo correto a relançar, em Repasses semanais > Histórico do fechamento, no estorno, abra Registrar relançamento pendente. Informe placa completa de veículo do mesmo proprietário e motivo; clique Registrar pendência. Depois de confirmar os dados reais, registre o contrato e recebimento corretos pelo fluxo normal, inclua a cobrança elegível no fechamento e use Vincular relançamento informando o ID da cobrança correta já incluída no mesmo fechamento e competência. O vínculo é operacional, não cria recebimentos ou transferências; não comprova conciliação bancária. Se os dados ainda não foram confirmados, não lance valores estimados.
+
+34. Demonstrativos versionados e conferência de integridade
+
+Em Repasses semanais ou no Portal do Proprietário > Meus repasses, confira recebido por veículo, bruto original, ajuste líquido e líquido. Ajuste líquido = créditos menos descontos. Líquido = bruto original + ajuste líquido. Estornos integrais anulam a linha indevida uma única vez; os detalhes de ajustes já incluídos no total não são descontados novamente. Retificações anteriores a estorno integral podem aparecer só para histórico, sem novo efeito.
+
+Integridade financeira verificada significa conferência interna dos dados e vínculos, não prova de transferência bancária. Conferência parcial indica histórico com detalhamento insuficiente; Revisão necessária indica divergência e impede emitir o demonstrativo atual. Consulte o histórico e procure suporte se necessário. Pago a maior expressa diferença entre transferido registrado e devido; se há relançamento pendente, o saldo é provisório. Não há compensação automática.
+
+Clique Baixar demonstrativo PDF para emitir ou recuperar a versão atual. Em Versões emitidas do demonstrativo, selecione uma versão anterior e confira data, hora e SHA-256. Reemissão sem alteração do conteúdo reutiliza a versão e os mesmos bytes; conteúdo alterado gera nova versão quando solicitada. As anteriores são preservadas. O histórico inicia na primeira emissão após a implantação do recurso, sem reconstruir PDFs antigos. O rodapé identifica fechamento, versão, emissão e página. No celular, use Preparar PDF para salvar ou compartilhar e, depois, Salvar em Arquivos ou compartilhar se disponível.
