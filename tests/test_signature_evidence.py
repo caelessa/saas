@@ -53,7 +53,7 @@ class SignatureEvidenceTests(unittest.TestCase):
             vehicle=ff.Vehicle(tenant_id=a.id,placa="TST0A00",marca_modelo="Veículo")
             ff.db.session.add_all([admin,other,operator,d,vehicle]); ff.db.session.flush()
             contract=ff.Contract(tenant_id=a.id,driver_id=d.id,vehicle_id=vehicle.id,numero_contrato=f"TEST-{a.id}",
-                                status="Ativo",arquivo_pdf=f"{a.id}/original.pdf",arquivo_pdf_assinado=f"{a.id}/signed.pdf",
+                                status="Ativo",data_inicio="2026-12-21",data_fim="2027-04-01",arquivo_pdf=f"{a.id}/original.pdf",arquivo_pdf_assinado=f"{a.id}/signed.pdf",
                                 hash_documento="a"*64,hash_documento_assinado=self.digest,codigo_publico=f"SIGTEST{a.id}")
             unsigned=ff.Contract(tenant_id=a.id,driver_id=d.id,vehicle_id=vehicle.id,numero_contrato=f"UNSIGNED-{a.id}")
             ff.db.session.add_all([contract,unsigned]); ff.db.session.flush()
@@ -80,7 +80,7 @@ class SignatureEvidenceTests(unittest.TestCase):
         self.assertEqual(cert.mimetype,"application/pdf")
         self.assertIn("no-store",cert.headers["Cache-Control"])
         text=pdf_text(cert.data)
-        for expected in ("203.0.113.25","Signatário de Teste","00011122233","Browser Test & <test>","a"*64,"b"*64,self.digest,"Declaro que li e concordo."):
+        for expected in ("21/12/2026","01/04/2027","26/12/2026 14:30:00","203.0.113.25","Signatário de Teste","00011122233","Browser Test & <test>","a"*64,"b"*64,self.digest,"Declaro que li e concordo."):
             self.assertIn(expected,text)
         self.assertNotIn("Cadastro alterado",text)
         self.download.assert_not_called()
@@ -111,6 +111,34 @@ class SignatureEvidenceTests(unittest.TestCase):
         self.assertIn(f"/contratos/{self.cid}",response.location)
         self.upload.assert_not_called()
         self.delete.assert_not_called()
+
+    def test_new_contract_dates_in_stored_pdf(self):
+        with ff.app.app_context():
+            v=ff.Vehicle(tenant_id=self.a,placa="TST1A00",marca_modelo="Teste",status="Disponível")
+            d=ff.Driver(tenant_id=self.a,nome="Motorista fictício")
+            model=ff.ContractTemplate(tenant_id=self.a,nome="Modelo",ativo=True,
+                conteudo="CONTRATO PARTICULAR\nInício: {{ data_inicio }}. Término: {{data_fim_formatada}}.")
+            ff.db.session.add_all([v,d,model]); ff.db.session.commit()
+            form=dict(vehicle_id=v.id,driver_id=d.id,template_id=model.id,data_inicio="2026-12-21",
+                data_fim="2027-04-01",valor_locacao="700",periodicidade="Semanal",dia_vencimento="segunda-feira")
+        with patch.object(ff.storage,"upload") as upload, patch.object(ff,"enviar_contrato_whatsapp_automatico",return_value=(False,"Sem envio no teste")):
+            rejected=self.clients[0].post("/contratos",data={**form,"data_fim":"2026-12-20"})
+            self.assertEqual(rejected.status_code,302)
+            upload.assert_not_called()
+            self.assertEqual(self.clients[1].post("/contratos",data=form).status_code,404)
+            res=self.clients[0].post("/contratos",data=form)
+            self.assertEqual(res.status_code,302)
+            upload.assert_called_once()
+            pdf=upload.call_args.args[0].getvalue()
+        with ff.app.app_context():
+            c=ff.Contract.query.filter_by(tenant_id=self.a,vehicle_id=form["vehicle_id"]).one()
+            self.assertEqual(c.data_inicio,"2026-12-21")
+            self.assertEqual(c.data_fim,"2027-04-01")
+            self.assertEqual(c.hash_documento,hashlib.sha256(pdf).hexdigest())
+            self.assertIsNone(c.assinado_em)
+            self.assertIn("21/12/2026",c.texto_final)
+        self.assertIn("21/12/2026",pdf_text(pdf))
+        self.assertIn("01/04/2027",pdf_text(pdf))
 
     def test_legacy_missing_ip(self):
         with ff.app.app_context():

@@ -329,6 +329,54 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(self.client.get("/cobrancas?manual_semana=invalid").status_code,400)
         self.assertEqual(self.client.get("/cobrancas?manual_semana=2099-01-01").status_code,400)
 
+    def test_contract_signed_after_retroactive_start(self):
+        previous=self.week-timedelta(days=7)
+        c=self.c3
+        c.data_inicio=previous.isoformat()
+        c.data_fim=(self.week+timedelta(days=90)).isoformat()
+        c.criado_em=c.assinado_em=datetime.combine(self.week,datetime.min.time())
+        c.dia_vencimento="segunda-feira"
+        self.db.add(ff.InvestorVehicleRule(tenant_id=self.t,vehicle_id=c.vehicle_id,
+            investor_id=self.p2.id,percentual_proprietario=90,percentual_locadora=10,vigencia_inicio=previous))
+        self.db.commit()
+        rows,_,html=self.selection(week=previous-timedelta(days=7))
+        self.assertNotIn(c.id,rows)
+        self.assertIn(c.numero_contrato,html)
+        self.assertIn("Vigência histórica não comprovada nesta semana.",html)
+        rows,csrf,_=self.selection(week=previous)
+        self.assertIn(c.id,rows)
+        self.assertIn(c.id,self.selection()[0])
+        self.assertNotIn(self.cb.id,rows)
+        form=dict(manual_semana=previous.isoformat(),recebido_em=(previous+timedelta(days=5)).isoformat())
+        self.assertIn("1 registrada(s)",self.send([rows[c.id]],csrf,stage="confirmar",**form).get_data(as_text=True))
+        audit=self.audits(c)[0]
+        self.assertEqual(audit.billing_date,previous)
+        self.assertEqual(audit.total_amount,Decimal("700.00"))
+        self.assertIn("Vigência anterior à assinatura",audit.payment_notes)
+        self.assertEqual(c.assinado_em.date(),self.week)
+        self.assertEqual(ff._settlement_preview(self.t,self.p2.id,SimpleNamespace(start=previous,end=self.week),[c.vehicle_id])[3],Decimal("630.00"))
+        self.assertIn("0 registrada(s)",self.send([rows[c.id]],csrf,stage="confirmar",**form).get_data(as_text=True))
+        self.assertEqual(len(self.audits(c)),1)
+
+    def test_retroactive_registration_does_not_duplicate_overlapping_vehicle(self):
+        previous=self.week-timedelta(days=7)
+        c=self.c3
+        c.data_inicio=previous.isoformat()
+        c.data_fim=(self.week+timedelta(days=90)).isoformat()
+        c.assinado_em=datetime.combine(self.week,datetime.min.time())
+        c.dia_vencimento="segunda-feira"
+        old=ff.Contract(tenant_id=self.t,vehicle_id=c.vehicle_id,driver_id=c.driver_id,
+                        status="Encerrado",data_inicio=previous.isoformat(),data_fim=previous.isoformat(),
+                        numero_contrato=f"OLD-{self.t}",periodicidade="Semanal",valor_locacao=Decimal("700"))
+        self.db.add(old); self.db.flush()
+        self.db.add(ff.ContractEvent(tenant_id=self.t,contract_id=old.id,evento="STATUS_ALTERADO",
+            status_novo="Encerrado",criado_em=datetime.combine(previous,datetime.min.time())))
+        self.db.commit()
+        rows,_,html=self.selection(week=previous)
+        self.assertNotIn(c.id,rows)
+        self.assertIn("Outro contrato do veículo estava vigente",html)
+        self.assertFalse(self.audits(c))
+
     def test_week_crosses_year(self):
         self.assertIn("Competência semanal",ff._help_context("Como processo a semana anterior?"))
         start,end=ff._periodo_semana_tenant(self.t,date(2026,12,30))
